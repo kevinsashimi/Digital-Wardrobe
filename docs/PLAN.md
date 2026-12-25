@@ -15,18 +15,32 @@ nothing here should block it.
 
 | Topic | Decision |
 |---|---|
-| Platform | Installable web app (iPhone, Android, desktop) |
+| Platform | Installable web app |
+| Devices | Android phone is the main device. iPad is second |
+| Occasions | Casual, work, smart, sport |
 | Offline | Everything works offline except creating flat-lays and automatic tags |
 | Storage | On the device only. No account, no cloud database |
 | Flat-lay | Created once per garment, then stored permanently |
 | Image AI | Start with OpenAI. The model name is a server setting, so it can be changed |
 | Backup | Export to, and import from, a single file |
 
+## Two devices, no automatic sync
+
+Each device keeps its own copy of the wardrobe. The phone is the main one:
+add and edit clothes there. To see them on the iPad, export a backup on the
+phone and import it on the iPad with Merge.
+
+Automatic sync would need an account and cloud storage, so it is left out of
+version 1. Records carry the ids, dates and deletion marks that sync would need,
+so it can be added later.
+
 ## Two ways to create a flat-lay
 
 **Manual, no API key.** The app shares the photo and a ready-made prompt. The
 owner runs it in ChatGPT under their normal plan, saves the picture, and imports
-it into the garment. No extra cost, but several taps per garment.
+it into the garment. No extra cost, but several taps per garment. On Android,
+the installed app can also appear in the share menu, so the picture can be
+shared straight into it. The iPad uses the normal photo picker.
 
 **Automatic, needs an API key.** The app sends the photo to a small server
 function, which calls OpenAI and returns the flat-lay. Usage is billed to the
@@ -75,8 +89,8 @@ change. That is why step 5 is not optional.
 
 | Record | Main fields |
 |---|---|
-| Garment | id, name, category, colours, pattern, warmth (1-3), formality (1-3), rain-friendly, original image, flat-lay image, flat-lay status, archived, created, updated |
-| Outfit | id, name, garment ids, occasion, created, updated |
+| Garment | id, name, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, archived, created, updated, deleted |
+| Outfit | id, name, garment ids, occasion, created, updated, deleted |
 | Wear log | id, date, garment ids, outfit id if saved |
 | Settings | preferences, last backup date |
 
@@ -105,7 +119,8 @@ One `.zip` file containing a format version, the data, and all images.
 - **Export** uses the phone's share or save screen, so it can go to Files,
   iCloud Drive or Google Drive.
 - **Import** checks the whole file before changing anything, then offers:
-  - **Merge**: combine by id. The most recently updated copy wins.
+  - **Merge**: combine by id. The most recently updated copy wins, and items
+    deleted on one device are removed on the other.
   - **Replace**: swap everything, after offering to export the current wardrobe.
 - Passcodes and keys are never included.
 - The app shows a reminder after 10 new garments or 30 days without a backup.
@@ -147,8 +162,8 @@ Rules to follow:
 | Step | What is delivered | Done when |
 |---|---|---|
 | 0. Photo test | 5 garments tried in ChatGPT, no code | At least 4 of 5 look like the real garment |
-| 1. Wardrobe | Add, browse, filter, edit, manual flat-lay import, installable, offline | A garment can be added and viewed in airplane mode |
-| 2. Backup | Export and import | A wardrobe moves to another device with nothing missing |
+| 1. Wardrobe | Add, browse, filter, edit, manual flat-lay import, installable, offline. Layouts for phone and tablet | A garment can be added and viewed in airplane mode on both devices |
+| 2. Backup | Export and import | The phone's wardrobe opens on the iPad with nothing missing |
 | 3. Outfit picker | Today screen, saved outfits, wear log | It gives sensible outfits from the real wardrobe |
 | 4. Automation | Server function, automatic flat-lay and tags, queue | A new garment is finished without leaving the app |
 
@@ -157,10 +172,10 @@ does not change.
 
 ## Not in version 1
 
-Sharing and invite codes, accounts, virtual try-on, shopping links, live weather
+Automatic sync between devices, sharing and invite codes, accounts, virtual try-on, shopping links, live weather
 forecast, laundry tracking, calendar, packing lists, and AI models on the phone.
 
-## Open questions
+## Next step
 
-1. Which phone will be used most? It decides where testing starts.
-2. Which occasions matter? Default: casual, work, smart, sport.
+Run the photo test (step 0). Its result decides whether step 1 is built around
+flat-lays or background-removed photos.
