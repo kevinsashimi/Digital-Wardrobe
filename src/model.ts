@@ -1,0 +1,98 @@
+// What a garment is, and the fixed lists the app offers.
+
+export const CATEGORIES = {
+  tops: 'Tops',
+  bottoms: 'Bottoms',
+  onepieces: 'One-pieces',
+  outerwear: 'Outerwear',
+  shoes: 'Shoes',
+  accessories: 'Accessories',
+} as const
+export type Category = keyof typeof CATEGORIES
+
+export const COLOURS = {
+  black: ['Black', '#1b1b1d'],
+  white: ['White', '#ffffff'],
+  grey: ['Grey', '#9a9da3'],
+  beige: ['Beige', '#d9c7a7'],
+  brown: ['Brown', '#74492c'],
+  navy: ['Navy', '#1f2c4f'],
+  blue: ['Blue', '#3d78c9'],
+  green: ['Green', '#4c7d4a'],
+  yellow: ['Yellow', '#efc93d'],
+  orange: ['Orange', '#e67f2e'],
+  red: ['Red', '#c4302f'],
+  pink: ['Pink', '#eca3b8'],
+  purple: ['Purple', '#7a539c'],
+} as const
+export type Colour = keyof typeof COLOURS
+
+export const PATTERNS = {
+  plain: 'Plain',
+  stripes: 'Stripes',
+  checks: 'Checks',
+  graphic: 'Graphic or print',
+  other: 'Other',
+} as const
+export type Pattern = keyof typeof PATTERNS
+
+export const WARMTH = { 1: 'Light', 2: 'Medium', 3: 'Warm' } as const
+export type Warmth = 1 | 2 | 3
+
+export const OCCASIONS = { casual: 'Casual', work: 'Work', smart: 'Smart', sport: 'Sport' } as const
+export type Occasion = keyof typeof OCCASIONS
+
+export interface Garment {
+  id: string
+  name: string
+  /** null until the owner has sorted it */
+  category: Category | null
+  colours: Colour[]
+  pattern: Pattern | null
+  warmth: Warmth | null
+  occasions: Occasion[]
+  rain: boolean
+  /** The photo is always kept. Each picture is stored with a small copy for the grid. */
+  original: Picture
+  /** The accepted flat-lay, if there is one */
+  flatlay: Picture | null
+  /** An imported flat-lay waiting to be accepted or rejected */
+  pending: Picture | null
+  archived: boolean
+  created: number
+  updated: number
+  /** Set when deleted. The record stays, so that a later merge can remove other copies too. */
+  deleted: number | null
+}
+
+/** Ids of rows in the images table */
+export interface Picture {
+  full: string
+  thumb: string
+}
+
+export interface StoredImage {
+  id: string
+  blob: Blob
+}
+
+/** The outfit picker will need these, so the app points out garments that lack them. */
+export const needsDetails = (g: Garment) =>
+  !g.category || !g.colours.length || !g.occasions.length || !g.warmth
+
+const SINGULAR: Record<Category, string> = {
+  tops: 'top',
+  bottoms: 'bottoms',
+  onepieces: 'one-piece',
+  outerwear: 'outerwear',
+  shoes: 'shoes',
+  accessories: 'accessory',
+}
+
+/** The name if there is one, else a plain description such as "Navy top". */
+export function title(g: Garment): string {
+  if (g.name.trim()) return g.name.trim()
+  const kind = g.category ? SINGULAR[g.category] : 'garment'
+  const words = g.colours.length ? `${COLOURS[g.colours[0]][0]} ${kind}` : g.category ? kind : 'new garment'
+  return words[0].toUpperCase() + words.slice(1)
+}

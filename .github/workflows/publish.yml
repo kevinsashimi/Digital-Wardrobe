@@ -1,0 +1,58 @@
+# Publishes both copies of the app to GitHub Pages on every push:
+#   /Digital-Wardrobe/test/  from the development branch
+#   /Digital-Wardrobe/app/   from main
+name: Publish
+
+on:
+  push:
+    branches: [main, claude/wonderful-fermi-hdwrkc]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: claude/wonderful-fermi-hdwrkc, path: test }
+      - uses: actions/checkout@v7
+        with: { ref: main, path: real }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Build
+        run: |
+          mkdir site
+          for channel in test real; do
+            if [ ! -f $channel/package.json ]; then
+              echo "::notice::The $channel version has no app code yet, so it was not published."
+              continue
+            fi
+            folder=$([ $channel = real ] && echo app || echo test)
+            cd $channel
+            version=$(TZ=Asia/Singapore git log -1 --date=format-local:'%-d %b %Y, %H:%M' --format='%cd (%h)')
+            npm ci
+            VITE_CHANNEL=$channel VITE_VERSION="$version" npm run build
+            cd ..
+            mv $channel/dist site/$folder
+          done
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

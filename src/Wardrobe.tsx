@@ -1,0 +1,243 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { addGarment, liveGarments } from './db'
+import {
+  CATEGORIES, COLOURS, OCCASIONS, needsDetails, title,
+  type Category, type Colour, type Garment, type Occasion,
+} from './model'
+import { go } from './router'
+import { Bar, Chips, Photo, PickPhotos, Swatch, explain, toggle } from './ui'
+import { isApple, isInstalled, useInstall } from './install'
+
+interface View {
+  category: Category | null
+  colours: Colour[]
+  occasions: Occasion[]
+  only: 'all' | 'details' | 'review' | 'archived'
+}
+const everything: View = { category: null, colours: [], occasions: [], only: 'all' }
+
+// Kept outside the screen, so coming back from a garment returns to the same place.
+let lastView = everything
+let lastScroll = 0
+
+function matches(g: Garment, v: View) {
+  if (g.archived !== (v.only === 'archived')) return false
+  if (v.only === 'details' && !needsDetails(g)) return false
+  if (v.only === 'review' && !g.pending) return false
+  if (v.category && g.category !== v.category) return false
+  if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
+  return !v.occasions.length || v.occasions.some((o) => g.occasions.includes(o))
+}
+
+export function WardrobeScreen() {
+  const all = useLiveQuery(liveGarments)
+  const [view, setView] = useState(lastView)
+  const [open, setOpen] = useState(false)
+  const [progress, setProgress] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const change = (part: Partial<View>) => setView((lastView = { ...view, ...part }))
+  const shown = useMemo(
+    () => (all ?? []).filter((g) => matches(g, view)).sort((a, b) => b.created - a.created),
+    [all, view],
+  )
+
+  const loaded = !!all
+  useLayoutEffect(() => {
+    if (!loaded) return
+    scrollTo(0, lastScroll)
+    const keep = () => (lastScroll = scrollY)
+    addEventListener('scroll', keep, { passive: true })
+    return () => removeEventListener('scroll', keep)
+  }, [loaded])
+
+  async function add(files: File[]) {
+    setProblem(null)
+    // Ask before storing anything, so the browser is less likely to clear it when space is short.
+    navigator.storage?.persist?.().catch(() => {})
+    const failed: string[] = []
+    let added = 0
+    for (const [i, f] of files.entries()) {
+      setProgress(files.length > 1 ? `Adding ${i + 1} of ${files.length}` : 'Adding photo')
+      try {
+        await addGarment(f)
+        added++
+      } catch (e) {
+        failed.push(`${f.name}: ${explain(e)}`)
+      }
+    }
+    setProgress(null)
+    if (failed.length) setProblem(failed.join('\n'))
+    else if (added) go('sort')
+  }
+
+  if (!all) return <Bar title="Wardrobe" />
+
+  const current = all.filter((g) => !g.archived)
+  const unsorted = current.filter((g) => !g.category).length
+  const incomplete = current.filter((g) => g.category && needsDetails(g)).length
+  const review = current.filter((g) => g.pending).length
+  const archived = all.length - current.length
+  const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
+  const filters = view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
+
+  const addButtons = (
+    <div className="add">
+      <PickPhotos camera onPick={add} disabled={!!progress}>
+        Take photo
+      </PickPhotos>
+      <PickPhotos many onPick={add} disabled={!!progress} className="btn main">
+        {progress ?? 'Add photos'}
+      </PickPhotos>
+    </div>
+  )
+
+  return (
+    <>
+      <Bar title="Wardrobe">
+        <button className="icon" onClick={() => go('settings')} aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h9m5 0h2M4 17h2m5 0h9" />
+            <circle cx="15.5" cy="7" r="2.5" />
+            <circle cx="8.5" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </Bar>
+      {!all.length ? (
+        <main className="empty">
+          <Rail />
+          <h2>Start with a few clothes</h2>
+          <p>Lay each one flat or hang it up, then take a photo. You can choose several from your gallery at once.</p>
+          <InstallHint />
+          {problem && <p className="problem">{problem}</p>}
+          {addButtons}
+        </main>
+      ) : (
+        <main className="wardrobe">
+          <nav className="tabs" aria-label="Category">
+            {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (
+              <button key={text} aria-pressed={view.category === k} onClick={() => change({ category: k })}>
+                {text}
+              </button>
+            ))}
+          </nav>
+          <div className="tools">
+            <span>{shown.length === 1 ? '1 item' : `${shown.length} items`}</span>
+            <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {filters ? `Filter (${filters})` : 'Filter'}
+            </button>
+          </div>
+          {open && (
+            <section className="filters">
+              {colours.length > 0 && (
+                <Chips
+                  swatches
+                  label="Colour"
+                  options={colours.map((c) => [c, COLOURS[c][0]])}
+                  chosen={view.colours}
+                  onToggle={(c) => change({ colours: toggle(view.colours, c) })}
+                />
+              )}
+              <Chips
+                label="Occasion"
+                options={Object.entries(OCCASIONS) as [Occasion, string][]}
+                chosen={view.occasions}
+                onToggle={(o) => change({ occasions: toggle(view.occasions, o) })}
+              />
+              <Chips
+                label="Show only"
+                options={[
+                  ['details', `Missing details (${unsorted + incomplete})`],
+                  ['review', `Flat-lay to check (${review})`],
+                  ['archived', `Archived (${archived})`],
+                ]}
+                chosen={[view.only as 'details' | 'review' | 'archived']}
+                onToggle={(o) => change({ only: view.only === o ? 'all' : o })}
+              />
+              {filters > 0 && (
+                <button className="link" onClick={() => change({ ...everything, category: view.category })}>
+                  Clear filters
+                </button>
+              )}
+            </section>
+          )}
+          {unsorted > 0 && !progress && (
+            <button className="notice" onClick={() => go('sort')}>
+              <span>{unsorted === 1 ? '1 new item needs a category' : `${unsorted} new items need a category`}</span>
+              <b>Sort now</b>
+            </button>
+          )}
+          {problem && <p className="problem">{problem}</p>}
+          {shown.length ? (
+            <ul className="grid">
+              {shown.map((g) => (
+                <Tile key={g.id} g={g} />
+              ))}
+            </ul>
+          ) : (
+            <p className="none">Nothing here yet. Try another category or clear the filters.</p>
+          )}
+          {addButtons}
+        </main>
+      )}
+    </>
+  )
+}
+
+function Tile({ g }: { g: Garment }) {
+  const name = title(g)
+  return (
+    <li>
+      <a href={`#/garment/${g.id}`} className={g.flatlay ? 'tile flat' : 'tile'}>
+        <span className="pic">
+          <Photo thumb id={(g.flatlay ?? g.original).thumb} alt="" />
+          {g.pending && <em>Check flat-lay</em>}
+        </span>
+        <span className="name">{name}</span>
+        <span className="dots">
+          {g.colours.map((c) => (
+            <Swatch key={c} colour={c} />
+          ))}
+        </span>
+      </a>
+    </li>
+  )
+}
+
+export function InstallHint() {
+  const install = useInstall()
+  if (isInstalled()) return null
+  return (
+    <div className="hint">
+      {install ? (
+        <>
+          <span>Install it first, so it opens like an app and works offline.</span>
+          <button className="btn" onClick={install}>
+            Install
+          </button>
+        </>
+      ) : isApple() ? (
+        // On iPad and iPhone the installed app has its own storage, apart from Safari's.
+        <span>
+          <b>Install it before adding clothes.</b> Tap Share, then Add to Home Screen, and open it from there. Clothes
+          added in Safari do not carry over.
+        </span>
+      ) : (
+        <span>To install it, open your browser’s menu and choose Install app or Add to Home screen.</span>
+      )}
+    </div>
+  )
+}
+
+const Rail = () => (
+  <svg className="rail" viewBox="0 0 320 150" aria-hidden="true">
+    <path className="bar-line" d="M0 22h320" />
+    {[58, 126, 194, 262].map((x, i) => (
+      <g key={x} transform={`translate(${x} 22)`}>
+        <path className="hook" d="M0 0c7-9 13 3 4 8-3 2-4 4-4 8" />
+        <path className={`cloth c${i}`} d="M-9 17-32 30l8 20 8-4v66h32V46l8 4 8-20L9 17c-4 7-14 7-18 0Z" />
+      </g>
+    ))}
+  </svg>
+)

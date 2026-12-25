@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-*/
+*.log
+.env*
+# Personal photos and backups never belong in this public repository
+photos/
+*.jpg
+*.jpeg
+*.heic
+*.webp
+*.zip

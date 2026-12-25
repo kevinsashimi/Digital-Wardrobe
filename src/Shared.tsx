@@ -1,0 +1,122 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useState } from 'react'
+import { addGarment, liveGarments, proposeFlatlay } from './db'
+import { readInbox, removeFromInbox } from './inbox'
+import { title } from './model'
+import { goInstead } from './router'
+import { Bar, Photo, explain } from './ui'
+
+/** Where a picture lands when it is shared into the app from ChatGPT or the gallery. */
+export function SharedScreen() {
+  const [items, setItems] = useState<{ key: string; blob: Blob; url: string }[]>()
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const all = useLiveQuery(liveGarments)
+
+  useEffect(() => {
+    let urls: string[] = []
+    let gone = false
+    readInbox().then((found) => {
+      if (gone) return
+      const shown = found.map((f) => ({ ...f, url: URL.createObjectURL(f.blob) }))
+      urls = shown.map((s) => s.url)
+      setItems(shown)
+    })
+    return () => {
+      gone = true
+      urls.forEach((u) => URL.revokeObjectURL(u))
+    }
+  }, [])
+
+  const clear = () => removeFromInbox((items ?? []).map((i) => i.key))
+  const cancel = async () => {
+    await clear()
+    goInstead('')
+  }
+
+  async function run(work: () => Promise<string>) {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const next = await work()
+      await clear()
+      goInstead(next)
+    } catch (e) {
+      setProblem(explain(e))
+      setBusy(false)
+    }
+  }
+
+  if (!items || !all) return <Bar title="Shared picture" onBack={cancel} />
+  if (!items.length)
+    return (
+      <>
+        <Bar title="Shared picture" onBack={cancel} />
+        <main className="done">
+          <p>No picture arrived. Try sharing it again.</p>
+        </main>
+      </>
+    )
+
+  const single = items.length === 1
+  // The garment being worked on is most likely one that has no flat-lay yet.
+  const choices = all
+    .filter((g) => !g.archived)
+    .sort((a, b) => Number(!!a.flatlay) - Number(!!b.flatlay) || b.updated - a.updated)
+
+  return (
+    <>
+      <Bar title={single ? 'Shared picture' : `${items.length} shared pictures`} onBack={cancel} />
+      <main className="shared">
+        <div className="incoming">
+          {items.map((i) => (
+            <img key={i.key} src={i.url} alt="Shared" />
+          ))}
+        </div>
+        {problem && <p className="problem">{problem}</p>}
+        <button
+          className="btn main"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              navigator.storage?.persist?.().catch(() => {})
+              for (const i of items) {
+                await addGarment(i.blob)
+                await removeFromInbox([i.key])
+              }
+              return 'sort'
+            })
+          }
+        >
+          {single ? 'Add as new clothing' : 'Add all as new clothing'}
+        </button>
+        {single && choices.length > 0 && (
+          <>
+            <h2>Or use it as the flat-lay for</h2>
+            <ul className="grid small">
+              {choices.map((g) => (
+                <li key={g.id}>
+                  <button
+                    className={g.flatlay ? 'tile flat' : 'tile'}
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await proposeFlatlay(g.id, items[0].blob)
+                        return `garment/${g.id}`
+                      })
+                    }
+                  >
+                    <span className="pic">
+                      <Photo thumb id={(g.flatlay ?? g.original).thumb} alt="" />
+                    </span>
+                    <span className="name">{title(g)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </main>
+    </>
+  )
+}

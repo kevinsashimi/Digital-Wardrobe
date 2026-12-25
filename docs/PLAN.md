@@ -1,6 +1,6 @@
 # Digital Wardrobe: version 1 plan
 
-Status: agreed direction. No app code has been written.
+Status: step 1 is built and being tested. Steps 2 to 7 are not started.
 
 ## Goal
 
@@ -137,7 +137,8 @@ change. That is why step 5 is not optional.
 
 Categories: Tops, Bottoms, One-pieces, Outerwear, Shoes, Accessories.
 
-Flat-lay status: none, queued, processing, needs review, accepted, failed.
+A flat-lay is missing, waiting to be checked, or accepted. Step 4 adds queued,
+processing and failed.
 
 ## Outfit picker
 

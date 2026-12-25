@@ -1,0 +1,1 @@
+export const FLATLAY_PROMPT = `Recreate this exact garment as a professional online-store flat-lay photo: viewed from directly above, neatly laid flat, freshly steamed with no wrinkles, on a plain white background with soft, even lighting. Keep the exact colour, fabric texture, pattern, logos, text, buttons, seams and proportions. Do not add, remove or redesign anything.`
