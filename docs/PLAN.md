@@ -11,6 +11,16 @@ combined into a small number of outfit suggestions.
 The app is for personal use and should be as standalone as possible, while being
 quick to update during development.
 
+| What the app is for | How it does it | Step |
+|---|---|---|
+| Digitise and organise existing clothing | Photos, flat-lays, categories, filters | 1, 4 |
+| Discover new outfit combinations | Suggests pairings not worn before. "Build around this" starts from one garment | 3 |
+| Reduce decision fatigue | At most 3 outfits, with one-tap swap and "Wear this" | 3 |
+| Dress for the occasion and weather | Both are chosen on Today and limit what is suggested | 3 |
+| Plan clothing for trips | Outfits per day and a packing checklist | 5 |
+| Develop a personal style | Learns from likes and dislikes, and shows patterns in what is worn | 3, 6 |
+| Make better use of the wardrobe | Raises neglected clothes, and lists what is rarely worn | 3, 6 |
+
 ## Decisions
 
 | Topic | Decision |
@@ -30,9 +40,9 @@ web app is installed once and then updates itself, which suits frequent testing.
 
 ```
 PHONE (iPad works the same way, with its own wardrobe)
-  Screens        Today, Wardrobe, Add, Garment, Outfits, Settings
-  App logic      outfit rules, backup, flat-lay queue
-  Storage        photos, flat-lays, tags, outfits, wear history
+  Screens        Today, Wardrobe, Outfits, Trips, My style, Settings
+  App logic      outfit and packing rules, backup, flat-lay queue
+  Storage        photos, flat-lays, tags, outfits, trips, wear history
       |                                   |
       | install and updates               | photo out, flat-lay and tags back
       v                                   v
@@ -103,13 +113,16 @@ change. That is why step 5 is not optional.
 ## Screens
 
 1. **Today**: choose occasion and weather, then see up to 3 outfits. Swap one
-   item, save the outfit, or tap "Wear this".
+   item, like or dislike, save the outfit, or tap "Wear this".
 2. **Wardrobe**: grid of garments with filters for category, colour and occasion.
 3. **Add**: take a photo or select several from the gallery.
 4. **Garment**: original and flat-lay side by side. Accept, retry, import a
-   picture, edit tags, archive or delete.
+   picture, edit tags, "Build around this", archive or delete.
 5. **Outfits**: saved outfits and what was worn when.
-6. **Settings**: backup, restore, AI key, storage used, app version.
+6. **Trips**: trip details, outfits per day, packing checklist.
+7. **My style**: what is worn most, favourite colours and pairings, and clothes
+   that are rarely worn.
+8. **Settings**: backup, restore, AI key, storage used, app version.
 
 ## Data
 
@@ -117,7 +130,9 @@ change. That is why step 5 is not optional.
 |---|---|
 | Garment | id, name, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, archived, created, updated, deleted |
 | Outfit | id, name, garment ids, occasion, created, updated, deleted |
-| Wear log | id, date, garment ids, outfit id if saved |
+| Wear log | id, date, garment ids, outfit id if saved, updated, deleted |
+| Feedback | id, garment ids, like or dislike, date, updated, deleted |
+| Trip | id, name, dates, occasions, expected weather, outfit per day, packed items, created, updated, deleted |
 | Settings | preferences, last backup date |
 
 Categories: Tops, Bottoms, One-pieces, Outerwear, Shoes, Accessories.
@@ -132,11 +147,30 @@ Rules on the device, with no AI, so it is instant, free and works offline.
    and shoes when the wardrobe has any.
 2. **Filter**: remove garments that do not suit the occasion or weather.
 3. **Score**: prefer colours that go together, avoid clashing patterns, lower
-   recently worn items, raise neglected ones.
-4. **Show**: up to 3 clearly different outfits. If no outfit fits, say which
-   type of garment is missing.
+   recently worn items, raise neglected ones. Likes and dislikes adjust the
+   score of those garments and colour pairings.
+4. **Show**: up to 3 clearly different outfits, including one not worn before
+   when possible. If no outfit fits, say which type of garment is missing.
 
 Weather is a tap in version 1 (hot, mild, cold, plus rain).
+
+## Trips
+
+Also rules on the device, so a trip can be planned and packed offline.
+
+1. The owner enters dates, occasions and expected weather.
+2. The app suggests an outfit for each day, reusing garments such as trousers
+   and outerwear to keep the bag small.
+3. Any outfit can be swapped.
+4. The packing checklist is made from those outfits. The owner can add their own
+   items, such as chargers, and tick them off.
+
+## My style
+
+Simple counts from the wear history and likes, with no AI: most-worn garments
+and colours, favourite pairings, and clothes not worn for 90 days. Each neglected
+garment has a "Build around this" button. It needs a few weeks of use before it
+says anything meaningful, which is why it comes late in the build order.
 
 ## Backup
 
@@ -176,9 +210,11 @@ kept only on the phone is lost with the phone, so copy one elsewhere sometimes.
 | 0. Photo test | 5 garments tried in ChatGPT, no code | At least 4 of 5 look like the real garment |
 | 1. Wardrobe | Test and real versions published. Add, browse, filter, edit, manual flat-lay import, phone and tablet layouts | Installed once on the phone, updates without reinstalling, and works in airplane mode |
 | 2. Backup | Export and import | The phone's wardrobe opens on the iPad with nothing missing |
-| 3. Outfit picker | Today screen, saved outfits, wear log | It gives sensible outfits from the real wardrobe |
+| 3. Outfit picker | Today screen, likes, "Build around this", saved outfits, wear log | It gives sensible outfits from the real wardrobe, and likes change what it suggests |
 | 4. Automation | Gemini flat-lays and tags, queue | A new garment is finished without leaving the app |
-| 5. APK (optional) | Android app from the same code | A backup from the web app opens in it with nothing missing |
+| 5. Trips | Trip details, daily outfits, packing checklist | A real trip can be planned and packed offline |
+| 6. My style | Wear patterns, favourites, rarely worn clothes | It shows useful patterns from real use |
+| 7. APK (optional) | Android app from the same code | A backup from the web app opens in it with nothing missing |
 
 If step 0 fails, try another image model, then background-removed photos. The
 rest of the plan does not change.
@@ -204,5 +240,5 @@ account covers up to 50 authorised devices.
 ## Not in version 1
 
 Automatic sync between devices, accounts, sharing features, virtual try-on,
-shopping links, live weather forecast, laundry tracking, calendar, packing
-lists, and AI models on the phone.
+shopping links, live weather forecast, laundry tracking, calendar, and AI models
+on the phone.
