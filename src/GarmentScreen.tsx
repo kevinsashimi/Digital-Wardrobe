@@ -7,6 +7,7 @@ import {
 } from './model'
 import { FLATLAY_PROMPT } from './prompt'
 import { go, goInstead } from './router'
+import { Waiting } from './Trouble'
 import { Bar, Chips, Photo, PickPhotos, explain, toggle } from './ui'
 
 export function GarmentScreen({ id }: { id: string }) {
@@ -15,7 +16,7 @@ export function GarmentScreen({ id }: { id: string }) {
   useEffect(() => {
     scrollTo(0, 0) // braces matter: newer browsers return a promise here, which React would try to call
   }, [])
-  if (g === undefined) return <Bar title="" onBack={back} />
+  if (g === undefined) return <Waiting title="" onBack={back} />
   if (!g || g.deleted)
     return (
       <>

@@ -7,6 +7,7 @@ import {
 } from './model'
 import { go } from './router'
 import { Bar, Chips, Photo, PickPhotos, Swatch, explain, toggle } from './ui'
+import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 
 interface View {
@@ -72,7 +73,7 @@ export function WardrobeScreen() {
     else if (added) go('sort')
   }
 
-  if (!all) return <Bar title="Wardrobe" />
+  if (!all) return <Waiting title="Wardrobe" />
 
   const current = all.filter((g) => !g.archived)
   const unsorted = current.filter((g) => !g.category).length

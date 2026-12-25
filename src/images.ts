@@ -13,6 +13,7 @@ export async function makePicture(file: Blob): Promise<Rendered> {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
+    if (/hei[cf]/i.test(file.type)) throw new Error('This is a HEIC photo, which this browser cannot read. Save it as JPEG first.')
     throw new Error('This picture could not be read. Try a JPEG or PNG.')
   }
   try {

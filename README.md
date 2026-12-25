@@ -20,6 +20,7 @@ npm install
 npm run dev      # run it locally
 npm run build    # check types and build
 NODE_PATH=$(npm root -g) npm run check   # use the app in a real browser (needs Playwright)
+NODE_PATH=$(npm root -g) npm run check:storage   # storage that fails, stalls or closes
 ```
 
 | Where | What |

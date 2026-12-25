@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { Garment, Picture, StoredImage } from './model'
 import { makePicture, type Rendered } from './images'
+import { inTime } from './time'
 
 // The test and real versions share one web address, so each needs its own database name.
 class WardrobeDB extends Dexie {
@@ -16,7 +17,8 @@ class WardrobeDB extends Dexie {
 
 export const db = new WardrobeDB()
 
-const inBoth = <T>(work: () => Promise<T>) => db.transaction('rw', db.garments, db.images, work)
+const inBoth = <T>(work: () => Promise<T>) =>
+  inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, work)), 20_000, 'saving')
 
 async function save(p: Rendered): Promise<Picture> {
   const ids = { full: crypto.randomUUID(), thumb: crypto.randomUUID() }
@@ -30,7 +32,7 @@ async function save(p: Rendered): Promise<Picture> {
 const drop = (p: Picture | null) => (p ? db.images.bulkDelete([p.full, p.thumb]) : Promise.resolve())
 
 export async function addGarment(photo: Blob): Promise<string> {
-  const made = await makePicture(photo)
+  const made = await inTime(makePicture(photo), 40_000, 'preparing the picture')
   const now = Date.now()
   const id = crypto.randomUUID()
   await inBoth(async () => {
@@ -63,7 +65,7 @@ export const editGarment = (id: string, change: Editable) =>
 
 /** Holds an imported flat-lay next to the original until the owner decides. */
 export async function proposeFlatlay(id: string, file: Blob) {
-  const made = await makePicture(file)
+  const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That garment no longer exists.')

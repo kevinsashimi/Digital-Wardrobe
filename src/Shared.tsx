@@ -4,6 +4,7 @@ import { addGarment, liveGarments, proposeFlatlay } from './db'
 import { readInbox, removeFromInbox } from './inbox'
 import { title } from './model'
 import { goInstead } from './router'
+import { Waiting } from './Trouble'
 import { Bar, Photo, explain } from './ui'
 
 /** Where a picture lands when it is shared into the app from ChatGPT or the gallery. */
@@ -47,7 +48,7 @@ export function SharedScreen() {
     }
   }
 
-  if (!items || !all) return <Bar title="Shared picture" onBack={cancel} />
+  if (!items || !all) return <Waiting title="Shared picture" onBack={cancel} />
   if (!items.length)
     return (
       <>

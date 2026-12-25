@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { deleteGarment, editGarment, liveGarments } from './db'
 import { CATEGORIES, type Category } from './model'
 import { go } from './router'
+import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
 
 /** One tap per garment: shows each new photo in turn and asks only for its category. */
@@ -10,7 +11,7 @@ export function SortScreen() {
   const all = useLiveQuery(liveGarments)
   const [skipped, setSkipped] = useState<string[]>([])
   const [last, setLast] = useState<string | null>(null)
-  if (!all) return <Bar title="Sort" />
+  if (!all) return <Waiting title="Sort" onBack={() => go('')} />
 
   const waiting = all
     .filter((g) => !g.category && !g.archived && !skipped.includes(g.id))

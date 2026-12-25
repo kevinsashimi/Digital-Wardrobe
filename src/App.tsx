@@ -6,8 +6,31 @@ import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { SharedScreen } from './Shared'
 import { SettingsScreen } from './Settings'
+import { openStore, useStore } from './store'
+import { Catch, Trouble, Waiting } from './Trouble'
 
 export function App() {
+  const store = useStore()
+  useEffect(() => {
+    openStore()
+  }, [])
+  return (
+    <>
+      <Catch>
+        {store.is === 'ready' ? (
+          <Screen />
+        ) : store.is === 'failed' ? (
+          <Trouble error={store.error} onRetry={openStore} />
+        ) : (
+          <Waiting title="Wardrobe" patient />
+        )}
+      </Catch>
+      <UpdateBar />
+    </>
+  )
+}
+
+function Screen() {
   const [screen, id] = useRoute()
   return (
     <>
@@ -22,7 +45,6 @@ export function App() {
       ) : (
         <WardrobeScreen />
       )}
-      <UpdateBar />
     </>
   )
 }
