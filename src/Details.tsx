@@ -1,0 +1,49 @@
+import type { Editable } from './db'
+import {
+  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH,
+  type Category, type Colour, type Garment, type Occasion, type Pattern, type Warmth,
+} from './model'
+import { Chips, toggle } from './ui'
+
+/** Everything the outfit picker needs to know. Used when adding a garment and when editing one. */
+export function Details({ g, save }: { g: Garment; save: (change: Editable) => void }) {
+  return (
+    <>
+      <Chips
+        label="Category"
+        options={Object.entries(CATEGORIES) as [Category, string][]}
+        chosen={g.category ? [g.category] : []}
+        onToggle={(category) => save({ category })}
+      />
+      <Chips
+        swatches
+        label="Colours"
+        options={(Object.keys(COLOURS) as Colour[]).map((c) => [c, COLOURS[c][0]])}
+        chosen={g.colours}
+        onToggle={(c) => save({ colours: toggle(g.colours, c) })}
+      />
+      <Chips
+        label="Pattern"
+        options={Object.entries(PATTERNS) as [Pattern, string][]}
+        chosen={g.pattern ? [g.pattern] : []}
+        onToggle={(p) => save({ pattern: p === g.pattern ? null : p })}
+      />
+      <Chips
+        label="Occasions"
+        options={Object.entries(OCCASIONS) as [Occasion, string][]}
+        chosen={g.occasions}
+        onToggle={(o) => save({ occasions: toggle(g.occasions, o) })}
+      />
+      <Chips
+        label="Warmth"
+        options={Object.entries(WARMTH) as [`${Warmth}`, string][]}
+        chosen={g.warmth ? [`${g.warmth}`] : []}
+        onToggle={(w) => save({ warmth: +w === g.warmth ? null : (+w as Warmth) })}
+      />
+      <label className="check">
+        <input type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
+        Good in the rain
+      </label>
+    </>
+  )
+}

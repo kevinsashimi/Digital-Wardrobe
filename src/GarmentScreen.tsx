@@ -1,17 +1,15 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, type Editable } from './db'
-import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, title,
-  type Category, type Colour, type Garment, type Occasion, type Pattern, type Warmth,
-} from './model'
+import { Details } from './Details'
+import { title, type Garment } from './model'
 import { FLATLAY_PROMPT } from './prompt'
 import { go, goInstead } from './router'
 import { Waiting } from './Trouble'
-import { Bar, Chips, Photo, PickPhotos, explain, toggle } from './ui'
+import { Bar, Photo, PickPhotos, explain } from './ui'
+import { useStored } from './store'
 
 export function GarmentScreen({ id }: { id: string }) {
-  const g = useLiveQuery(async () => (await db.garments.get(id)) ?? null, [id])
+  const g = useStored(async () => (await db.garments.get(id)) ?? null, [id])
   const back = () => go('')
   useEffect(() => {
     scrollTo(0, 0) // braces matter: newer browsers return a promise here, which React would try to call
@@ -44,41 +42,7 @@ export function GarmentScreen({ id }: { id: string }) {
               onChange={(e) => save({ name: e.target.value })}
             />
           </label>
-          <Chips
-            label="Category"
-            options={Object.entries(CATEGORIES) as [Category, string][]}
-            chosen={g.category ? [g.category] : []}
-            onToggle={(category) => save({ category })}
-          />
-          <Chips
-            swatches
-            label="Colours"
-            options={(Object.keys(COLOURS) as Colour[]).map((c) => [c, COLOURS[c][0]])}
-            chosen={g.colours}
-            onToggle={(c) => save({ colours: toggle(g.colours, c) })}
-          />
-          <Chips
-            label="Pattern"
-            options={Object.entries(PATTERNS) as [Pattern, string][]}
-            chosen={g.pattern ? [g.pattern] : []}
-            onToggle={(p) => save({ pattern: p === g.pattern ? null : p })}
-          />
-          <Chips
-            label="Occasions"
-            options={Object.entries(OCCASIONS) as [Occasion, string][]}
-            chosen={g.occasions}
-            onToggle={(o) => save({ occasions: toggle(g.occasions, o) })}
-          />
-          <Chips
-            label="Warmth"
-            options={Object.entries(WARMTH) as [`${Warmth}`, string][]}
-            chosen={g.warmth ? [`${g.warmth}`] : []}
-            onToggle={(w) => save({ warmth: +w === g.warmth ? null : (+w as Warmth) })}
-          />
-          <label className="check">
-            <input type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
-            Good in the rain
-          </label>
+          <Details g={g} save={save} />
           <p className="saved">Changes are saved as you make them.</p>
           <div className="row">
             <button className="btn" onClick={() => save({ archived: !g.archived })}>
@@ -105,7 +69,7 @@ function Pictures({ g }: { g: Garment }) {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Loaded ahead of time: a phone only opens its share screen straight after a tap.
-  const original = useLiveQuery(() => db.images.get(g.original.full), [g.original.full])
+  const original = useStored(() => db.images.get(g.original.full), [g.original.full])
 
   async function bring([file]: File[]) {
     setBusy(true)

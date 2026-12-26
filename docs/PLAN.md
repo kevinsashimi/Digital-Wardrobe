@@ -94,7 +94,8 @@ $0.07 per image, or $7 per 100 garments.
 1. Pick or take a photo. The app shrinks it (longest side about 1600 px) and
    saves it.
 2. The garment appears at once with its original photo, and can be used.
-3. The category is chosen by hand, or suggested from step 4.
+3. The category is chosen by hand, then colours, pattern, occasions and warmth on
+   the same screen. Only the category is needed. Step 4 can suggest them.
 4. The flat-lay is made manually or automatically.
 5. The owner compares it with the original and accepts or rejects it. The
    original is always kept.

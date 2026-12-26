@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { addGarment, liveGarments } from './db'
 import {
@@ -9,6 +8,7 @@ import { go } from './router'
 import { Bar, Chips, Photo, PickPhotos, Swatch, explain, toggle } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
+import { useStored } from './store'
 
 interface View {
   category: Category | null
@@ -32,7 +32,7 @@ function matches(g: Garment, v: View) {
 }
 
 export function WardrobeScreen() {
-  const all = useLiveQuery(liveGarments)
+  const all = useStored(liveGarments)
   const [view, setView] = useState(lastView)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
@@ -165,8 +165,8 @@ export function WardrobeScreen() {
           )}
           {unsorted > 0 && !progress && (
             <button className="notice" onClick={() => go('sort')}>
-              <span>{unsorted === 1 ? '1 new item needs a category' : `${unsorted} new items need a category`}</span>
-              <b>Sort now</b>
+              <span>{unsorted === 1 ? '1 new item to finish' : `${unsorted} new items to finish`}</span>
+              <b>Continue</b>
             </button>
           )}
           {problem && <p className="problem">{problem}</p>}

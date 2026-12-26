@@ -1,15 +1,15 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { go } from './router'
 import { Bar } from './ui'
 import { InstallHint } from './Wardrobe'
+import { useStored } from './store'
 
 const size = (n: number) => (n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(1)} GB`)
 
 export function SettingsScreen() {
-  const all = useLiveQuery(liveGarments)
+  const all = useStored(liveGarments)
   const [space, setSpace] = useState<StorageEstimate>()
   const [kept, setKept] = useState<boolean>()
   const [checking, setChecking] = useState<string>('Check for updates')

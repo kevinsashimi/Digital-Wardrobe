@@ -106,6 +106,17 @@ await Promise.all([
     await add(page)
     await page.getByText('What is this?').waitFor()
   }),
+  check('keeps the photo when storage closes while the camera is open', async (box) => {
+    const page = await box.page()
+    await page.goto(url)
+    await page.getByText(empty).waitFor()
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Take photo' }).click()])
+    const cdp = await box.context.newCDPSession(page)
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'indexeddb' })
+    await page.waitForTimeout(800)
+    await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png })
+    await page.getByText('What is this?').waitFor()
+  }),
   check('keeps clothes on disk after the browser restarts', async (box) => {
     let page = await box.page()
     await page.goto(url)
@@ -113,14 +124,14 @@ await Promise.all([
     await page.getByText('What is this?').waitFor()
     page = await box.restart()
     await page.goto(url)
-    await page.getByText('1 new item needs a category').waitFor()
+    await page.getByText('1 new item to finish').waitFor()
   }),
   check('comes back after leaving for another page', async (box) => {
     const page = await box.page()
     await page.goto(url)
     await add(page)
     await page.getByRole('button', { name: 'Tops' }).click()
-    await page.getByRole('button', { name: 'See wardrobe' }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
     await page.goto(new URL('/nothing', url).href)
     await page.goBack()
     await page.getByText('1 item', { exact: true }).waitFor()

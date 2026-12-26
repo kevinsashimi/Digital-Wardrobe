@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
 import { readInbox, removeFromInbox } from './inbox'
@@ -6,13 +5,14 @@ import { title } from './model'
 import { goInstead } from './router'
 import { Waiting } from './Trouble'
 import { Bar, Photo, explain } from './ui'
+import { useStored } from './store'
 
 /** Where a picture lands when it is shared into the app from ChatGPT or the gallery. */
 export function SharedScreen() {
   const [items, setItems] = useState<{ key: string; blob: Blob; url: string }[]>()
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const all = useLiveQuery(liveGarments)
+  const all = useStored(liveGarments)
 
   useEffect(() => {
     let urls: string[] = []

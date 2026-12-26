@@ -1,87 +1,87 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { deleteGarment, editGarment, liveGarments } from './db'
+import { Details } from './Details'
 import { CATEGORIES, type Category } from './model'
-import { go } from './router'
+import { goInstead } from './router'
 import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
+import { useStored } from './store'
 
-/** One tap per garment: shows each new photo in turn and asks only for its category. */
+/**
+ * Goes through new photos one at a time: first the category, then the details. Only the category is
+ * needed to move on. Every choice is saved at once, so leaving half-way loses nothing.
+ */
 export function SortScreen() {
-  const all = useLiveQuery(liveGarments)
-  const [skipped, setSkipped] = useState<string[]>([])
-  const [last, setLast] = useState<string | null>(null)
-  if (!all) return <Waiting title="Sort" onBack={() => go('')} />
+  const all = useStored(liveGarments)
+  const [seen, setSeen] = useState<string[]>([]) // finished or skipped on this visit
+  const [current, setCurrent] = useState<string>()
 
-  const waiting = all
-    .filter((g) => !g.category && !g.archived && !skipped.includes(g.id))
+  const waiting = (all ?? [])
+    .filter((g) => !g.category && !g.archived && !seen.includes(g.id) && g.id !== current)
     .sort((a, b) => a.created - b.created)
-  const g = waiting[0]
+  // The garment stays on screen after it gets its category, so its details can be added.
+  const g = all?.find((x) => x.id === current)
+  const next = waiting[0]?.id
 
-  const undo = last && (
-    <button
-      className="link"
-      onClick={() => {
-        editGarment(last, { category: null })
-        setLast(null)
-      }}
-    >
-      Undo last
-    </button>
-  )
+  useEffect(() => {
+    if (!all || g) return
+    if (next) setCurrent(next)
+    else goInstead('')
+  }, [all, g, next])
+  useEffect(() => {
+    scrollTo(0, 0)
+  }, [current])
 
-  if (!g)
-    return (
-      <>
-        <Bar title="Sort" onBack={() => go('')} />
-        <main className="done">
-          <h2>All sorted</h2>
-          <p>Add colours, occasions and warmth when you have time. The outfit picker will use them later.</p>
-          <button className="btn main" onClick={() => go('')}>
-            See wardrobe
-          </button>
-          {undo}
-        </main>
-      </>
-    )
+  const home = () => goInstead('')
+  if (!all || !g) return <Waiting title="New item" onBack={home} />
+
+  const move = () => {
+    setSeen([...seen, g.id])
+    setCurrent(undefined)
+  }
 
   return (
     <>
-      <Bar title="Sort" onBack={() => go('')}>
-        <span className="count">{waiting.length} left</span>
+      <Bar title="New item" onBack={home}>
+        {waiting.length > 0 && <span className="count">{waiting.length} more</span>}
       </Bar>
-      <main className="sort">
+      <main className={g.category ? 'sort chosen' : 'sort'}>
         <div className="big">
-          <Photo key={g.id} id={g.original.full} alt="The garment to sort" />
+          <Photo key={g.id} id={g.original.full} alt="The new item" />
         </div>
-        <div>
-          <h2>What is this?</h2>
-          <div className="choices">
-            {(Object.entries(CATEGORIES) as [Category, string][]).map(([k, text]) => (
-              <button
-                key={k}
-                onClick={() => {
-                  editGarment(g.id, { category: k })
-                  setLast(g.id)
-                }}
-              >
-                {text}
+        {g.category ? (
+          <div className="details" key={g.id}>
+            <Details g={g} save={(change) => editGarment(g.id, change)} />
+            <p className="saved">You can leave any of these for later. Changes are saved as you make them.</p>
+            <div className="add">
+              <button className="btn main" onClick={move}>
+                {waiting.length ? 'Next item' : 'Done'}
               </button>
-            ))}
+            </div>
           </div>
-          <div className="row">
-            <button className="link" onClick={() => setSkipped([...skipped, g.id])}>
-              Skip for now
-            </button>
-            {undo}
-            <button
-              className="link danger"
-              onClick={() => confirm('Delete this photo from the wardrobe?') && deleteGarment(g.id)}
-            >
-              Delete
-            </button>
+        ) : (
+          <div>
+            <h2>What is this?</h2>
+            <div className="choices">
+              {(Object.entries(CATEGORIES) as [Category, string][]).map(([k, text]) => (
+                <button key={k} onClick={() => editGarment(g.id, { category: k })}>
+                  {text}
+                </button>
+              ))}
+            </div>
+            <div className="row">
+              <button className="link" onClick={move}>
+                Skip for now
+              </button>
+              <button
+                className="link danger"
+                onClick={() => confirm('Delete this photo from the wardrobe?') && deleteGarment(g.id)}
+              >
+                Delete
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </main>
     </>
   )
