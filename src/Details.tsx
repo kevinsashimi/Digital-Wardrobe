@@ -41,7 +41,7 @@ export function Details({ g, save }: { g: Garment; save: (change: Editable) => v
         onToggle={(w) => save({ warmth: +w === g.warmth ? null : (+w as Warmth) })}
       />
       <label className="check">
-        <input type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
+        <input key={g.jobs.details ? 'waiting' : 'filled'} type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
         Good in the rain
       </label>
     </>

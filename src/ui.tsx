@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { db } from './db'
-import { COLOURS, type Colour } from './model'
+import type { Device } from './device'
+import { COLOURS, type Colour, type Garment } from './model'
 
 // Thumbnails never change once stored, so their addresses are kept for smooth scrolling.
 const thumbs = new Map<string, string>()
@@ -91,6 +92,28 @@ export function Chips<K extends string>({
       </div>
     </fieldset>
   )
+}
+
+const subscribeOnline = (f: () => void) => {
+  addEventListener('online', f)
+  addEventListener('offline', f)
+  return () => {
+    removeEventListener('online', f)
+    removeEventListener('offline', f)
+  }
+}
+export const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine)
+
+/** A few words on what the AI is doing for an item, or null when there is nothing to say. */
+export function progressOf(g: Garment, online: boolean, device?: Device): string | null {
+  if (g.pending) return 'Check flat-lay'
+  const { details, flatlay } = g.jobs
+  if (details?.state === 'working') return 'Filling in'
+  if (flatlay?.state === 'working') return 'Making flat-lay'
+  if (details?.state === 'failed' || flatlay?.state === 'failed') return 'Needs a look'
+  if (!details && !flatlay) return null
+  if ((details && device?.paused.details) || (flatlay && device?.paused.flatlay) || (device && !device.key)) return 'On hold'
+  return online ? 'Waiting' : 'Waiting for internet'
 }
 
 export const Swatch = ({ colour }: { colour: Colour }) => (

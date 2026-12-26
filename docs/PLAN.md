@@ -1,6 +1,7 @@
 # Digital Wardrobe: version 1 plan
 
-Status: step 1 is built and being tested. Steps 2 to 7 are not started.
+Status: steps 1 and 4 are built and being tested. Step 4 was brought forward, and
+has not yet been tried with a real key. Backup (step 2) is next.
 
 ## Goal
 
@@ -46,7 +47,7 @@ PHONE (iPad works the same way, with its own wardrobe)
       |                                   |
       | install and updates               | photo out, flat-lay and tags back
       v                                   v
-  GitHub Pages                        Google Gemini (optional, from step 4)
+  GitHub Pages                        OpenAI (optional, step 4)
   delivers the app only,              uses the owner's own key
   never receives clothes
 ```
@@ -79,14 +80,16 @@ PHONE (iPad works the same way, with its own wardrobe)
 runs it in ChatGPT, then brings the picture back. On Android it can be shared
 straight into the installed app. The iPad uses the photo picker.
 
-**Automatic, from step 4.** The app sends the photo straight to Google Gemini
-using the owner's key, and also gets suggested tags. Reported price is about
-$0.07 per image, or $7 per 100 garments.
+**Automatic (step 4).** The app sends the photo straight to OpenAI using the
+owner's key. One request fills in the details and another makes the flat-lay.
+Expect roughly $0.05 per garment, nearly all of it for the flat-lay. ChatGPT Pro
+plans can include monthly API credits that cover this.
 
-- Gemini is used here because it accepts requests from a web page. This was
-  checked in December 2026, but no image has been generated that way yet.
-- OpenAI is reported to block requests from web pages, so automatic flat-lays
-  through OpenAI wait for the APK.
+- OpenAI accepts requests from a web page. This was tested in December 2026 from
+  the published app. An earlier version of this plan said otherwise.
+- Google Gemini also accepts them, but its image models are not free.
+- Models: `gpt-6-luna` for details, `gpt-image-2.6-sunburst` for flat-lays. Both
+  are named in `src/openai.ts`.
 - The manual route stays as a fallback.
 
 ### How a garment is added
@@ -94,8 +97,9 @@ $0.07 per image, or $7 per 100 garments.
 1. Pick or take a photo. The app shrinks it (longest side about 1600 px) and
    saves it.
 2. The garment appears at once with its original photo, and can be used.
-3. The category is chosen by hand, then colours, pattern, occasions and warmth on
-   the same screen. Only the category is needed. Step 4 can suggest them.
+3. With a key, the details fill themselves in. Without one, the category is
+   chosen by hand, then colours, pattern, occasions and warmth on the same
+   screen. Anything the owner sets is never changed by the AI.
 4. The flat-lay is made manually or automatically.
 5. The owner compares it with the original and accepts or rejects it. The
    original is always kept.
@@ -107,9 +111,10 @@ change. That is why step 5 is not optional.
 
 - Garments wait while offline, and are processed one at a time while the app is
   open and online.
-- Phones pause web apps in the background. An interrupted garment goes back in
-  the queue, and the app asks before retrying because the first attempt may
-  already have been charged.
+- Phones pause web apps in the background. An interrupted flat-lay is not sent
+  again by itself, because it may already have been charged. Details are.
+- A wrong key, no credit or an unverified account puts the work on hold with a
+  message, and nothing is lost.
 
 ## Screens
 
@@ -138,8 +143,8 @@ change. That is why step 5 is not optional.
 
 Categories: Tops, Bottoms, One-pieces, Outerwear, Shoes, Accessories.
 
-A flat-lay is missing, waiting to be checked, or accepted. Step 4 adds queued,
-processing and failed.
+A flat-lay is missing, waiting to be checked, or accepted. AI work on a garment is
+queued, working or failed.
 
 ## Outfit picker
 
@@ -213,7 +218,7 @@ kept only on the phone is lost with the phone, so copy one elsewhere sometimes.
 | 1. Wardrobe | Test and real versions published. Add, browse, filter, edit, manual flat-lay import, phone and tablet layouts | Installed once on the phone, updates without reinstalling, and works in airplane mode |
 | 2. Backup | Export and import | The phone's wardrobe opens on the iPad with nothing missing |
 | 3. Outfit picker | Today screen, likes, "Build around this", saved outfits, wear log | It gives sensible outfits from the real wardrobe, and likes change what it suggests |
-| 4. Automation | Gemini flat-lays and tags, queue | A new garment is finished without leaving the app |
+| 4. Automation | OpenAI details and flat-lays, queue | A new garment is finished without leaving the app |
 | 5. Trips | Trip details, daily outfits, packing checklist | A real trip can be planned and packed offline |
 | 6. My style | Wear patterns, favourites, rarely worn clothes | It shows useful patterns from real use |
 | 7. APK (optional) | Android app from the same code | A backup from the web app opens in it with nothing missing |
@@ -225,8 +230,8 @@ Until step 2 is done, use the app only with clothes that are easy to add again.
 
 ### When to move to the APK
 
-Once updates are rare, and if any of these matter: stronger storage protection,
-automatic flat-lays through OpenAI, or not relying on a website.
+Once updates are rare, and if either of these matters: stronger storage
+protection, or not relying on a website.
 
 Check Google's install rules at that point. Unverified apps already face extra
 steps in Singapore, Indonesia, Thailand and Brazil. A free limited distribution
@@ -237,7 +242,7 @@ account covers up to 50 authorised devices.
 1. Run the photo test.
 2. Before step 1 can be installed: turn on GitHub Pages in the repository
    settings (Settings, Pages, Source: GitHub Actions).
-3. Before step 4, if wanted: create a Gemini key with a spending cap.
+3. For step 4: create an OpenAI key, with automatic top-up turned off.
 
 ## Not in version 1
 

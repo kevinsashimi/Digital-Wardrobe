@@ -1,17 +1,29 @@
 import Dexie, { type Table } from 'dexie'
-import type { Garment, Picture, StoredImage } from './model'
+import type { Detail, Garment, Job, JobKind, Picture, StoredImage } from './model'
 import { makePicture, type Rendered } from './images'
 import { inTime } from './time'
+
+const DETAILS: Detail[] = ['name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain']
 
 // The test and real versions share one web address, so each needs its own database name.
 class WardrobeDB extends Dexie {
   garments!: Table<Garment, string>
   images!: Table<StoredImage, string>
+  /** Settings for this device only, the AI key included. Never part of a backup. */
+  device!: Table<{ id: string; value: unknown }, string>
 
   constructor() {
     super(__CHANNEL__ === 'real' ? 'digital-wardrobe' : 'digital-wardrobe-test')
-    // Never edit a published version. Add version(2) with an upgrade that converts existing records.
+    // Never edit a published version. Add another, with an upgrade that converts existing records.
     this.version(1).stores({ garments: 'id, category, updated', images: 'id' })
+    this.version(2)
+      .stores({ device: 'id' })
+      .upgrade((t) =>
+        t.table('garments').toCollection().modify((g: Garment) => {
+          g.jobs = { details: null, flatlay: null }
+          g.edited = DETAILS.filter((d) => (Array.isArray(g[d]) ? (g[d] as unknown[]).length > 0 : !!g[d]))
+        }),
+      )
   }
 }
 
@@ -31,7 +43,10 @@ async function save(p: Rendered): Promise<Picture> {
 
 const drop = (p: Picture | null) => (p ? db.images.bulkDelete([p.full, p.thumb]) : Promise.resolve())
 
-export async function addGarment(photo: Blob): Promise<string> {
+const queued = (ask: JobKind[], kind: JobKind): Job | null => (ask.includes(kind) ? { state: 'queued' } : null)
+
+/** Saves the photo first. Anything asked of the AI is done later, when there is a connection. */
+export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<string> {
   const made = await inTime(makePicture(photo), 40_000, 'preparing the picture')
   const now = Date.now()
   const id = crypto.randomUUID()
@@ -48,6 +63,8 @@ export async function addGarment(photo: Blob): Promise<string> {
       original: await save(made),
       flatlay: null,
       pending: null,
+      jobs: { details: queued(ask, 'details'), flatlay: queued(ask, 'flatlay') },
+      edited: [],
       archived: false,
       created: now,
       updated: now,
@@ -57,11 +74,31 @@ export async function addGarment(photo: Blob): Promise<string> {
   return id
 }
 
-export type Editable = Partial<
-  Pick<Garment, 'name' | 'category' | 'colours' | 'pattern' | 'warmth' | 'occasions' | 'rain' | 'archived'>
->
-export const editGarment = (id: string, change: Editable) =>
-  db.garments.update(id, { ...change, updated: Date.now() })
+export type Editable = Partial<Pick<Garment, Detail | 'archived'>>
+const change = (id: string, work: (g: Garment) => void) =>
+  db.garments.where('id').equals(id).modify((g) => {
+    if (g.deleted) return
+    work(g)
+    g.updated = Date.now()
+  })
+
+export const editGarment = (id: string, edit: Editable) =>
+  change(id, (g) => {
+    Object.assign(g, edit)
+    g.edited = [...new Set([...g.edited, ...DETAILS.filter((d) => d in edit)])]
+  })
+
+/** Fills in what the AI saw, except anything the owner has set. */
+export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
+  change(id, (g) => {
+    for (const d of DETAILS) if (d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
+    g.jobs.details = null
+  })
+
+export const setJob = (id: string, kind: JobKind, job: Job | null) =>
+  change(id, (g) => {
+    g.jobs[kind] = job
+  })
 
 /** Holds an imported flat-lay next to the original until the owner decides. */
 export async function proposeFlatlay(id: string, file: Blob) {
@@ -70,7 +107,7 @@ export async function proposeFlatlay(id: string, file: Blob) {
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That garment no longer exists.')
     await drop(g.pending)
-    await db.garments.update(id, { pending: await save(made), updated: Date.now() })
+    await db.garments.update(id, { pending: await save(made), 'jobs.flatlay': null, updated: Date.now() })
   })
 }
 
@@ -100,7 +137,8 @@ export const deleteGarment = (id: string) =>
     if (!g) return
     await Promise.all([drop(g.original), drop(g.flatlay), drop(g.pending)])
     const now = Date.now()
-    await db.garments.update(id, { flatlay: null, pending: null, deleted: now, updated: now })
+    const jobs = { details: null, flatlay: null }
+    await db.garments.update(id, { flatlay: null, pending: null, jobs, deleted: now, updated: now })
   })
 
 export const liveGarments = () => db.garments.filter((g) => !g.deleted).toArray()

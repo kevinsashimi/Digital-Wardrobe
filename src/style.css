@@ -70,7 +70,7 @@ main { padding: 8px var(--side) calc(40px + env(safe-area-inset-bottom)); max-wi
 .flat .pic, .big.flat { position: relative; background: #fff; }
 .flat .pic::after, .big.flat::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: inherit; pointer-events: none; }
 .flat .pic img { object-fit: contain; }
-.pic em { position: absolute; left: 8px; bottom: 8px; background: var(--stitch); color: light-dark(#fff, #2a1200); font-style: normal; font-size: 13px; font-weight: 600; padding: 3px 8px; border-radius: 4px; }
+.pic em { position: absolute; z-index: 1; left: 8px; bottom: 8px; max-width: calc(100% - 16px); background: var(--ink); color: var(--bg); font-style: normal; font-size: 13px; font-weight: 600; padding: 3px 8px; border-radius: 4px; }
 .name { display: block; margin-top: 8px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
 .dots { display: flex; gap: 5px; margin-top: 5px; }
 .swatch { width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px #8889; flex: none; }
@@ -98,6 +98,8 @@ main { padding: 8px var(--side) calc(40px + env(safe-area-inset-bottom)); max-wi
 .chips button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--line); border-radius: 8px; }
 .chips [aria-pressed=true] { border-color: var(--denim); background: var(--denim); color: var(--on-denim); font-weight: 600; }
 
+.pic em.act { background: var(--stitch); color: light-dark(#fff, #2a1200); }
+
 /* One garment */
 .big { background: var(--tile); border-radius: 8px; overflow: hidden; display: grid; place-items: center; min-height: 200px; }
 .big img { max-width: 100%; max-height: 62vh; object-fit: contain; }
@@ -123,6 +125,8 @@ summary::-webkit-details-marker { display: none; }
 .compare img { width: 100%; height: 100%; max-height: none; }
 figcaption { margin-top: 6px; color: var(--mute); }
 
+.working { display: grid; gap: 10px; justify-items: start; padding: 14px 16px; background: var(--tile); border-radius: 8px; }
+
 /* Adding new items */
 .sort { display: grid; gap: 20px; }
 .sort .big { height: 46vh; }
@@ -146,10 +150,15 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .settings section { display: grid; gap: 12px; justify-items: start; }
 .settings p { color: var(--mute); }
 .settings dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; width: 100%; }
+.keyform { display: grid; gap: 14px; width: 100%; justify-items: start; }
+.keyform .field { width: 100%; }
+.settings .problem { color: var(--bad); }
 .settings dd { text-align: right; font-weight: 600; }
 
 .update { position: fixed; inset: auto var(--side) calc(14px + env(safe-area-inset-bottom)); z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 460px; margin-inline: auto; padding: 10px 10px 10px 18px; border-radius: 10px; background: var(--ink); color: var(--bg); }
 .update button { min-height: 44px; padding: 0 18px; border-radius: 7px; background: var(--bg); color: var(--ink); font-weight: 600; }
+.notice-bar { bottom: calc(90px + env(safe-area-inset-bottom)); }
+.has-update .notice-bar { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .has-update main { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
 .has-update .wardrobe .add { bottom: 72px; }
 

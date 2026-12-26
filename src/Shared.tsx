@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
+import { newItemJobs } from './device'
 import { readInbox, removeFromInbox } from './inbox'
 import { title } from './model'
 import { goInstead } from './router'
@@ -81,11 +82,12 @@ export function SharedScreen() {
           onClick={() =>
             run(async () => {
               navigator.storage?.persist?.().catch(() => {})
+              const jobs = await newItemJobs()
               for (const i of items) {
-                await addGarment(i.blob)
+                await addGarment(i.blob, jobs)
                 await removeFromInbox([i.key])
               }
-              return 'sort'
+              return jobs.length ? '' : 'sort'
             })
           }
         >

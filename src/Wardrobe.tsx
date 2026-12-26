@@ -1,11 +1,12 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { addGarment, liveGarments } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, needsDetails, title,
+  CATEGORIES, COLOURS, OCCASIONS, needsDetails, needsSorting, title,
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
-import { Bar, Chips, Photo, PickPhotos, Swatch, explain, toggle } from './ui'
+import { newItemJobs, useDevice } from './device'
+import { Bar, Chips, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { useStored } from './store'
@@ -33,6 +34,8 @@ function matches(g: Garment, v: View) {
 
 export function WardrobeScreen() {
   const all = useStored(liveGarments)
+  const device = useDevice()
+  const online = useOnline()
   const [view, setView] = useState(lastView)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
@@ -57,12 +60,13 @@ export function WardrobeScreen() {
     setProblem(null)
     // Ask before storing anything, so the browser is less likely to clear it when space is short.
     navigator.storage?.persist?.().catch(() => {})
+    const jobs = await newItemJobs()
     const failed: string[] = []
     let added = 0
     for (const [i, f] of files.entries()) {
       setProgress(files.length > 1 ? `Adding ${i + 1} of ${files.length}` : 'Adding photo')
       try {
-        await addGarment(f)
+        await addGarment(f, jobs)
         added++
       } catch (e) {
         failed.push(`${f.name}: ${explain(e)}`)
@@ -70,14 +74,16 @@ export function WardrobeScreen() {
     }
     setProgress(null)
     if (failed.length) setProblem(failed.join('\n'))
-    else if (added) go('sort')
+    // With a key the AI fills them in, so there is nothing to ask.
+    else if (added && !jobs.length) go('sort')
   }
 
   if (!all) return <Waiting title="Wardrobe" />
 
   const current = all.filter((g) => !g.archived)
-  const unsorted = current.filter((g) => !g.category).length
-  const incomplete = current.filter((g) => g.category && needsDetails(g)).length
+  const unsorted = current.filter(needsSorting).length
+  const incomplete = current.filter(needsDetails).length
+  const paused = device?.key ? (device.paused.details ?? device.paused.flatlay) : null
   const review = current.filter((g) => g.pending).length
   const archived = all.length - current.length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
@@ -149,7 +155,7 @@ export function WardrobeScreen() {
               <Chips
                 label="Show only"
                 options={[
-                  ['details', `Missing details (${unsorted + incomplete})`],
+                  ['details', `Missing details (${incomplete})`],
                   ['review', `Flat-lay to check (${review})`],
                   ['archived', `Archived (${archived})`],
                 ]}
@@ -163,6 +169,18 @@ export function WardrobeScreen() {
               )}
             </section>
           )}
+          {paused && (
+            <button className="notice" onClick={() => go('settings')}>
+              <span>Automatic work is on hold. {paused}</span>
+              <b>Settings</b>
+            </button>
+          )}
+          {review > 0 && view.only !== 'review' && (
+            <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
+              <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>
+              <b>Show</b>
+            </button>
+          )}
           {unsorted > 0 && !progress && (
             <button className="notice" onClick={() => go('sort')}>
               <span>{unsorted === 1 ? '1 new item to finish' : `${unsorted} new items to finish`}</span>
@@ -173,7 +191,7 @@ export function WardrobeScreen() {
           {shown.length ? (
             <ul className="grid">
               {shown.map((g) => (
-                <Tile key={g.id} g={g} />
+                <Tile key={g.id} g={g} progress={progressOf(g, online, device)} />
               ))}
             </ul>
           ) : (
@@ -186,14 +204,14 @@ export function WardrobeScreen() {
   )
 }
 
-function Tile({ g }: { g: Garment }) {
+function Tile({ g, progress }: { g: Garment; progress: string | null }) {
   const name = title(g)
   return (
     <li>
       <a href={`#/garment/${g.id}`} className={g.flatlay ? 'tile flat' : 'tile'}>
         <span className="pic">
           <Photo thumb id={(g.flatlay ?? g.original).thumb} alt="" />
-          {g.pending && <em>Check flat-lay</em>}
+          {progress && <em className={g.pending || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
         </span>
         <span className="name">{name}</span>
         <span className="dots">

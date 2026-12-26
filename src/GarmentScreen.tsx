@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, type Editable } from './db'
+import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, setJob, type Editable } from './db'
 import { Details } from './Details'
-import { title, type Garment } from './model'
+import { needsDetails, title, type Garment } from './model'
+import { useDevice } from './device'
 import { FLATLAY_PROMPT } from './prompt'
 import { go, goInstead } from './router'
 import { Waiting } from './Trouble'
-import { Bar, Photo, PickPhotos, explain } from './ui'
+import { Bar, Photo, PickPhotos, explain, useOnline } from './ui'
 import { useStored } from './store'
 
 export function GarmentScreen({ id }: { id: string }) {
@@ -32,7 +33,7 @@ export function GarmentScreen({ id }: { id: string }) {
       <main className="garment">
         <Pictures g={g} />
         <section className="details">
-          <label className="field">
+          <label className="field" key={g.jobs.details ? 'waiting' : 'filled'}>
             Name
             <input
               defaultValue={g.name}
@@ -42,6 +43,7 @@ export function GarmentScreen({ id }: { id: string }) {
               onChange={(e) => save({ name: e.target.value })}
             />
           </label>
+          <FillIn g={g} />
           <Details g={g} save={save} />
           <p className="saved">Changes are saved as you make them.</p>
           <div className="row">
@@ -65,7 +67,41 @@ export function GarmentScreen({ id }: { id: string }) {
   )
 }
 
+function FillIn({ g }: { g: Garment }) {
+  const device = useDevice()
+  const online = useOnline()
+  const job = g.jobs.details
+  const ask = () => setJob(g.id, 'details', { state: 'queued' })
+  if (job && job.state !== 'failed')
+    return (
+      <div className="working" role="status">
+        <p>
+          {job.state === 'working'
+            ? 'Filling in the details.'
+            : device?.paused.details
+              ? `On hold. ${device.paused.details}`
+              : online
+                ? 'Waiting to fill in the details.'
+                : 'The details fill in when there is internet.'}{' '}
+          Anything you set yourself is kept.
+        </p>
+      </div>
+    )
+  if (!device?.key || (!job && !needsDetails(g))) return null
+  return (
+    <div className="working">
+      {job?.note && <p>{job.note}</p>}
+      <button className="btn" onClick={ask}>
+        {job ? 'Try again' : 'Fill in the missing details'}
+      </button>
+    </div>
+  )
+}
+
 function Pictures({ g }: { g: Garment }) {
+  const device = useDevice()
+  const online = useOnline()
+  const job = g.jobs.flatlay
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Loaded ahead of time: a phone only opens its share screen straight after a tap.
@@ -104,6 +140,11 @@ function Pictures({ g }: { g: Garment }) {
     if (!(await copied)) setMessage('The prompt could not be copied. Open “See the prompt” and copy it by hand.')
   }
 
+  async function again() {
+    await decideFlatlay(g.id, false)
+    await setJob(g.id, 'flatlay', { state: 'queued' })
+  }
+
   if (g.pending)
     return (
       <section className="pictures">
@@ -127,6 +168,11 @@ function Pictures({ g }: { g: Garment }) {
           <button className="btn main" onClick={() => decideFlatlay(g.id, true)}>
             Use flat-lay
           </button>
+          {device?.key && (
+            <button className="btn" onClick={() => again()}>
+              Try again
+            </button>
+          )}
           <button className="btn" onClick={() => decideFlatlay(g.id, false)}>
             Reject
           </button>
@@ -153,8 +199,49 @@ function Pictures({ g }: { g: Garment }) {
           <Photo id={g.original.full} alt={title(g)} />
         </div>
       )}
-      <details open={!g.flatlay}>
-        <summary>{g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
+      {device?.key && !g.flatlay && !job && (
+        <button className="btn main" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
+          Make flat-lay
+        </button>
+      )}
+      {job && job.state !== 'failed' && (
+        <div className="working" role="status">
+          <p>
+            {job.state === 'working'
+              ? 'Making the flat-lay. This can take a minute or two. Keep the app open.'
+              : device?.paused.flatlay
+                ? `On hold. ${device.paused.flatlay}`
+                : online
+                  ? 'Waiting for its turn.'
+                  : 'Waiting for internet.'}
+          </p>
+          {job.state === 'queued' && (
+            <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
+      {job?.state === 'failed' && (
+        <div className="working">
+          <p>{job.note}</p>
+          <div className="row">
+            <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
+              Try again
+            </button>
+            <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+      <details open={!g.flatlay && !!device && !device.key}>
+        <summary>{device?.key ? 'Use ChatGPT or your own picture' : g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
+        {device?.key && g.flatlay && !job && (
+          <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
+            Make a new flat-lay
+          </button>
+        )}
         <ol>
           <li>
             Send the photo to ChatGPT. The prompt is copied for you, so paste it into the message.

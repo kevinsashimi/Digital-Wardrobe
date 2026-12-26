@@ -12,7 +12,8 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "check": "node tests/check_app.mjs",
-    "check:storage": "vite build && node tests/check_storage.mjs"
+    "check:storage": "vite build && node tests/check_storage.mjs",
+    "check:ai": "vite build && node tests/check_ai.mjs"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",

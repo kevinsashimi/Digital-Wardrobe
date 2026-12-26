@@ -21,12 +21,15 @@ npm run dev      # run it locally
 npm run build    # check types and build
 NODE_PATH=$(npm root -g) npm run check   # use the app in a real browser (needs Playwright)
 NODE_PATH=$(npm root -g) npm run check:storage   # storage that fails, stalls or closes
+NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-lays, with a stand-in for OpenAI
 ```
 
 | Where | What |
 |---|---|
 | `src/model.ts` | What a garment is, and the lists of categories, colours and so on |
 | `src/db.ts` | Everything that reads or changes stored clothes |
+| `src/openai.ts` | The requests to OpenAI, and the models used |
+| `src/queue.ts` | Does the waiting AI work, one item at a time |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |
 | `src/*.tsx` | The screens |
 | `.github/workflows/publish.yml` | Publishes both versions on every push |

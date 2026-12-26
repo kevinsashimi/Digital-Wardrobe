@@ -1,0 +1,215 @@
+// Checks automatic details and flat-lays against a stand-in for OpenAI. Nothing is sent or charged.
+//   npm run build && NODE_PATH=$(npm root -g) node tests/check_ai.mjs
+import assert from 'node:assert/strict'
+import { add, check, finish, png, url } from './lib.mjs'
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const tee = { is_clothing: true, name: 'Navy striped tee', category: 'tops', colours: ['navy', 'white'], pattern: 'stripes', warmth: 1, occasions: ['casual'], rain: false }
+
+/** Answers in place of OpenAI. `calls` records what was asked. */
+function standIn(box, over = {}) {
+  const ai = { calls: { models: 0, details: 0, flatlay: 0 }, bodies: [], ...over }
+  box.prepare = (context) =>
+    context.route('https://api.openai.com/**', async (route) => {
+      const req = route.request()
+      const send = (status, body) =>
+        route.fulfill({ status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {})
+      const kind = req.url().endsWith('/models') ? 'models' : req.url().endsWith('/responses') ? 'details' : 'flatlay'
+      ai.calls[kind]++
+      if (req.headers().authorization !== 'Bearer sk-good-1234') return send(401, { error: { code: 'invalid_api_key' } })
+      if (kind === 'models') return send(200, { data: [] })
+      ai.bodies.push([kind, req.postDataBuffer()])
+      const special = await ai[kind]?.(ai.calls[kind])
+      if (special === 'drop') return route.abort()
+      if (special) return send(...special)
+      if (kind === 'details')
+        return send(200, {
+          output: [
+            { type: 'reasoning' },
+            { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(tee) }] },
+            { type: 'message', content: [{ type: 'output_text', text: 'Done.' }] },
+          ],
+          usage: { input_tokens: 2000, output_tokens: 200 },
+        })
+      return send(200, { data: [{ b64_json: png.toString('base64') }], usage: { input_tokens: 1000, output_tokens: 1500 } })
+    })
+  return box.restart().then(() => ai)
+}
+
+async function withKey(box, { auto = true } = {}) {
+  const page = await box.page()
+  page.on('dialog', (d) => d.accept())
+  await page.goto(`${url}#/settings`)
+  await page.getByLabel('OpenAI key').fill('sk-good-1234')
+  await page.getByRole('button', { name: 'Check and save key' }).click()
+  await page.getByText('ends in 1234').waitFor()
+  if (!auto) await page.getByLabel('Make a flat-lay for every new item').uncheck()
+  await page.goto(`${url}#/`)
+  await page.getByText('Start with a few clothes').waitFor()
+  return page
+}
+const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+const checks = [
+  ['AI: refuses a wrong key, and keeps a right one', async (box) => {
+    await standIn(box)
+    const page = await box.page()
+    await page.goto(`${url}#/settings`)
+    await page.getByLabel('OpenAI key').fill('sk-bad')
+    await button(page, 'Check and save key').click()
+    await page.getByText('OpenAI did not accept the key').waitFor()
+    await page.getByLabel('OpenAI key').fill('sk-good-1234')
+    await button(page, 'Check and save key').click()
+    await page.getByText('ends in 1234').waitFor()
+    await shot(page, 'ai-settings')
+  }],
+  ['AI: a photo fills itself in and gets a flat-lay to check', async (box) => {
+    const ai = await standIn(box)
+    const page = await withKey(box)
+    await add(page, 1, 'Take photo')
+    await page.getByText('Navy striped tee', { exact: true }).waitFor()
+    await page.getByText('1 flat-lay to check').waitFor()
+    await shot(page, 'ai-wardrobe')
+    await page.getByRole('link', { name: 'Navy striped tee' }).click()
+    await page.getByText('Is it the same garment?').waitFor()
+    for (const b of ['Tops', 'Navy', 'White', 'Stripes', 'Light', 'Casual'])
+      assert.equal(await button(page, b).getAttribute('aria-pressed'), 'true', b)
+    await button(page, 'Use flat-lay').click()
+    await page.getByText('See your photo').waitFor()
+    assert.deepEqual(ai.calls, { models: 1, details: 1, flatlay: 1 })
+    const [, ask] = ai.bodies.find(([k]) => k === 'details')
+    assert.equal(JSON.parse(ask).model, 'gpt-6-luna')
+    const [, form] = ai.bodies.find(([k]) => k === 'flatlay')
+    for (const part of ['gpt-image-2.6-sunburst', 'name="image[]"', 'Recreate this exact garment']) assert(form.includes(part), part)
+    await page.goto(`${url}#/settings`)
+    await page.getByText('US$0.05').waitFor()
+  }],
+  ['AI: several photos are each done once', async (box) => {
+    const ai = await standIn(box)
+    const page = await withKey(box)
+    await add(page, 4)
+    await page.getByText('4 flat-lays to check').waitFor()
+    assert.deepEqual([ai.calls.details, ai.calls.flatlay], [4, 4])
+  }],
+  ['AI: never changes what the owner has set', async (box) => {
+    await standIn(box, { details: () => wait(1500).then(() => null) })
+    const page = await withKey(box, { auto: false })
+    await add(page)
+    await page.locator('.grid a').click()
+    await page.getByText('Filling in the details').waitFor()
+    await button(page, 'Bottoms').click()
+    await button(page, 'Red').click()
+    await button(page, 'Stripes').and(page.locator('[aria-pressed=true]')).waitFor()
+    for (const [b, on] of [['Bottoms', 'true'], ['Tops', 'false'], ['Red', 'true'], ['Navy', 'false'], ['Casual', 'true']])
+      assert.equal(await button(page, b).getAttribute('aria-pressed'), on, b)
+  }],
+  ['AI: waits while offline, then carries on by itself', async (box) => {
+    const ai = await standIn(box)
+    const page = await withKey(box)
+    await box.context.setOffline(true)
+    await add(page)
+    await page.getByText('Waiting for internet').waitFor()
+    await wait(500)
+    assert.equal(ai.calls.details + ai.calls.flatlay, 0)
+    await box.context.setOffline(false)
+    await page.getByText('1 flat-lay to check').waitFor()
+  }],
+  ['AI: stops when there is no credit, says so, and goes on when asked', async (box) => {
+    let empty = true
+    const none = () => (empty ? [429, { error: { code: 'insufficient_quota', message: 'x' } }] : null)
+    const ai = await standIn(box, { details: none, flatlay: none })
+    const page = await withKey(box)
+    await add(page, 3)
+    await page.getByText('Your OpenAI account has no credit left').waitFor()
+    await wait(500)
+    assert(ai.calls.details <= 1 && ai.calls.flatlay <= 1, 'does not keep asking')
+    await shot(page, 'ai-hold')
+    empty = false
+    await page.getByRole('button', { name: /on hold/ }).click()
+    await button(page, 'Try again').click()
+    await page.goto(`${url}#/`)
+    await page.getByText('3 flat-lays to check').waitFor()
+  }],
+  ['AI: an unverified account still gets details', async (box) => {
+    await standIn(box, { flatlay: () => [403, { error: { message: 'Your organization must be verified to use the model' } }] })
+    const page = await withKey(box)
+    await add(page)
+    await page.getByText('OpenAI wants you to verify your organisation').waitFor()
+    await page.getByText('Navy striped tee', { exact: true }).waitFor()
+  }],
+  ['AI: never pays twice by itself when closed half-way', async (box) => {
+    const ai = await standIn(box, { flatlay: (n) => (n === 1 ? new Promise(() => {}) : null) })
+    let page = await withKey(box)
+    await add(page)
+    await page.getByText('Making flat-lay').waitFor()
+    page = await box.restart()
+    await page.goto(url)
+    await page.getByText('Needs a look').waitFor()
+    await wait(400)
+    assert.equal(ai.calls.flatlay, 1)
+    await page.locator('.grid a').click()
+    await page.getByText('may already have charged').waitFor()
+    await button(page, 'Try again').click()
+    await page.getByText('Is it the same garment?').waitFor()
+  }],
+  ['AI: two open windows share the work', async (box) => {
+    const ai = await standIn(box, { details: () => wait(300).then(() => null) })
+    const page = await withKey(box)
+    const other = await box.context.newPage()
+    await other.goto(url)
+    await other.getByText('Start with a few clothes').waitFor()
+    await add(page, 2)
+    await page.getByText('2 flat-lays to check').waitFor()
+    await other.getByText('2 flat-lays to check').waitFor()
+    await other.getByText('Navy striped tee', { exact: true }).nth(1).waitFor()
+    assert.deepEqual([ai.calls.details, ai.calls.flatlay], [2, 2])
+  }],
+  ['AI: a photo without clothing is reported, not filed', async (box) => {
+    await standIn(box, { details: () => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ ...tee, is_clothing: false }) }] }] }] })
+    const page = await withKey(box, { auto: false })
+    await add(page)
+    await page.getByText('Needs a look').waitFor()
+    await page.getByText('1 new item to finish').waitFor()
+    await page.locator('.grid a').click()
+    await page.getByText('No clothing was recognised').waitFor()
+  }],
+  ['clothes from the first version survive the upgrade', async (box) => {
+    const page = await box.page()
+    await page.goto(new URL('sw.js', url).href)
+    await page.evaluate(async (bytes) => {
+      const open = indexedDB.open('digital-wardrobe-test', 10) // the library stores version 1 as 10
+      open.onupgradeneeded = () => {
+        const g = open.result.createObjectStore('garments', { keyPath: 'id' })
+        g.createIndex('category', 'category')
+        g.createIndex('updated', 'updated')
+        open.result.createObjectStore('images', { keyPath: 'id' })
+      }
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const t = db.transaction(['garments', 'images'], 'readwrite')
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' })
+      for (const id of ['full', 'thumb']) t.objectStore('images').add({ id, blob })
+      t.objectStore('garments').add({ id: 'old', name: 'My old coat', category: 'outerwear', colours: ['black'], pattern: null, warmth: 3, occasions: [], rain: false, original: { full: 'full', thumb: 'thumb' }, flatlay: null, pending: null, archived: false, created: 1, updated: 1, deleted: null })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    }, [...png])
+    await page.goto(url)
+    await page.getByRole('link', { name: 'My old coat' }).click()
+    await button(page, 'Work').click()
+    await page.locator('.big img').waitFor()
+    const saved = await page.evaluate(async () => {
+      const open = indexedDB.open('digital-wardrobe-test')
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const get = db.transaction('garments').objectStore('garments').get('old')
+      return new Promise((r) => (get.onsuccess = () => r(get.result)))
+    })
+    assert.deepEqual(saved.edited.sort(), ['category', 'colours', 'name', 'occasions', 'warmth'])
+    assert.deepEqual(saved.jobs, { details: null, flatlay: null })
+  }],
+]
+// A few browsers at a time: quick, without starving each other.
+const lanes = Array.from({ length: 4 }, async () => {
+  for (let c; (c = checks.shift()); ) await check(...c)
+})
+await Promise.all(lanes)
+finish()

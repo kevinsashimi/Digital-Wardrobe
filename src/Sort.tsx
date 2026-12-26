@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { deleteGarment, editGarment, liveGarments } from './db'
 import { Details } from './Details'
-import { CATEGORIES, type Category } from './model'
+import { CATEGORIES, needsSorting, type Category } from './model'
 import { goInstead } from './router'
 import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
@@ -17,7 +17,7 @@ export function SortScreen() {
   const [current, setCurrent] = useState<string>()
 
   const waiting = (all ?? [])
-    .filter((g) => !g.category && !g.archived && !seen.includes(g.id) && g.id !== current)
+    .filter((g) => needsSorting(g) && !seen.includes(g.id) && g.id !== current)
     .sort((a, b) => a.created - b.created)
   // The garment stays on screen after it gets its category, so its details can be added.
   const g = all?.find((x) => x.id === current)

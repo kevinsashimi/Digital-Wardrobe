@@ -58,12 +58,25 @@ export interface Garment {
   flatlay: Picture | null
   /** An imported flat-lay waiting to be accepted or rejected */
   pending: Picture | null
+  /** Work waiting for, or being done by, the AI */
+  jobs: Record<JobKind, Job | null>
+  /** What the owner has set. The AI never changes these. */
+  edited: Detail[]
   archived: boolean
   created: number
   updated: number
   /** Set when deleted. The record stays, so that a later merge can remove other copies too. */
   deleted: number | null
 }
+
+export type JobKind = 'details' | 'flatlay'
+export interface Job {
+  state: 'queued' | 'working' | 'failed'
+  /** Why it failed, in words for the owner */
+  note?: string
+}
+
+export type Detail = 'name' | 'category' | 'colours' | 'pattern' | 'warmth' | 'occasions' | 'rain'
 
 /** Ids of rows in the images table */
 export interface Picture {
@@ -79,6 +92,10 @@ export interface StoredImage {
 /** The outfit picker will need these, so the app points out garments that lack them. */
 export const needsDetails = (g: Garment) =>
   !g.category || !g.colours.length || !g.occasions.length || !g.warmth
+
+/** New, and not about to be filled in by the AI. */
+export const needsSorting = (g: Garment) =>
+  !g.category && !g.archived && (!g.jobs.details || g.jobs.details.state === 'failed')
 
 const SINGULAR: Record<Category, string> = {
   tops: 'top',

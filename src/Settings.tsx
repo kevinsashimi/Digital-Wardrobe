@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AiSettings } from './AiSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { go } from './router'
@@ -36,6 +37,7 @@ export function SettingsScreen() {
       <Bar title="Settings" onBack={() => go('')} />
       <main className="settings">
         {!isInstalled() && <InstallHint />}
+        <AiSettings />
         <section>
           <h2>Backup</h2>
           <p>
@@ -58,7 +60,7 @@ export function SettingsScreen() {
               Ask for protection
             </button>
           )}
-          <p>Everything stays on this device. Clearing this site’s data deletes it, and uninstalling the app can too.</p>
+          <p>Your wardrobe is stored only on this device. Clearing this site’s data deletes it, and uninstalling the app can too.</p>
         </section>
         <section>
           <h2>App</h2>

@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { useRoute } from './router'
+import { tell, useNotice } from './notice'
+import { watchQueue } from './queue'
+import { go, useRoute } from './router'
 import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
@@ -14,6 +16,8 @@ export function App() {
   useEffect(() => {
     openStore()
   }, [])
+  const opened = store.is === 'ready' ? store.opened : 0
+  useEffect(() => (opened ? watchQueue() : undefined), [opened])
   return (
     <>
       <Catch>
@@ -25,6 +29,7 @@ export function App() {
           <Waiting title="Wardrobe" patient />
         )}
       </Catch>
+      <NoticeBar />
       <UpdateBar />
     </>
   )
@@ -46,6 +51,24 @@ function Screen() {
         <WardrobeScreen />
       )}
     </>
+  )
+}
+
+function NoticeBar() {
+  const n = useNotice()
+  if (!n) return null
+  return (
+    <div className="update notice-bar" role="status">
+      <span>{n.text}</span>
+      <button
+        onClick={() => {
+          tell(null)
+          go(n.to)
+        }}
+      >
+        {n.action}
+      </button>
+    </div>
   )
 }
 
