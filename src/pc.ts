@@ -27,6 +27,21 @@ export class PcError extends Error {
   }
 }
 
+/** Chrome asks before a website may reach a private address such as the PC's, and remembers a no. */
+async function whyNoAnswer(): Promise<string> {
+  if (!navigator.onLine) return 'This device has no connection.'
+  for (const name of ['local-network-access', 'local-network']) {
+    try {
+      const { state } = await navigator.permissions.query({ name: name as PermissionName })
+      if (state === 'denied')
+        return 'Your browser is blocking the way to your PC. In the browser’s site settings for this app, allow Local network access, then try again.'
+    } catch {
+      // This browser does not know the permission, so it does not block either.
+    }
+  }
+  return 'Your PC did not answer. Check that it is on, and that Tailscale is on here too.'
+}
+
 async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Response> {
   let res: Response
   try {
@@ -36,7 +51,7 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
       signal: AbortSignal.timeout(init.body ? 60_000 : 15_000),
     })
   } catch {
-    throw new PcError('away', 'Your PC did not answer. Check that it is on, and that Tailscale is on here too.')
+    throw new PcError('away', await whyNoAnswer())
   }
   if (res.ok) return res
   if (res.status === 401) throw new PcError('code', 'Your PC did not accept the connection code. Connect it again in Settings.')

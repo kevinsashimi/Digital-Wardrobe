@@ -255,6 +255,20 @@ const checks = [
     await page.getByText('1 flat-lay to check').waitFor()
     assert.equal(new Set(pc.sent).size, 2)
   }],
+  ['AI by PC: helps find the fault when the PC cannot be reached', async (box) => {
+    const pc = await standInPc(box)
+    pc.off = true
+    const page = await box.page()
+    const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code: CODE })).toString('base64url')
+    await page.goto(`${url}#/pair/${text}`)
+    await button(page, 'Connect').click()
+    await page.getByText('Your PC did not answer').waitFor()
+    assert.equal(await page.getByRole('link', { name: 'Test the address' }).getAttribute('href'), 'https://home-pc.example.ts.net:8443/hello')
+    await shot(page, 'pair-failed')
+    pc.off = false
+    await button(page, 'Connect').click()
+    await page.getByText('Done by').waitFor()
+  }],
   ['AI by PC: explains a failure, and tries again when asked', async (box) => {
     const pc = await standInPc(box)
     const page = await paired(box)

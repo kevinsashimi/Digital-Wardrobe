@@ -9,12 +9,14 @@ import { Bar, explain } from './ui'
 export function PairScreen({ code }: { code: string }) {
   const pc = readConnection(code)
   const [message, setMessage] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   // On iPad and iPhone the installed app cannot see what Safari stores.
   const elsewhere = isApple() && !isInstalled()
 
   async function connect() {
     if (!pc) return
     setMessage('Connecting')
+    setFailed(false)
     try {
       const problem = await hello(pc)
       await savePc(pc)
@@ -23,6 +25,7 @@ export function PairScreen({ code }: { code: string }) {
       else goInstead('settings')
     } catch (e) {
       setMessage(explain(e))
+      setFailed(true)
     }
   }
 
@@ -57,6 +60,22 @@ export function PairScreen({ code }: { code: string }) {
           </>
         )}
         {message && <p role="status">{message}</p>}
+        {pc && failed && (
+          <div className="working">
+            <p>To see where it stops, open your PC’s address on its own:</p>
+            <a className="btn" href={`${pc.url}/hello`} target="_blank" rel="noreferrer">
+              Test the address
+            </a>
+            <ul className="bullets">
+              <li>
+                <b>“wrong code”</b> appears: the way to the PC works, and the browser is blocking this app.
+              </li>
+              <li>
+                <b>The page does not load</b>: Tailscale is off on this device, or the PC is not reachable.
+              </li>
+            </ul>
+          </div>
+        )}
       </main>
     </>
   )
