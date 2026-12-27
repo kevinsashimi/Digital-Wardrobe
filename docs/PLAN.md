@@ -1,7 +1,7 @@
 # Digital Wardrobe: version 1 plan
 
-Status: steps 1 and 4 are built and being tested. Step 4 was brought forward, and
-has not yet been tried with the real PC. Backup (step 2) is next.
+Status: steps 1, 2 and 4 are built. Step 4 works with the owner's PC and Hermes.
+Step 2 is being tested. The outfit picker (step 3) is next.
 
 ## Goal
 
@@ -195,7 +195,8 @@ One `.zip` file containing a format version, the data, and all images.
   - **Merge**: combine by id. The most recently updated copy wins, and items
     deleted on one device are removed on the other.
   - **Replace**: swap everything, after offering to export the current wardrobe.
-- The AI key is never included.
+- The AI key and the connection to the PC are never included.
+- Every picture is checked when a backup is opened. A damaged file changes nothing.
 - The app shows a reminder after 10 new garments or 30 days without a backup.
 - Expected size: roughly 1 MB per garment (an estimate, to be measured).
 

@@ -78,7 +78,8 @@ export interface Job {
   remote?: string
 }
 
-export type Detail = 'name' | 'category' | 'colours' | 'pattern' | 'warmth' | 'occasions' | 'rain'
+export const DETAILS = ['name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain'] as const
+export type Detail = (typeof DETAILS)[number]
 
 /** Ids of rows in the images table */
 export interface Picture {

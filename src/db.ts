@@ -1,9 +1,7 @@
 import Dexie, { type Table } from 'dexie'
-import type { Detail, Garment, Job, JobKind, Picture, StoredImage } from './model'
+import { DETAILS, type Detail, type Garment, type Job, type JobKind, type Picture, type StoredImage } from './model'
 import { makePicture, type Rendered } from './images'
 import { inTime } from './time'
-
-const DETAILS: Detail[] = ['name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain']
 
 // The test and real versions share one web address, so each needs its own database name.
 class WardrobeDB extends Dexie {

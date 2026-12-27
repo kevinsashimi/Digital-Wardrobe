@@ -1,0 +1,184 @@
+// Checks backup files: a move to another device, merging, replacing, and files that must be refused.
+//   npm run build && NODE_PATH=$(npm root -g) node tests/check_backup.mjs
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { add, check, finish, url } from './lib.mjs'
+
+const folder = mkdtempSync(join(tmpdir(), 'backups-'))
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const names = async (page) => (await page.locator('.grid .name').allTextContents()).sort()
+const noPicker = (box) => {
+  // Most checks use the download route, as a file chooser of the system cannot be operated here.
+  box.prepare = (c) => c.addInitScript(() => delete window.showSaveFilePicker)
+  return box.restart()
+}
+const home = async (page, count) => {
+  await page.goto(`${url}#/`)
+  await page.getByText(count === 1 ? '1 item' : `${count} items`, { exact: true }).waitFor()
+}
+async function start(box) {
+  const page = await noPicker(box)
+  page.on('dialog', (d) => d.accept())
+  await page.goto(url)
+  await page.getByText('Start with a few clothes').waitFor()
+  return page
+}
+async function dress(page, ...kinds) {
+  await add(page, kinds.length)
+  for (const [i, k] of kinds.entries()) {
+    await page.getByText('What is this?').waitFor()
+    await button(page, k).click()
+    await button(page, i === kinds.length - 1 ? 'Done' : 'Next item').click()
+  }
+}
+async function rename(page, from, to) {
+  await page.getByRole('link', { name: from, exact: true }).click()
+  await page.getByLabel('Name').fill(to)
+  await page.waitForTimeout(150)
+  await button(page, 'Back').click()
+}
+let n = 0
+async function save(page) {
+  await page.goto(`${url}#/settings`)
+  await button(page, 'Export backup').click()
+  const [download] = await Promise.all([page.waitForEvent('download'), button(page, 'Save or share the file').click()])
+  const path = join(folder, `${n++}.zip`)
+  await download.saveAs(path)
+  await page.getByText('Backup handed over').waitFor()
+  return path
+}
+async function open(page, file) {
+  await page.goto(`${url}#/settings`)
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Import backup').click()])
+  await chooser.setFiles(file)
+}
+const python = (code, ...args) => execFileSync('python3', ['-c', code, ...args], { encoding: 'utf8' })
+const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+
+const checks = [
+  ['moves a wardrobe to another device, with nothing missing and no secrets', async (box) => {
+    const phone = await start(box)
+    await dress(phone, 'Tops', 'Bottoms', 'Shoes')
+    await rename(phone, 'Top', 'Navy tee')
+    await phone.evaluate(async () => {
+      const open = indexedDB.open('digital-wardrobe-test')
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const t = db.transaction('device', 'readwrite')
+      t.objectStore('device').put({ id: 'key', value: 'sk-SECRET' })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    })
+    const file = await save(phone)
+    await shot(phone, 'backup-done')
+    const report = python('import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(len(z.namelist()))', file)
+    assert.equal(+report, 8, 'other programs can open it: 2 lists and 6 pictures')
+    assert(!readFileSync(file).includes('SECRET'), 'no key inside')
+    await check('  and opens there', async (other) => {
+      const ipad = await start(other)
+      await open(ipad, file)
+      await ipad.getByText('3 items', { exact: true }).waitFor()
+      await shot(ipad, 'backup-open')
+      await button(ipad, 'Merge').click()
+      await ipad.getByText('Done: 3 items added.').waitFor()
+      await home(ipad, 3)
+      assert.deepEqual(await names(ipad), ['Bottoms', 'Navy tee', 'Shoes'])
+      await ipad.waitForFunction(() => [...document.querySelectorAll('.pic img')].filter((i) => i.naturalWidth).length === 3)
+      await open(ipad, file)
+      await button(ipad, 'Merge').click()
+      await ipad.getByText('already here').waitFor()
+    })
+  }],
+  ['merges: newest change wins, and deletions travel', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Tops', 'Bottoms', 'Shoes')
+    const before = await save(page)
+    await home(page, 3)
+    await rename(page, 'Top', 'Changed here')
+    await page.getByRole('link', { name: 'Shoes', exact: true }).click()
+    await button(page, 'Delete').click()
+    await page.getByText('2 items', { exact: true }).waitFor()
+    const after = await save(page)
+    await open(page, before) // older: must bring nothing back
+    await button(page, 'Merge').click()
+    await page.getByText('already here').waitFor()
+    await home(page, 2)
+    assert.deepEqual(await names(page), ['Bottoms', 'Changed here'])
+    await open(page, before)
+    await button(page, 'Replace everything').click()
+    await page.getByText(/^Done:/).waitFor()
+    await home(page, 3)
+    assert.deepEqual(await names(page), ['Bottoms', 'Shoes', 'Top'])
+    await open(page, after) // newer: renames one, deletes one
+    await button(page, 'Merge').click()
+    await page.getByText('Done: 1 item updated, 1 item removed.').waitFor()
+    await home(page, 2)
+    assert.deepEqual(await names(page), ['Bottoms', 'Changed here'])
+    const left = await page.evaluate(async () => {
+      const open = indexedDB.open('digital-wardrobe-test')
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const q = db.transaction('images').objectStore('images').count()
+      return new Promise((r) => (q.onsuccess = () => r(q.result)))
+    })
+    assert.equal(left, 4, 'no pictures are left behind')
+  }],
+  ['refuses bad files, and changes nothing', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Tops', 'Shoes')
+    const good = readFileSync(await save(page))
+    const put = (name, bytes) => (writeFileSync(join(folder, name), bytes), join(folder, name))
+    const flipped = Buffer.from(good)
+    flipped[Math.floor(good.length / 2)] ^= 255
+    const remake = (name, change) => {
+      const path = join(folder, name)
+      python(`import sys,zipfile,json
+a=zipfile.ZipFile(sys.argv[1]);b=zipfile.ZipFile(sys.argv[2],'w')
+files={n:a.read(n) for n in a.namelist()}
+m=json.loads(files['manifest.json']);d=json.loads(files['data.json'])
+${change}
+files['manifest.json']=json.dumps(m);files['data.json']=json.dumps(d)
+[b.writestr(n,c) for n,c in files.items()];b.close()`, put('good.zip', good), path)
+      return path
+    }
+    for (const [file, why] of [
+      [put('photo.zip', Buffer.from('just some text')), 'This is not a wardrobe backup'],
+      [put('cut.zip', good.subarray(0, good.length - 3000)), 'This is not a wardrobe backup'],
+      [put('flipped.zip', flipped), 'damaged or incomplete'],
+      [remake('newer.zip', "m['format']=99"), 'newer version of the app'],
+      [remake('other.zip', "m['app']='x'"), 'This is not a wardrobe backup'],
+      [remake('lost.zip', "del files[[n for n in files if n.startswith('images/')][0]]"), 'damaged or incomplete'],
+      [remake('strange.zip', "d['garments'][0]['id']='../../x'"), 'damaged or incomplete'],
+    ]) {
+      await open(page, file)
+      await page.getByText(why).waitFor()
+    }
+    await home(page, 2)
+    assert.deepEqual(await names(page), ['Shoes', 'Top'])
+  }],
+  ['saves where the owner chooses, and reminds when a backup is due', async (box) => {
+    box.prepare = (c) =>
+      c.addInitScript(() => {
+        window.showSaveFilePicker = async ({ suggestedName }) => {
+          const parts = []
+          window.saved = { name: suggestedName, parts }
+          return { createWritable: async () => ({ write: async (b) => parts.push(b), close: async () => {} }), getFile: async () => new File(parts, suggestedName) }
+        }
+      })
+    const page = await box.restart()
+    await page.goto(url)
+    await add(page, 10)
+    await page.getByText('9 more').waitFor()
+    await page.goto(`${url}#/`)
+    await page.getByText('Your wardrobe has no backup yet.').click()
+    await button(page, 'Export backup').click()
+    await page.getByText('Backup saved.').waitFor()
+    assert.match(await page.evaluate(() => window.saved.name), /^wardrobe-test-\d{4}-\d\d-\d\d-\d{4}\.zip$/)
+    await page.goto(`${url}#/`)
+    await page.getByText('10 items', { exact: true }).waitFor()
+    assert.equal(await page.getByText('no backup yet').count(), 0)
+  }],
+]
+await Promise.all(checks.map((c) => check(...c)))
+finish()

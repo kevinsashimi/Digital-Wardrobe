@@ -22,6 +22,7 @@ npm run build    # check types and build
 NODE_PATH=$(npm root -g) npm run check   # use the app in a real browser (needs Playwright)
 NODE_PATH=$(npm root -g) npm run check:storage   # storage that fails, stalls or closes
 NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-lays, with stand-ins for OpenAI and Hermes
+NODE_PATH=$(npm root -g) npm run check:backup    # moving, merging and refusing backup files
 npm run check:helper     # the PC helper on its own
 ```
 
@@ -29,6 +30,7 @@ npm run check:helper     # the PC helper on its own
 |---|---|
 | `src/model.ts` | What a garment is, and the lists of categories, colours and so on |
 | `src/db.ts` | Everything that reads or changes stored clothes |
+| `src/backup.ts`, `src/zip.ts` | The backup file, and restoring it |
 | `src/openai.ts` | The requests to OpenAI, and the models used |
 | `src/pc.ts` | Talks to the helper on the PC |
 | `pc-helper/` | The helper that passes photos to Hermes, and its Windows setup. See [docs/PC_HELPER.md](docs/PC_HELPER.md) |

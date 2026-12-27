@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
+import { backupDue } from './backup'
 import { addGarment, liveGarments } from './db'
 import {
   CATEGORIES, COLOURS, OCCASIONS, needsDetails, needsSorting, title,
@@ -38,6 +39,7 @@ export function WardrobeScreen() {
   const device = useDevice()
   const online = useOnline()
   const pcProblem = usePcProblem()
+  const due = useStored(backupDue)
   const [view, setView] = useState(lastView)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
@@ -187,6 +189,12 @@ export function WardrobeScreen() {
             <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
               <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>
               <b>Show</b>
+            </button>
+          )}
+          {due && (
+            <button className="notice" onClick={() => go('settings')}>
+              <span>{due}</span>
+              <b>Back up</b>
             </button>
           )}
           {unsorted > 0 && !progress && (

@@ -78,3 +78,11 @@ export async function newItemJobs(): Promise<JobKind[]> {
 }
 
 export const useDevice = () => useStored(readDevice)
+
+export const noteBackup = () => put('lastBackup', Date.now())
+
+export async function countForBackup() {
+  const last = ((await db.device.get('lastBackup'))?.value as number) ?? null
+  const garments = await db.garments.filter((g) => !g.deleted).toArray()
+  return { last, items: garments.length, added: garments.filter((g) => g.created > (last ?? 0)).length }
+}

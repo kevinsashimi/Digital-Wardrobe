@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AiSettings } from './AiSettings'
+import { BackupSettings } from './BackupSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { go } from './router'
@@ -38,13 +39,7 @@ export function SettingsScreen() {
       <main className="settings">
         {!isInstalled() && <InstallHint />}
         <AiSettings />
-        <section>
-          <h2>Backup</h2>
-          <p>
-            Not built yet: export and import come in the next step. Until then, only add clothes that are easy to add
-            again.
-          </p>
-        </section>
+        <BackupSettings />
         <section>
           <h2>Storage</h2>
           <dl>

@@ -1,0 +1,235 @@
+// One file holds the whole wardrobe. It can be merged into another device, or put back on this one.
+import { db } from './db'
+import { countForBackup, noteBackup } from './device'
+import {
+  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS,
+  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type Warmth,
+} from './model'
+import { makeZip, openZip, type ZipFile } from './zip'
+
+const APP = 'digital-wardrobe'
+/** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
+const FORMAT = 1
+
+const pictures = (g: Garment) => [g.original, g.flatlay, g.pending].filter((p): p is Picture => !!p)
+const imageIds = (g: Garment) => (g.deleted ? [] : pictures(g).flatMap((p) => [p.full, p.thumb]))
+const imageName = (id: string) => `images/${id}.jpg`
+
+export const backupName = () => {
+  const d = new Date()
+  const two = (n: number) => String(n).padStart(2, '0')
+  const test = __CHANNEL__ === 'test' ? '-test' : ''
+  return `wardrobe${test}-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.zip`
+}
+
+/** Settings of this device, the connection to the PC and any key included, are deliberately left out. */
+export async function makeBackup(onProgress: (text: string) => void): Promise<Blob> {
+  const garments = (await db.garments.toArray()).map((g) => ({ ...g, jobs: { details: null, flatlay: null } }))
+  const ids = garments.flatMap(imageIds)
+  const json = (value: unknown) => async () => new Blob([JSON.stringify(value)])
+  const zip = await makeZip(
+    [
+      {
+        name: 'manifest.json',
+        read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted).length }),
+      },
+      { name: 'data.json', read: json({ garments }) },
+      ...ids.map((id) => ({
+        name: imageName(id),
+        read: async () => {
+          const row = await db.images.get(id)
+          if (!row) throw new Error('A picture is missing, so the backup would not be complete.')
+          return row.blob
+        },
+      })),
+    ],
+    (done) => onProgress(`Packing ${done} of ${ids.length + 2}`),
+  )
+  return zip
+}
+
+export interface Opened {
+  made: number
+  items: number
+  garments: Garment[]
+  files: Map<string, ZipFile>
+}
+
+/** Reads and checks the whole file. Nothing is stored yet. */
+export async function openBackup(file: Blob, onProgress: (text: string) => void): Promise<Opened> {
+  const files = await openZip(file)
+  const text = async (name: string) => {
+    const f = files.get(name)
+    if (!f) throw new Error('This is not a wardrobe backup.')
+    return JSON.parse(new TextDecoder().decode(await f.read()))
+  }
+  const manifest = await text('manifest.json')
+  if (manifest?.app !== APP) throw new Error('This is not a wardrobe backup.')
+  if (!(manifest.format <= FORMAT)) throw new Error('This backup was made by a newer version of the app. Update the app first.')
+  const data = await text('data.json')
+  if (!Array.isArray(data?.garments)) throw new Error('This backup is damaged or incomplete.')
+  const garments: Garment[] = data.garments.map(checked)
+  const ids = garments.flatMap(imageIds)
+  for (const [i, id] of ids.entries()) {
+    onProgress(`Checking ${i + 1} of ${ids.length}`)
+    const bytes = await files.get(imageName(id))?.read()
+    if (!bytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('This backup is damaged or incomplete.')
+  }
+  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, files }
+}
+
+/** Accepts a stored garment, and nothing the app would not understand. */
+function checked(x: any): Garment {
+  const id = (v: unknown) => {
+    if (typeof v !== 'string' || !/^[\w-]{1,64}$/.test(v)) throw new Error('This backup is damaged or incomplete.')
+    return v
+  }
+  const time = (v: unknown) => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('This backup is damaged or incomplete.')
+    return v
+  }
+  const picture = (p: any): Picture => ({ full: id(p?.full), thumb: id(p?.thumb) })
+  const one = <K extends string>(v: unknown, known: Record<K, unknown>) => (typeof v === 'string' && Object.hasOwn(known, v) ? (v as K) : null)
+  const many = <K extends string>(v: unknown, known: Record<K, unknown>) =>
+    Array.isArray(v) ? [...new Set(v)].filter((k): k is K => one(k, known) !== null) : []
+  return {
+    id: id(x?.id),
+    name: String(x.name ?? '').slice(0, 80),
+    category: one<Category>(x.category, CATEGORIES),
+    colours: many<Colour>(x.colours, COLOURS),
+    pattern: one<Pattern>(x.pattern, PATTERNS),
+    warmth: [1, 2, 3].includes(x.warmth) ? (x.warmth as Warmth) : null,
+    occasions: many<Occasion>(x.occasions, OCCASIONS),
+    rain: x.rain === true,
+    original: picture(x.original),
+    flatlay: x.flatlay ? picture(x.flatlay) : null,
+    pending: x.pending ? picture(x.pending) : null,
+    jobs: { details: null, flatlay: null },
+    edited: Array.isArray(x.edited) ? DETAILS.filter((d: Detail) => x.edited.includes(d)) : [],
+    archived: x.archived === true,
+    created: time(x.created),
+    updated: time(x.updated),
+    deleted: x.deleted == null ? null : time(x.deleted),
+  }
+}
+
+export interface Outcome {
+  added: number
+  changed: number
+  removed: number
+  kept: number
+}
+
+/**
+ * merge: the most recently changed copy of each garment wins, and deletions count as changes.
+ * replace: this device ends up exactly like the backup.
+ */
+export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (text: string) => void): Promise<Outcome> {
+  const here = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
+  const take = b.garments.filter((g) => how === 'replace' || !here.has(g.id) || g.updated > here.get(g.id)!.updated)
+
+  // Pictures go in first, a few at a time. Until the garments below point to them they are not seen,
+  // so if anything goes wrong here the wardrobe is still as it was.
+  const have = new Set(await db.images.toCollection().primaryKeys())
+  const need = take.flatMap(imageIds).filter((id) => !have.has(id))
+  const bytes = need.reduce((n, id) => n + b.files.get(imageName(id))!.size, 0)
+  const space = await navigator.storage?.estimate?.().catch(() => undefined)
+  if (space?.quota != null && space.usage != null && space.quota - space.usage < bytes * 1.1)
+    throw new Error('There is not enough space on this device for the pictures in this backup.')
+  try {
+    for (let i = 0; i < need.length; i += 8) {
+      onProgress(`Copying ${Math.min(i + 8, need.length)} of ${need.length}`)
+      const rows = await Promise.all(
+        need.slice(i, i + 8).map(async (id) => ({
+          id,
+          blob: new Blob([await b.files.get(imageName(id))!.read()], { type: 'image/jpeg' }),
+        })),
+      )
+      await db.images.bulkPut(rows)
+    }
+    return await db.transaction('rw', db.garments, db.images, async () => {
+      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0 }
+      const alive = (g?: Garment) => !!g && !g.deleted
+      const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
+      const next = how === 'replace' ? new Map<string, Garment>() : new Map(now)
+      for (const g of b.garments) {
+        const old = now.get(g.id)
+        // Checked again: something may have changed here while the pictures were being copied.
+        if (how === 'replace' || !old || g.updated > old.updated) next.set(g.id, g)
+      }
+      for (const [id, g] of next) {
+        const old = now.get(id)
+        if (!alive(g)) out.removed += alive(old) ? 1 : 0
+        else if (!alive(old)) out.added++
+        else if (g !== old && g.updated !== old!.updated) out.changed++
+        else out.kept++
+      }
+      for (const [id, g] of now) if (!next.has(id) && alive(g)) out.removed++
+      if (how === 'replace') await db.garments.clear()
+      await db.garments.bulkPut([...next.values()])
+      await sweep()
+      return out
+    })
+  } catch (e) {
+    await db.transaction('rw', db.garments, db.images, sweep).catch(() => {})
+    throw e
+  }
+}
+
+/** Removes pictures that no garment uses. */
+async function sweep() {
+  const used = new Set((await db.garments.toArray()).flatMap(imageIds))
+  const unused = (await db.images.toCollection().primaryKeys()).filter((id) => !used.has(id))
+  await db.images.bulkDelete(unused)
+}
+
+// --- Handing the file over ------------------------------------------------------------------------
+
+type SavePicker = (o: object) => Promise<{
+  createWritable: () => Promise<{ write: (b: Blob) => Promise<void>; close: () => Promise<void> }>
+  getFile: () => Promise<File>
+}>
+
+/**
+ * Lets the owner choose where the file goes, where the browser allows it. Otherwise answers with the
+ * file, to be shared or downloaded. The place is asked for first, as that must follow a tap at once.
+ */
+export async function exportBackup(onProgress: (text: string) => void): Promise<File | null> {
+  const name = backupName()
+  const pick = (window as { showSaveFilePicker?: SavePicker }).showSaveFilePicker
+  if (pick) {
+    const handle = await pick.call(window, { suggestedName: name, types: [{ description: 'Wardrobe backup', accept: { 'application/zip': ['.zip'] } }] })
+    const zip = await makeBackup(onProgress)
+    onProgress('Saving')
+    const out = await handle.createWritable()
+    await out.write(zip)
+    await out.close()
+    if ((await handle.getFile()).size !== zip.size) throw new Error('The backup was not saved completely. Try another place.')
+    await noteBackup()
+    return null
+  }
+  return new File([await makeBackup(onProgress)], name, { type: 'application/zip' })
+}
+
+export async function handOver(file: File): Promise<void> {
+  if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] })
+  else {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file)
+    a.download = file.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+  }
+  await noteBackup()
+}
+
+const DAY = 86_400_000
+/** Why it is time for a backup, or null. */
+export async function backupDue(): Promise<string | null> {
+  const { last, items, added } = await countForBackup()
+  if (!items) return null
+  if (!last) return items >= 10 ? 'Your wardrobe has no backup yet.' : null
+  if (added >= 10) return `${added} items are not in your last backup.`
+  const days = Math.floor((Date.now() - last) / DAY)
+  return days >= 30 ? `Your last backup is ${days} days old.` : null
+}
