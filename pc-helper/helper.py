@@ -34,7 +34,7 @@ log = logging.getLogger('helper')
 def load_config():
     path = DATA / 'config.json'
     saved = json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
-    config = {'hermes_url': 'http://127.0.0.1:8643/v1', 'hermes_key': '', 'code': '', 'origins': [APP], **saved}
+    config = {'hermes_url': 'http://127.0.0.1:8642/v1', 'hermes_key': '', 'code': '', 'origins': [APP], **saved}
     if not config['code']:
         config['code'] = secrets.token_urlsafe(32)
         save_config(config)
@@ -395,17 +395,39 @@ def pair(config, version='test'):
     segno.make(link, error='l').terminal(compact=True)
 
 
+def find(config, agent, ports, seconds=int(os.environ.get("WARDROBE_FIND_SECONDS", 60))):
+    """Finds where Hermes serves the agent, and remembers it. Hermes takes a while to start."""
+    config['hermes_key'] = os.environ['WARDROBE_HERMES_KEY']
+    until = time.time() + seconds
+    while True:
+        for port in dict.fromkeys(ports):
+            for path in ([] if agent == 'default' else [f'/p/{agent}']) + ['']:
+                config['hermes_url'] = f'http://127.0.0.1:{port}{path}/v1'
+                try:
+                    hermes(config, '/models', timeout=5)
+                except (Away, Failed):
+                    continue
+                save_config(config)
+                print('   Hermes answers.')
+                return
+        if time.time() > until:
+            sys.exit(1)
+        time.sleep(2)
+
+
+def open_tools(config):
+    found = hermes(config, '/toolsets')
+    return sorted(str(t.get('name')) for t in (found if isinstance(found, list) else found.get('data', [])) if t.get('enabled'))
+
+
 def check(config):
     try:
         hermes(config, '/models')
         print('Hermes:     answers at', config['hermes_url'])
-        found = hermes(config, '/toolsets')
-        sets = [t for t in (found if isinstance(found, list) else found.get('data', [])) if t.get('enabled')]
-        names = {t.get('name') for t in sets}
-        extra = sorted(str(n) for n in names - {'image_gen'})
-        print('Tools:     ', 'only pictures, as intended' if names == {'image_gen'} else
-              'the image tool is OFF, so it cannot make flat-lays' if 'image_gen' not in names else
-              'WARNING, also open: ' + ', '.join(extra))
+        tools = open_tools(config)
+        print('Tools:     ', 'only pictures, as intended' if tools == ['image_gen'] else
+              'the image tool is OFF, so it cannot make flat-lays' if 'image_gen' not in tools else
+              'WARNING, also open: ' + ', '.join(t for t in tools if t != 'image_gen'))
     except (Away, Failed) as e:
         print('Hermes:    ', e, f"({config['hermes_url']})")
     try:
@@ -441,6 +463,10 @@ if __name__ == '__main__':
         run(settings)
     elif command == 'check':
         check(settings)
+    elif command == 'find':                        # used by setup.ps1
+        find(settings, sys.argv[2], sys.argv[3:])
+    elif command == 'extras':                      # used by setup.ps1
+        print('\n'.join(t for t in open_tools(settings) if t != 'image_gen'))
     elif command == 'pair':
         pair(settings, *(sys.argv[2:3]))
     elif command == 'newcode':

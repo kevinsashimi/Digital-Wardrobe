@@ -48,58 +48,70 @@ $agents = @('default')
 if (Test-Path $agentsDir) { $agents += @(Get-ChildItem $agentsDir -Directory | ForEach-Object { $_.Name }) }
 Write-Host ('   Agents on this PC: ' + ($agents -join ', '))
 do { $agent = Read-Host '   Which one makes the pictures?' } until ($agents -contains $agent)
-$agentDir = if ($agent -eq 'default') { $hermesDir } else { Join-Path $agentsDir $agent }
-$envFile  = Join-Path $agentDir '.env'
+$agentDir   = if ($agent -eq 'default') { $hermesDir } else { Join-Path $agentsDir $agent }
+$agentEnv   = Join-Path $agentDir '.env'
+$defaultEnv = Join-Path $hermesDir '.env'
 
-function Read-Setting($name) {
-    if (-not (Test-Path $envFile)) { return $null }
-    $line = Get-Content $envFile -Encoding UTF8 | Where-Object { $_ -match "^\s*$name\s*=" } | Select-Object -Last 1
+function Read-Setting($file, $name) {
+    if (-not (Test-Path $file)) { return $null }
+    $line = Get-Content $file -Encoding UTF8 | Where-Object { $_ -match "^\s*$name\s*=" } | Select-Object -Last 1
     if ($line) { return ($line -replace '^[^=]*=', '').Trim().Trim('"', "'") }
 }
+function New-Key { python -c "import secrets; print(secrets.token_urlsafe(32))" }
+function Add-Settings($file, $lines) {
+    if (-not $lines) { return }
+    if (Test-Path $file) { Copy-Item $file "$file.before-wardrobe" -Force }
+    $old = if (Test-Path $file) { [IO.File]::ReadAllText($file).TrimEnd() + "`r`n" } else { '' }
+    [IO.File]::WriteAllText($file, $old + "# Added by the wardrobe helper`r`n" + ($lines -join "`r`n") + "`r`n", $utf8)
+}
 
-$key  = Read-Setting 'API_SERVER_KEY'
-$port = Read-Setting 'API_SERVER_PORT'
-$add  = @()
-if (-not $key) {
-    $key = python -c "import secrets; print(secrets.token_urlsafe(32))"
-    $add += "API_SERVER_KEY=$key"
-}
-if ((Read-Setting 'API_SERVER_ENABLED') -ne 'true') { $add += 'API_SERVER_ENABLED=true' }
-if (-not $port) {
-    $port = '8643'        # 8642 is Hermes's own default, which another agent may be using
-    $add += "API_SERVER_PORT=$port"
-}
+# One Hermes gateway serves every agent. The default agent opens the local connection, and each other
+# agent is reached through it, at /p/<agent>/, with a key of its own.
+$forDefault = @()
+if ((Read-Setting $defaultEnv 'API_SERVER_ENABLED') -ne 'true') { $forDefault += 'API_SERVER_ENABLED=true' }
+if (-not (Read-Setting $defaultEnv 'API_SERVER_KEY')) { $forDefault += "API_SERVER_KEY=$(New-Key)" }
+$forAgent = @()
+if ($agent -ne 'default' -and -not (Read-Setting $agentEnv 'API_SERVER_KEY')) { $forAgent += "API_SERVER_KEY=$(New-Key)" }
 
 Write-Host ''
 Write-Host "   To let the helper use '$agent', this will:"
-if ($add) { Write-Host "   - turn on its local connection, in $envFile (a copy is kept)" }
-Write-Host '   - allow only the image tool over that connection, so no commands and no files'
-Write-Host '   - restart its gateway, which briefly interrupts its other chats'
+if ($forDefault) { Write-Host "   - open Hermes's connection for programs on this PC, in $defaultEnv" }
+if ($forAgent)   { Write-Host "   - give '$agent' a key of its own, in $agentEnv" }
+Write-Host "   - allow only the image tool for '$agent' over that connection, so no commands and no files"
+Write-Host '   - restart the Hermes gateway, which briefly interrupts its chats, and start it with Windows if it is not yet'
+Write-Host '   A copy of each changed .env file is kept next to it.'
 if ((Read-Host '   Go ahead? (y/n)') -ne 'y') { Write-Host 'Nothing was changed.'; exit 0 }
 
-if ($add) {
-    if (Test-Path $envFile) { Copy-Item $envFile "$envFile.before-wardrobe" -Force }
-    $old = if (Test-Path $envFile) { [IO.File]::ReadAllText($envFile).TrimEnd() + "`r`n" } else { '' }
-    [IO.File]::WriteAllText($envFile, $old + "# Added by the wardrobe helper`r`n" + ($add -join "`r`n") + "`r`n", $utf8)
-}
+Add-Settings $defaultEnv $forDefault
+Add-Settings $agentEnv $forAgent
 & hermes -p $agent config set platform_toolsets.api_server '[image_gen, no_mcp]'
 if ($LASTEXITCODE -ne 0) { throw 'Hermes did not accept the setting that limits its tools, so setup stopped here.' }
-& hermes -p $agent gateway restart
+
+$key      = Read-Setting $agentEnv 'API_SERVER_KEY'
+$ports    = @((Read-Setting $defaultEnv 'API_SERVER_PORT'), '8642', (Read-Setting $agentEnv 'API_SERVER_PORT')) | Where-Object { $_ }
+$env:WARDROBE_HERMES_KEY = $key      # passed this way so that it shows in no list of running programs
+
+Write-Host '   Restarting Hermes. This can take a minute.'
+& hermes -p default gateway restart
+python $helper find $agent @ports
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning "The gateway did not restart. Try: hermes -p $agent gateway install"
+    Write-Host '   It is not running yet, so installing it to start with Windows.'
+    & hermes -p default gateway install --start-now --start-on-login
+    python $helper find $agent @ports
+    if ($LASTEXITCODE -ne 0) { throw "Hermes does not answer. Send what this prints: hermes -p default gateway status" }
 }
+# Hermes switches on tools that its plugins add, unless they are listed as known.
+$extra = python $helper extras
+if ($extra) {
+    & hermes -p $agent config set known_plugin_toolsets.api_server "[$($extra -join ', ')]"
+    Start-Sleep -Seconds 5
+}
+Remove-Item Env:\WARDROBE_HERMES_KEY
 
 # --- 2. The helper --------------------------------------------------------------------------------------
 
 Write-Host ''
 Write-Host '2. Helper'
-New-Item -ItemType Directory -Force $data | Out-Null
-$configFile = Join-Path $data 'config.json'
-$config = if (Test-Path $configFile) { [IO.File]::ReadAllText($configFile) | ConvertFrom-Json } else { New-Object psobject }
-$config | Add-Member -Force hermes_url "http://127.0.0.1:$port/v1"
-$config | Add-Member -Force hermes_key $key
-[IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json), $utf8)
-
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath       = $pythonw
 $link.Arguments        = '"' + $helper + '" run'

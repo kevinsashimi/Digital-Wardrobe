@@ -19,6 +19,10 @@ asked, mode = [], {'is': 'ok'}
 class Hermes(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
+    def do_GET(self):
+        ok = self.path.startswith('/p/image-studio/v1/') and self.headers['Authorization'] == 'Bearer studio'
+        self.answer(200 if ok else 401, {'data': [{'name': n, 'enabled': n != 'terminal'} for n in ('image_gen', 'mobile_device', 'terminal')]})
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         asked.append((self.headers['Authorization'], self.headers['Idempotency-Key'], body))
@@ -112,6 +116,12 @@ mode['is'] = 'outside'; f = new(); call('PUT', f'/jobs/{f}?kind=flatlay', JPEG)
 test('never reads a file from anywhere else', until(f, 'failed', 'done')['state'] == 'failed')
 jobs.update(d, state='working')
 test('picks up work cut off by a restart', h.Jobs(jobs.folder).get(d)['state'] == 'queued')
+mode['is'] = 'ok'
+os.environ['WARDROBE_HERMES_KEY'] = 'studio'
+h.find(config, 'image-studio', ['1', str(fake.server_port)], seconds=5)
+test('finds the agent behind the shared gateway', config['hermes_url'].endswith(f':{fake.server_port}/p/image-studio/v1')
+     and h.load_config()['hermes_url'] == config['hermes_url'])
+test('sees tools that should be closed', h.open_tools(config) == ['image_gen', 'mobile_device'])
 raw = json.loads(base64.urlsafe_b64decode(h.connection(config, 'pc.example.ts.net') + '=='))
 test('pairs with one piece of text', raw == {'url': 'https://pc.example.ts.net:8443', 'code': config['code']})
 print('ALL OK')

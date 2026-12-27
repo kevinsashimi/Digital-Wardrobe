@@ -39,8 +39,10 @@ Automatic details and flat-lays.
 
 | Where | What |
 |---|---|
-| The chosen agent's `.env` | Turns on its local connection. A copy is kept as `.env.before-wardrobe` |
-| The chosen agent's settings | `platform_toolsets.api_server` becomes `[image_gen, no_mcp]`: only the image tool can be used over that connection. Its other chats keep their tools |
+| The default agent's `.env` | Opens Hermes's connection for programs on this PC. One Hermes gateway serves every agent, so it is opened there. A copy is kept as `.env.before-wardrobe` |
+| The chosen agent's `.env` | Gives that agent a key of its own, if it has none |
+| The chosen agent's settings | `platform_toolsets.api_server` becomes `[image_gen, no_mcp]`: only the image tool can be used over that connection. Tools added by plugins are listed under `known_plugin_toolsets.api_server`, which keeps them off there. Its other chats keep their tools |
+| The Hermes gateway | Restarted, and started with Windows if it was not |
 | Startup folder | One shortcut, "Wardrobe Helper" |
 | Tailscale | Port 8443 passes to the helper, for your own devices only |
 | `%LOCALAPPDATA%\Wardrobe-Helper` | Settings, log, and photos while they are being worked on |
@@ -68,7 +70,7 @@ python pc-helper\helper.py check
 
 | It says | Do this |
 |---|---|
-| Hermes is not running | `hermes -p <agent> gateway start`, or `gateway install` to start it with Windows |
+| Hermes is not running | Run `setup.ps1` again. To look closer: `hermes -p default gateway status` |
 | Hermes did not accept the key | Run `setup.ps1` again |
 | The image tool is OFF | Turn on image generation for the agent with `hermes -p <agent> tools` |
 | Also open: ... | Hermes allows more than pictures. Run `setup.ps1` again |
