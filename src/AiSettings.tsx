@@ -1,9 +1,26 @@
 import { useState } from 'react'
-import { resume, saveKey, setAutoFlatlay, useDevice } from './device'
+import { resume, saveKey, savePc, setAutoFlatlay, useDevice, type Device } from './device'
+import { hello, readConnection, type Pc } from './pc'
 import { testKey } from './openai'
 import { explain } from './ui'
 
+const Auto = ({ device }: { device: Device }) => (
+  <label className="check">
+    <input type="checkbox" defaultChecked={device.autoFlatlay} onChange={(e) => setAutoFlatlay(e.target.checked)} />
+    Make a flat-lay for every new item
+  </label>
+)
+
 export function AiSettings() {
+  const [code, setCode] = useState('')
+  const [reach, setReach] = useState<string>()
+  const look = (pc: Pc) => {
+    setReach('Checking')
+    hello(pc).then(
+      (p) => setReach(p ?? 'Connected'),
+      (e) => setReach(explain(e)),
+    )
+  }
   const device = useDevice()
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
@@ -39,6 +56,70 @@ export function AiSettings() {
           Try again
         </button>
       )}
+      {device.pc ? (
+        <>
+          <dl>
+            <dt>Done by</dt>
+            <dd>{new URL(device.pc.url).hostname.split('.')[0]}</dd>
+            <dt>Now</dt>
+            <dd>{reach ?? 'Not checked'}</dd>
+            <dt>Items described this month</dt>
+            <dd>{device.spend.details}</dd>
+            <dt>Flat-lays made this month</dt>
+            <dd>{device.spend.flatlays}</dd>
+          </dl>
+          <Auto device={device} />
+          <p>
+            Photos of new items go to your PC, and its Hermes agent sends them on to make the picture. The PC deletes its
+            copy once the result is back here.
+          </p>
+          <div className="row">
+            <button className="btn" onClick={() => look(device.pc!)}>
+              Check connection
+            </button>
+            <button
+              className="btn danger"
+              onClick={() => confirm('Disconnect this device from your PC? Waiting items stay as they are.') && savePc(null)}
+            >
+              Disconnect
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>
+            Connect the PC that runs your Hermes image agent, and new items fill themselves in and get a flat-lay. Until
+            the PC is on, they wait.
+          </p>
+          <form
+            className="keyform"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const pc = readConnection(code)
+              if (!pc) return setProblem('That is not a connection code. Copy all of it from the setup window on your PC.')
+              setProblem(null)
+              setCode('')
+              savePc(pc).then(() => look(pc))
+            }}
+          >
+            <label className="field">
+              Connection code
+              <input
+                type="password"
+                value={code}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            <button className="btn main" disabled={!code.trim()}>
+              Connect PC
+            </button>
+          </form>
+          <details open={!!device.key}>
+            <summary>Use an OpenAI key instead</summary>
+            <div className="stack">
       {device.key ? (
         <>
           <dl>
@@ -51,14 +132,7 @@ export function AiSettings() {
             <dt>Estimated cost this month</dt>
             <dd>US${device.spend.dollars.toFixed(2)}</dd>
           </dl>
-          <label className="check">
-            <input
-              type="checkbox"
-              defaultChecked={device.autoFlatlay}
-              onChange={(e) => setAutoFlatlay(e.target.checked)}
-            />
-            Make a flat-lay for every new item
-          </label>
+          <Auto device={device} />
           <p>
             Photos of new items are sent to OpenAI. The cost is this app’s own estimate; your OpenAI account shows the
             real one.
@@ -99,6 +173,10 @@ export function AiSettings() {
               {busy ? 'Checking' : 'Check and save key'}
             </button>
           </form>
+        </>
+      )}
+            </div>
+          </details>
         </>
       )}
       {problem && <p className="problem">{problem}</p>}

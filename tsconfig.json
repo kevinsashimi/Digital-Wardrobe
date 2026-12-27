@@ -4,7 +4,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
     "types": ["vite/client", "vite-plugin-pwa/react", "node"],
     "strict": true, "noUnusedLocals": true, "noUnusedParameters": true,
-    "noEmit": true, "skipLibCheck": true, "isolatedModules": true
+    "noEmit": true, "skipLibCheck": true, "isolatedModules": true, "resolveJsonModule": true
   },
   "include": ["src", "vite.config.ts"],
   "exclude": ["src/sw.ts"]

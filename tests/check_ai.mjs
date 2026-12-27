@@ -36,10 +36,55 @@ function standIn(box, over = {}) {
   return box.restart().then(() => ai)
 }
 
+/** Answers in place of the helper on the PC. */
+async function standInPc(box) {
+  const pc = { jobs: new Map(), sent: [], finish: false, off: false }
+  box.prepare = (context) =>
+    context.route('https://home-pc.example.ts.net:8443/**', async (route) => {
+      const req = route.request()
+      const headers = { 'access-control-allow-origin': '*' }
+      const send = (status, body) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {})
+      if (pc.off) return route.abort()
+      if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
+      const { pathname, searchParams } = new URL(req.url())
+      if (pathname === '/hello') return send(200, { ok: true, problem: null })
+      const [, , id, picture] = pathname.split('/')
+      if (req.method() === 'PUT') {
+        assert.equal(req.postDataBuffer().subarray(0, 3).toString('hex'), 'ffd8ff', 'photos are sent as JPEG')
+        pc.sent.push(id)
+        pc.jobs.set(id, searchParams.get('kind'))
+        return send(202, { state: 'queued' })
+      }
+      const kind = pc.jobs.get(id)
+      if (!kind) return send(404, {})
+      if (req.method() === 'DELETE') return pc.jobs.delete(id), send(200, {})
+      if (picture) return route.fulfill({ status: 200, headers, contentType: 'application/octet-stream', body: png })
+      if (!pc.finish) return send(200, { state: 'working' })
+      if (pc.finish === 'fail' && kind === 'flatlay') return send(200, { state: 'failed', note: 'Hermes made no picture. It said: no' })
+      return send(200, { state: 'done', result: kind === 'details' ? tee : null })
+    })
+  await box.restart()
+  return pc
+}
+const CODE = 'a-code-that-is-long-enough'
+
+async function paired(box) {
+  const page = await box.page()
+  page.on('dialog', (d) => d.accept())
+  const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code: CODE })).toString('base64url')
+  await page.goto(`${url}#/pair/${text}`)
+  await button(page, 'Connect').click()
+  await page.getByText('Done by').waitFor()
+  await page.goto(`${url}#/`)
+  await page.getByText('Start with a few clothes').waitFor()
+  return page
+}
+
 async function withKey(box, { auto = true } = {}) {
   const page = await box.page()
   page.on('dialog', (d) => d.accept())
   await page.goto(`${url}#/settings`)
+  await page.getByText('Use an OpenAI key instead').click()
   await page.getByLabel('OpenAI key').fill('sk-good-1234')
   await page.getByRole('button', { name: 'Check and save key' }).click()
   await page.getByText('ends in 1234').waitFor()
@@ -56,6 +101,7 @@ const checks = [
     await standIn(box)
     const page = await box.page()
     await page.goto(`${url}#/settings`)
+    await page.getByText('Use an OpenAI key instead').click()
     await page.getByLabel('OpenAI key').fill('sk-bad')
     await button(page, 'Check and save key').click()
     await page.getByText('OpenAI did not accept the key').waitFor()
@@ -173,6 +219,53 @@ const checks = [
     await page.getByText('1 new item to finish').waitFor()
     await page.locator('.grid a').click()
     await page.getByText('No clothing was recognised').waitFor()
+  }],
+  ['AI by PC: connects by link, hands photos over, and collects them later', async (box) => {
+    const pc = await standInPc(box)
+    let page = await paired(box)
+    await add(page, 2)
+    await page.getByText('Filling in').first().waitFor()
+    await page.locator('.grid a').first().click()
+    await page.getByText('you can close the app').waitFor()
+    await shot(page, 'pc-working')
+    assert.equal(pc.sent.length, 4)
+    page = await box.restart() // the app is closed while the PC works
+    pc.finish = true
+    await page.goto(url)
+    await page.getByText('2 flat-lays to check').waitFor()
+    await page.getByText('Navy striped tee', { exact: true }).nth(1).waitFor()
+    assert.equal(new Set(pc.sent).size, 4, 'nothing is sent twice')
+    await wait(300)
+    assert.equal(pc.jobs.size, 0, 'the PC is told to delete its copies')
+    await page.goto(`${url}#/settings`)
+    await button(page, 'Check connection').click()
+    await page.getByText('Connected', { exact: true }).waitFor()
+    await shot(page, 'pc-settings')
+  }],
+  ['AI by PC: waits while the PC is off, without sending twice', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    pc.finish = true
+    pc.off = true
+    await add(page)
+    await page.getByText('Waiting for your PC').waitFor()
+    await page.getByText('Your PC did not answer').waitFor()
+    pc.off = false
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await page.getByText('1 flat-lay to check').waitFor()
+    assert.equal(new Set(pc.sent).size, 2)
+  }],
+  ['AI by PC: explains a failure, and tries again when asked', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    pc.finish = 'fail'
+    await add(page)
+    await page.getByText('Needs a look').waitFor()
+    await page.locator('.grid a').click()
+    await page.getByText('Hermes made no picture').waitFor()
+    pc.finish = true
+    await button(page, 'Try again').first().click()
+    await page.getByText('Is it the same garment?').waitFor()
   }],
   ['clothes from the first version survive the upgrade', async (box) => {
     const page = await box.page()

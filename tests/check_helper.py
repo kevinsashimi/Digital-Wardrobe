@@ -1,0 +1,117 @@
+"""Checks the PC helper against a stand-in for Hermes. Makes no pictures and uses no allowance.
+
+    python tests/check_helper.py
+"""
+import base64, json, os, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+os.environ['WARDROBE_HELPER_DATA'] = tempfile.mkdtemp()
+os.environ['HERMES_HOME'] = home = tempfile.mkdtemp()
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'pc-helper'))
+import helper as h
+
+PNG = b'\x89PNG\r\n\x1a\n' + b'picture'
+JPEG = b'\xff\xd8\xff' + b'photo'
+asked, mode = [], {'is': 'ok'}
+
+
+class Hermes(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        asked.append((self.headers['Authorization'], self.headers['Idempotency-Key'], body))
+        text = body['messages'][0]['content'][0]['text']
+        if mode['is'] == 'busy':
+            return self.answer(503, {})
+        if mode['is'] == 'key':
+            return self.answer(401, {})
+        if mode['is'] == 'words':
+            say = 'Sorry, the image tool is not set up.'
+        elif 'image_generate' not in text:
+            say = 'Here you are:\n```json\n{"is_clothing": true, "name": "Navy tee", "category": "tops"}\n```'
+        elif mode['is'] == 'large':
+            say = f'MEDIA:{large}'
+        elif mode['is'] == 'outside':
+            say = f'MEDIA:{outside}'
+        else:
+            say = f'![image](data:image/png;base64,{base64.b64encode(PNG).decode()})'
+        self.answer(200, {'choices': [{'message': {'content': say}, 'finish_reason': 'stop'}]})
+
+    def answer(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
+
+
+large = Path(home) / 'cache' / 'generated' / 'images' / 'big one.png'
+large.parent.mkdir(parents=True); large.write_bytes(PNG + b'large')
+outside = Path(tempfile.mkdtemp()) / 'private.png'; outside.write_bytes(PNG + b'private')
+fake = ThreadingHTTPServer(('127.0.0.1', 0), Hermes); threading.Thread(target=fake.serve_forever, daemon=True).start()
+config = {**h.load_config(), 'hermes_url': f'http://127.0.0.1:{fake.server_port}/v1', 'hermes_key': 'hermes-secret'}
+jobs = h.Jobs(h.DATA / 'jobs'); worker = h.Worker(config, jobs, pause=0.2)
+server = h.make_server(config, jobs, worker, port=0); threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def call(method, path, body=None, code=config['code'], origin=h.APP):
+    r = urllib.request.Request(f'http://127.0.0.1:{server.server_port}{path}', method=method, data=body,
+                               headers={'Authorization': f'Bearer {code}', 'Origin': origin})
+    try:
+        with urllib.request.urlopen(r, timeout=5) as a:
+            return a.status, a.read(), a.headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), e.headers
+
+
+def until(id, *states):
+    for _ in range(100):
+        job = json.loads(call('GET', f'/jobs/{id}')[1])
+        if job.get('state') in states:
+            return job
+        time.sleep(0.05)
+    raise AssertionError(f'still {job}')
+
+
+def test(name, ok):
+    print('OK   ' if ok else 'FAIL ', name)
+    if not ok:
+        sys.exit(1)
+
+
+new = lambda: str(uuid.uuid4())
+status, _, headers = call('GET', '/hello', code='wrong')
+test('refuses a wrong code', status == 401 and call('PUT', f'/jobs/{new()}?kind=flatlay', JPEG, code='')[0] == 401)
+test('answers only the app’s own site', headers['Access-Control-Allow-Origin'] == h.APP
+     and call('GET', '/hello', origin='https://example.com')[2]['Access-Control-Allow-Origin'] is None)
+test('accepts nothing but garment photos', all(call('PUT', p, b)[0] == 400 for p, b in [
+    (f'/jobs/{new()}?kind=shell', JPEG), (f'/jobs/{new()}?kind=flatlay', b'MZ'), ('/jobs/../config?kind=flatlay', JPEG)]))
+
+a, b = new(), new()
+call('PUT', f'/jobs/{a}?kind=flatlay', JPEG); call('PUT', f'/jobs/{a}?kind=flatlay', JPEG); call('PUT', f'/jobs/{b}?kind=details', JPEG)
+worker.start()
+test('fills in details', until(b, 'done')['result']['name'] == 'Navy tee')
+until(a, 'done')
+test('returns the flat-lay', call('GET', f'/jobs/{a}/picture')[1] == PNG)
+flat = [x for x in asked if 'image_generate' in x[2]['messages'][0]['content'][0]['text']]
+test('sending twice makes one picture', len(flat) == 1)
+test('details go first', 'image_generate' not in asked[0][2]['messages'][0]['content'][0]['text'])
+test('gives Hermes the photo file, and its key', str(jobs.photo(a)) in flat[0][2]['messages'][0]['content'][0]['text'] and flat[0][0] == 'Bearer hermes-secret')
+call('DELETE', f'/jobs/{a}'); call('DELETE', f'/jobs/{b}')
+test('deletes photo and picture once collected', not list(jobs.folder.iterdir()))
+
+mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
+job = json.loads(call('GET', f'/jobs/{c}')[1])
+test('waits while Hermes is away, and says so', job['state'] in ('queued', 'working') and 'busy' in (worker.problem or ''))
+mode['is'] = 'ok'
+test('carries on when Hermes is back', until(c, 'done', 'failed')['state'] == 'done')
+mode['is'] = 'words'; d = new(); call('PUT', f'/jobs/{d}?kind=flatlay', JPEG)
+test('passes on why there is no picture', 'image tool is not set up' in until(d, 'failed')['note'])
+mode['is'] = 'large'; e = new(); call('PUT', f'/jobs/{e}?kind=flatlay', JPEG); until(e, 'done')
+test('reads a large picture from Hermes’s own folder', call('GET', f'/jobs/{e}/picture')[1].endswith(b'large'))
+mode['is'] = 'outside'; f = new(); call('PUT', f'/jobs/{f}?kind=flatlay', JPEG)
+test('never reads a file from anywhere else', until(f, 'failed', 'done')['state'] == 'failed')
+jobs.update(d, state='working')
+test('picks up work cut off by a restart', h.Jobs(jobs.folder).get(d)['state'] == 'queued')
+raw = json.loads(base64.urlsafe_b64decode(h.connection(config, 'pc.example.ts.net') + '=='))
+test('pairs with one piece of text', raw == {'url': 'https://pc.example.ts.net:8443', 'code': config['code']})
+print('ALL OK')

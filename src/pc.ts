@@ -1,0 +1,63 @@
+// Talks to the helper on the owner's PC, which passes work to the Hermes image agent there.
+// See pc-helper/helper.py for the other side.
+import type { JobKind } from './model'
+
+export interface Pc {
+  url: string
+  code: string
+}
+
+/** Reads the text that "helper.py pair" shows, whether pasted as a code or as the whole link. */
+export function readConnection(text: string): Pc | null {
+  try {
+    const code = text.trim().split('/').pop()!.replace(/-/g, '+').replace(/_/g, '/')
+    const pc = JSON.parse(atob(code))
+    if (!/^https:\/\/[a-z0-9.-]+\.ts\.net(:\d+)?$/.test(pc.url) || typeof pc.code !== 'string' || pc.code.length < 20) return null
+    return { url: pc.url, code: pc.code }
+  } catch {
+    return null
+  }
+}
+
+export class PcError extends Error {
+  kind: 'away' | 'code' | 'gone' | 'other'
+  constructor(kind: PcError['kind'], message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
+
+async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch(pc.url + path, {
+      ...init,
+      headers: { ...init.headers, authorization: `Bearer ${pc.code}` },
+      signal: AbortSignal.timeout(init.body ? 60_000 : 15_000),
+    })
+  } catch {
+    throw new PcError('away', 'Your PC did not answer. Check that it is on, and that Tailscale is on here too.')
+  }
+  if (res.ok) return res
+  if (res.status === 401) throw new PcError('code', 'Your PC did not accept the connection code. Connect it again in Settings.')
+  if (res.status === 404) throw new PcError('gone', 'Your PC no longer has this item.')
+  if (res.status >= 500) throw new PcError('away', 'The helper on your PC is not running.')
+  throw new PcError('other', 'Your PC did not accept this photo.')
+}
+
+/** Answers with what is wrong on the PC, or null when all is well. */
+export const hello = async (pc: Pc): Promise<string | null> => (await (await call(pc, '/hello')).json()).problem
+
+/** Can be repeated: the PC does each id once. */
+export const send = (pc: Pc, id: string, kind: JobKind, photo: Blob) =>
+  call(pc, `/jobs/${id}?kind=${kind}`, { method: 'PUT', body: photo })
+
+export interface Status {
+  state: 'queued' | 'working' | 'done' | 'failed'
+  note?: string
+  result?: unknown
+  problem?: string
+}
+export const status = async (pc: Pc, id: string): Promise<Status> => (await call(pc, `/jobs/${id}`)).json()
+export const picture = async (pc: Pc, id: string): Promise<Blob> => (await call(pc, `/jobs/${id}/picture`)).blob()
+export const forget = (pc: Pc, id: string) => call(pc, `/jobs/${id}`, { method: 'DELETE' }).catch(() => {})

@@ -1,0 +1,81 @@
+# The helper on your PC
+
+It lets the wardrobe app use the Hermes image agent on your Windows PC. New items
+fill themselves in and get a flat-lay, with no OpenAI key.
+
+```
+Phone  -- photo -->  Tailscale  -->  helper (port 8770)  -->  Hermes  -->  image model
+Phone  <-- result --                 keeps nothing afterwards
+```
+
+## Set it up
+
+You need Hermes, Tailscale and Python on the PC. All three are already there if
+the finance app and your image agent run on it.
+
+1. Download the code, once:
+
+   ```powershell
+   git clone -b claude/wonderful-fermi-hdwrkc https://github.com/kevinsashimi/Digital-Wardrobe
+   ```
+
+2. In that folder, run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File pc-helper\setup.ps1
+   ```
+
+   It asks which Hermes agent makes the pictures, says what it will change, and
+   waits for a yes.
+
+3. On the phone, install Tailscale, sign in with the same account and switch it on.
+4. Scan the square code the setup shows, tap **Connect**, and allow access to
+   devices on your network if the browser asks.
+
+On an iPad, paste the connection code in the installed app instead: Settings,
+Automatic details and flat-lays.
+
+## What it changes
+
+| Where | What |
+|---|---|
+| The chosen agent's `.env` | Turns on its local connection. A copy is kept as `.env.before-wardrobe` |
+| The chosen agent's settings | `platform_toolsets.api_server` becomes `[image_gen, no_mcp]`: only the image tool can be used over that connection. Its other chats keep their tools |
+| Startup folder | One shortcut, "Wardrobe Helper" |
+| Tailscale | Port 8443 passes to the helper, for your own devices only |
+| `%LOCALAPPDATA%\Wardrobe-Helper` | Settings, log, and photos while they are being worked on |
+
+The finance app is not touched. Its Funnel stays on port 443.
+
+## Safety
+
+- The helper accepts only two requests, "describe this garment" and "make its
+  flat-lay". The key to Hermes never leaves the PC.
+- The connection code is a password. Do not post it. `python pc-helper\helper.py newcode`
+  replaces it and disconnects every device.
+- `setup.ps1 -Public` opens it through Tailscale Funnel, so the phone needs no
+  Tailscale app. Anyone could then reach the helper, with only the code in the way.
+- `tailscale serve reset` and `tailscale funnel reset` close this **and** the
+  finance app. Use `setup.ps1 -Remove`, which closes only this.
+- Photos leave the PC for whichever image service Hermes is set to use.
+
+## If something is wrong
+
+```powershell
+python pc-helper\helper.py check
+```
+
+| It says | Do this |
+|---|---|
+| Hermes is not running | `hermes -p <agent> gateway start`, or `gateway install` to start it with Windows |
+| Hermes did not accept the key | Run `setup.ps1` again |
+| The image tool is OFF | Turn on image generation for the agent with `hermes -p <agent> tools` |
+| Also open: ... | Hermes allows more than pictures. Run `setup.ps1` again |
+| Helper not running | Run `setup.ps1` again, or see `helper.log` in the folder above |
+
+| On the phone | Do this |
+|---|---|
+| "Your PC did not answer" | Is the PC awake? Is Tailscale switched on, on the phone? |
+| The picture is of a different garment | Update Hermes. Older versions ignored the photo |
+
+To update the helper: `git pull`, then run `setup.ps1` again.

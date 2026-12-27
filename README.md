@@ -21,7 +21,8 @@ npm run dev      # run it locally
 npm run build    # check types and build
 NODE_PATH=$(npm root -g) npm run check   # use the app in a real browser (needs Playwright)
 NODE_PATH=$(npm root -g) npm run check:storage   # storage that fails, stalls or closes
-NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-lays, with a stand-in for OpenAI
+NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-lays, with stand-ins for OpenAI and Hermes
+npm run check:helper     # the PC helper on its own
 ```
 
 | Where | What |
@@ -29,6 +30,9 @@ NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-la
 | `src/model.ts` | What a garment is, and the lists of categories, colours and so on |
 | `src/db.ts` | Everything that reads or changes stored clothes |
 | `src/openai.ts` | The requests to OpenAI, and the models used |
+| `src/pc.ts` | Talks to the helper on the PC |
+| `pc-helper/` | The helper that passes photos to Hermes, and its Windows setup. See [docs/PC_HELPER.md](docs/PC_HELPER.md) |
+| `shared/prompts.json` | What the AI is asked, used by the app and the helper |
 | `src/queue.ts` | Does the waiting AI work, one item at a time |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |
 | `src/*.tsx` | The screens |

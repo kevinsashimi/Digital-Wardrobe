@@ -1,7 +1,7 @@
 # Digital Wardrobe: version 1 plan
 
 Status: steps 1 and 4 are built and being tested. Step 4 was brought forward, and
-has not yet been tried with a real key. Backup (step 2) is next.
+has not yet been tried with the real PC. Backup (step 2) is next.
 
 ## Goal
 
@@ -29,7 +29,7 @@ quick to update during development.
 | Form | Installable web app first. Android app (APK) later, from the same code |
 | Devices | Android phone is the main device. The same link also works on the iPad |
 | Storage | On the device only. No account, no cloud database |
-| Server | None. No Cloudflare, Tailscale or PC |
+| Server | None for daily use. The owner's PC makes flat-lays through Hermes, when it is on |
 | Offline | Everything except installing, updating, flat-lays and automatic tags |
 | Backup | Export to, and import from, a single file |
 | Occasions | Casual, work, smart, sport |
@@ -80,8 +80,14 @@ PHONE (iPad works the same way, with its own wardrobe)
 runs it in ChatGPT, then brings the picture back. On Android it can be shared
 straight into the installed app. The iPad uses the photo picker.
 
-**Automatic (step 4).** The app sends the photo straight to OpenAI using the
-owner's key. One request fills in the details and another makes the flat-lay.
+**Automatic through the owner's PC (step 4, preferred).** The app hands the photo
+to a small helper on the PC, which asks the Hermes image agent there for the
+details and the flat-lay. The PC works in the background, so the app can be
+closed. It needs no OpenAI key and has no price per picture, but it uses the
+allowance of whatever plan Hermes is signed in to. See `docs/PC_HELPER.md`.
+
+**Automatic with an OpenAI key (alternative).** The app sends the photo straight
+to OpenAI using the owner's key. One request fills in the details and another makes the flat-lay.
 Expect roughly $0.05 per garment, nearly all of it for the flat-lay. ChatGPT Pro
 plans can include monthly API credits that cover this.
 
@@ -109,8 +115,9 @@ change. That is why step 5 is not optional.
 
 ### Automatic queue
 
-- Garments wait while offline, and are processed one at a time while the app is
-  open and online.
+- Garments wait while offline, or while the PC is off. With the PC, the app only
+  has to be open to hand photos over and to collect results.
+- With an OpenAI key, they are processed one at a time while the app is open.
 - Phones pause web apps in the background. An interrupted flat-lay is not sent
   again by itself, because it may already have been charged. Details are.
 - A wrong key, no credit or an unverified account puts the work on hold with a
@@ -242,7 +249,7 @@ account covers up to 50 authorised devices.
 1. Run the photo test.
 2. Before step 1 can be installed: turn on GitHub Pages in the repository
    settings (Settings, Pages, Source: GitHub Actions).
-3. For step 4: create an OpenAI key, with automatic top-up turned off.
+3. For step 4: run the helper's setup on the PC (`docs/PC_HELPER.md`).
 
 ## Not in version 1
 

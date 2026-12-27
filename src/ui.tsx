@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { db } from './db'
-import type { Device } from './device'
+import { hasAi, type Device } from './device'
 import { COLOURS, type Colour, type Garment } from './model'
 
 // Thumbnails never change once stored, so their addresses are kept for smooth scrolling.
@@ -105,14 +105,17 @@ const subscribeOnline = (f: () => void) => {
 export const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine)
 
 /** A few words on what the AI is doing for an item, or null when there is nothing to say. */
-export function progressOf(g: Garment, online: boolean, device?: Device): string | null {
+export function progressOf(g: Garment, online: boolean, device?: Device, pcAway = false): string | null {
   if (g.pending) return 'Check flat-lay'
   const { details, flatlay } = g.jobs
-  if (details?.state === 'working') return 'Filling in'
-  if (flatlay?.state === 'working') return 'Making flat-lay'
+  if (!pcAway || !online) {
+    if (details?.state === 'working') return 'Filling in'
+    if (flatlay?.state === 'working') return 'Making flat-lay'
+  }
   if (details?.state === 'failed' || flatlay?.state === 'failed') return 'Needs a look'
   if (!details && !flatlay) return null
-  if ((details && device?.paused.details) || (flatlay && device?.paused.flatlay) || (device && !device.key)) return 'On hold'
+  if ((details && device?.paused.details) || (flatlay && device?.paused.flatlay) || (device && !hasAi(device))) return 'On hold'
+  if (online && pcAway) return 'Waiting for your PC'
   return online ? 'Waiting' : 'Waiting for internet'
 }
 

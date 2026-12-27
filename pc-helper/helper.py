@@ -1,0 +1,451 @@
+"""Lets the wardrobe app on your phone use the Hermes image agent on this PC.
+
+    python helper.py run       wait for photos (setup.ps1 starts this with Windows)
+    python helper.py check     is everything reachable? makes no picture
+    python helper.py pair      show the link that connects a phone or iPad
+    python helper.py newcode   change the connection code, which disconnects every device
+
+It accepts only two requests, "describe this garment" and "make its flat-lay", always with the prompts
+in shared/prompts.json. The key to Hermes stays on this PC. Photos and pictures are deleted once the
+app has collected them, or after a week. Needs nothing but Python.
+"""
+import base64, hmac, json, logging, logging.handlers, os, re, secrets, subprocess, sys, threading, time
+import urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PROMPTS = json.loads((HERE.parent / 'shared' / 'prompts.json').read_text(encoding='utf-8'))
+DATA = Path(os.environ.get('WARDROBE_HELPER_DATA') or
+            Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local' / 'share') / 'Wardrobe-Helper')
+APP = 'https://kevinsashimi.github.io'
+PORT = 8770                    # on this PC only; Tailscale passes requests on to it
+PUBLIC_PORT = 8443             # the finance app already uses 443
+MAX_PHOTO = 8_000_000
+KEEP_SECONDS = 7 * 24 * 3600
+KINDS = ('details', 'flatlay')
+JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
+TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
+log = logging.getLogger('helper')
+
+
+# --- settings -----------------------------------------------------------------------------------
+
+def load_config():
+    path = DATA / 'config.json'
+    saved = json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
+    config = {'hermes_url': 'http://127.0.0.1:8643/v1', 'hermes_key': '', 'code': '', 'origins': [APP], **saved}
+    if not config['code']:
+        config['code'] = secrets.token_urlsafe(32)
+        save_config(config)
+    return config
+
+
+def save_config(config):
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / 'config.json').write_text(json.dumps(config, indent=2), encoding='utf-8')
+
+
+# --- jobs, one file each, so nothing is lost when the PC restarts ----------------------------------
+
+class Jobs:
+    def __init__(self, folder):
+        self.folder, self.lock, self.wake = Path(folder), threading.RLock(), threading.Event()
+        self.folder.mkdir(parents=True, exist_ok=True)
+        for job in self.all():
+            if job['state'] == 'working':          # cut off by a restart
+                self.update(job['id'], state='queued')
+
+    def _file(self, id, kind):
+        return self.folder / f'{id}.{kind}'
+
+    def get(self, id):
+        with self.lock:
+            try:
+                return json.loads(self._file(id, 'json').read_text(encoding='utf-8'))
+            except (FileNotFoundError, ValueError):
+                return None
+
+    def all(self):
+        with self.lock:
+            return [j for p in self.folder.glob('*.json') if (j := self.get(p.stem))]
+
+    def _write(self, job):
+        temp = self._file(job['id'], 'tmp')
+        temp.write_text(json.dumps(job), encoding='utf-8')
+        os.replace(temp, self._file(job['id'], 'json'))
+
+    def add(self, id, kind, photo):
+        """Sending the same job twice changes nothing, so a phone can safely repeat itself."""
+        with self.lock:
+            if self.get(id):
+                return
+            self.photo(id).write_bytes(photo)
+            self._write({'id': id, 'kind': kind, 'state': 'queued', 'added': time.time(), 'tries': 0})
+        self.wake.set()
+
+    def update(self, id, **change):
+        with self.lock:
+            job = self.get(id)
+            if job:                                # it may have been deleted meanwhile
+                self._write({**job, **change})
+
+    def photo(self, id):
+        return self._file(id, 'jpg')
+
+    def picture(self, id):
+        return self._file(id, 'picture')
+
+    def delete(self, id):
+        with self.lock:
+            for kind in ('json', 'jpg', 'picture', 'tmp'):
+                self._file(id, kind).unlink(missing_ok=True)
+
+    def next(self):
+        waiting = [j for j in self.all() if j['state'] == 'queued']
+        return min(waiting, key=lambda j: (j['kind'] != 'details', j['added']), default=None)
+
+    def clear_old(self):
+        for job in self.all():
+            if time.time() - job['added'] > KEEP_SECONDS:
+                self.delete(job['id'])
+
+
+# --- Hermes ---------------------------------------------------------------------------------------
+
+class Away(Exception):
+    """Hermes cannot be used right now. The job waits."""
+
+
+class Failed(Exception):
+    """This photo did not work. The owner is told why."""
+
+
+def hermes(config, path, body=None, timeout=20, job=None):
+    headers = {'Authorization': f"Bearer {config['hermes_key']}", 'Content-Type': 'application/json'}
+    if job:
+        headers['Idempotency-Key'] = f"wardrobe-{job['id']}-{job['tries']}"
+    request = urllib.request.Request(config['hermes_url'].rstrip('/') + path, headers=headers,
+                                     data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        detail = e.read(2000).decode('utf-8', 'replace')
+        if e.code in (401, 403):
+            raise Away('Hermes did not accept the key on the PC. Run setup.ps1 again.')
+        if e.code == 429 or e.code >= 500:
+            raise Away(f'Hermes is busy or has a problem ({e.code}).')
+        raise Failed(f'Hermes refused the request ({e.code}): {detail[:200]}')
+    except TimeoutError:
+        raise Failed('Hermes took too long.')
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        if isinstance(getattr(e, 'reason', None), TimeoutError):
+            raise Failed('Hermes took too long.')
+        raise Away('Hermes is not running on the PC.')
+
+
+def ask(config, job, text, photo):
+    url = 'data:image/jpeg;base64,' + base64.b64encode(photo).decode()
+    body = {'model': 'hermes-agent', 'stream': False, 'messages': [{'role': 'user', 'content': [
+        {'type': 'text', 'text': text}, {'type': 'image_url', 'image_url': {'url': url}}]}]}
+    answer = hermes(config, '/chat/completions', body, timeout=900, job=job)
+    try:
+        choice = answer['choices'][0]
+        content = choice['message']['content'] or ''
+    except (KeyError, IndexError, TypeError):
+        raise Failed('Hermes sent an answer the helper does not understand.')
+    if choice.get('finish_reason') in ('error', 'cancelled'):
+        raise Failed(f'Hermes stopped: {content[:200]}')
+    return content if isinstance(content, str) else json.dumps(content)
+
+
+def describe(config, job, photo):
+    text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
+        '{"is_clothing": true, "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|accessories", ' \
+        '"colours": ["black|white|grey|beige|brown|navy|blue|green|yellow|orange|red|pink|purple"], ' \
+        '"pattern": "plain|stripes|checks|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|sport"], "rain": false}\n' \
+        'Where values are separated by |, pick from them.'
+    text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
+    content = ask(config, job, text, photo)
+    for start in (m.start() for m in re.finditer(r'\{', content)):
+        try:
+            found, _ = json.JSONDecoder().raw_decode(content[start:])
+        except ValueError:
+            continue
+        if isinstance(found, dict) and 'category' in found:
+            return found
+    raise Failed('Hermes could not describe this photo.')
+
+
+PICTURE = re.compile(r'data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)')
+MEDIA = re.compile(r'MEDIA:\s*[`"\']?([^\n`"\']+?\.(?:png|jpe?g|webp))', re.I)
+
+
+def draw(config, job, photo, path):
+    text = (f'Make one picture with the image_generate tool. Pass image_url="{path}" so that it edits that photo, '
+            f'which is the one attached here. Use aspect_ratio="portrait" and exactly this prompt:\n\n{PROMPTS["flatlay"]}\n\n'
+            'Never draw the garment without passing the photo. Make only one picture. '
+            'Then reply with exactly one line: MEDIA: followed by the full path of the finished picture. '
+            'If it did not work, reply with one short sentence saying why.')
+    content = ask(config, job, text, photo)
+    inline = PICTURE.search(content)
+    if inline:
+        return check_picture(base64.b64decode(inline.group(1)))
+    # Hermes embeds pictures up to 5 MB. A larger one is read from its own picture folder, and from nowhere else.
+    named = MEDIA.search(content)
+    if named:
+        file = Path(named.group(1).strip()).expanduser()
+        try:
+            file = file.resolve(strict=True)
+            if any(file.is_relative_to(root) for root in picture_folders()) and file.stat().st_size < 30_000_000:
+                return check_picture(file.read_bytes())
+        except OSError:
+            pass
+    raise Failed(f'Hermes made no picture. It said: {content.strip()[:200] or "nothing"}')
+
+
+def picture_folders():
+    homes = [Path(h) for h in (os.environ.get('HERMES_HOME'), Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'hermes',
+                               Path.home() / '.hermes') if h]
+    homes += [p for h in homes if (h / 'profiles').is_dir() for p in (h / 'profiles').iterdir()]
+    return [(h / 'cache').resolve() for h in homes]
+
+
+def check_picture(data):
+    if not (data[:8] == b'\x89PNG\r\n\x1a\n' or data[:3] == b'\xff\xd8\xff' or (data[:4] == b'RIFF' and data[8:12] == b'WEBP')):
+        raise Failed('Hermes sent something that is not a picture.')
+    return data
+
+
+class Worker(threading.Thread):
+    """Does one job at a time, for as long as the helper runs."""
+
+    def __init__(self, config, jobs, pause=30):
+        super().__init__(daemon=True)
+        self.config, self.jobs, self.pause, self.problem = config, jobs, pause, None
+
+    def run(self):
+        while True:
+            self.jobs.clear_old()
+            self.jobs.wake.clear()
+            job = self.jobs.next()
+            if not job:
+                self.jobs.wake.wait(3600)
+                continue
+            try:
+                self.do(job)
+                self.problem = None
+            except Away as e:
+                self.problem = str(e)
+                self.jobs.update(job['id'], state='queued')
+                log.info('waiting: %s', e)
+                time.sleep(self.pause)
+            except Failed as e:
+                self.jobs.update(job['id'], state='failed', note=str(e))
+                log.info('%s failed: %s', job['kind'], e)
+            except Exception:
+                log.exception('unexpected problem')
+                self.jobs.update(job['id'], state='failed', note='The helper on the PC had a problem. Its log has the details.')
+
+    def do(self, job):
+        if job['tries'] >= 3:
+            raise Failed('This was interrupted three times.')
+        job['tries'] += 1
+        self.jobs.update(job['id'], state='working', tries=job['tries'])
+        path = self.jobs.photo(job['id'])
+        photo = path.read_bytes()
+        began = time.time()
+        try:
+            if job['kind'] == 'details':
+                self.jobs.update(job['id'], state='done', result=describe(self.config, job, photo))
+            else:
+                picture = draw(self.config, job, photo, path)
+                self.jobs.picture(job['id']).write_bytes(picture)
+                self.jobs.update(job['id'], state='done')
+        except Away:
+            self.jobs.update(job['id'], tries=job['tries'] - 1)      # not this photo's fault
+            raise
+        if not self.jobs.get(job['id']):
+            self.jobs.delete(job['id'])                              # cancelled while it was being made
+        log.info('%s done in %d s', job['kind'], time.time() - began)
+
+
+# --- the only thing the phone can reach -------------------------------------------------------------
+
+def make_server(config, jobs, worker, port=PORT):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+        server_version, sys_version = 'WardrobeHelper', ''
+        timeout = 60
+
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, body=None, kind='application/json'):
+            data = body if isinstance(body, bytes) else json.dumps(body or {}).encode()
+            self.send_response(status)
+            origin = self.headers.get('Origin')
+            if origin in config['origins']:
+                self.send_header('Access-Control-Allow-Origin', origin)
+                self.send_header('Access-Control-Allow-Methods', 'GET, PUT, DELETE')
+                self.send_header('Access-Control-Allow-Headers', 'authorization, content-type')
+                self.send_header('Access-Control-Allow-Private-Network', 'true')
+                self.send_header('Access-Control-Max-Age', '600')
+            self.send_header('Vary', 'Origin')
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            if self.close_connection:
+                self.send_header('Connection', 'close')
+            self.end_headers()
+            self.wfile.write(data)
+
+        def allowed(self):
+            given = self.headers.get('Authorization', '')
+            if hmac.compare_digest(given.encode(), f"Bearer {config['code']}".encode()):
+                return True
+            self.close_connection = True           # any photo that came with it is not read
+            self.reply(401, {'error': 'wrong code'})
+            return False
+
+        def do_OPTIONS(self):
+            self.reply(204, b'')
+
+        def do_GET(self):
+            if not self.allowed():
+                return
+            if self.path == '/hello':
+                return self.reply(200, {'ok': True, 'problem': worker.problem})
+            found = JOB.match(self.path)
+            job = found and jobs.get(found.group(1))
+            if not job:
+                return self.reply(404, {'error': 'unknown'})
+            if found.group(2):
+                try:
+                    return self.reply(200, jobs.picture(job['id']).read_bytes(), 'application/octet-stream')
+                except FileNotFoundError:
+                    return self.reply(404, {'error': 'no picture'})
+            self.reply(200, {'state': job['state'], 'note': job.get('note'), 'result': job.get('result'),
+                             'problem': worker.problem if job['state'] == 'queued' else None})
+
+        def do_PUT(self):
+            if not self.allowed():
+                return
+            path, _, query = self.path.partition('?')
+            found = JOB.match(path)
+            kind = query.removeprefix('kind=')
+            try:
+                size = int(self.headers.get('Content-Length', ''))
+            except ValueError:
+                size = -1
+            if not found or found.group(2) or kind not in KINDS or not 0 < size <= MAX_PHOTO:
+                self.close_connection = True
+                return self.reply(400, {'error': 'not a request the helper accepts'})
+            photo = self.rfile.read(size)
+            if len(photo) != size or photo[:3] != b'\xff\xd8\xff':
+                self.close_connection = True
+                return self.reply(400, {'error': 'not a JPEG photo'})
+            jobs.add(found.group(1), kind, photo)
+            self.reply(202, {'state': jobs.get(found.group(1))['state']})
+
+        def do_DELETE(self):
+            if not self.allowed():
+                return
+            found = JOB.match(self.path)
+            if found and not found.group(2):
+                jobs.delete(found.group(1))
+            self.reply(200)
+
+    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+
+
+# --- commands ---------------------------------------------------------------------------------------
+
+def tailscale_name():
+    exe = TAILSCALE if os.path.exists(TAILSCALE) else 'tailscale'
+    try:
+        out = subprocess.run([exe, 'status', '--json'], capture_output=True, text=True, encoding='utf-8', timeout=15).stdout
+        return (json.loads(out).get('Self') or {}).get('DNSName', '').rstrip('.') or None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def connection(config, host):
+    """What the app needs to know, as one piece of text."""
+    raw = json.dumps({'url': f'https://{host}:{PUBLIC_PORT}', 'code': config['code']}, separators=(',', ':'))
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip('=')
+
+
+def pair(config, version='test'):
+    host = tailscale_name()
+    if not host:
+        sys.exit('Tailscale is not running on this PC. Start it and sign in, then try again.')
+    code = connection(config, host)
+    link = f'{APP}/Digital-Wardrobe/{version}/#/pair/{code}'
+    print('\nTreat this like a key: do not post it or commit it.\n')
+    print('Link for a phone:\n' + link + '\n')
+    print('Connection code, to paste into the app under Settings:\n' + code + '\n')
+    try:
+        import segno
+    except ImportError:
+        return
+    print('Or scan this with the phone:')
+    segno.make(link, error='l').terminal(compact=True)
+
+
+def check(config):
+    try:
+        hermes(config, '/models')
+        print('Hermes:     answers at', config['hermes_url'])
+        found = hermes(config, '/toolsets')
+        sets = [t for t in (found if isinstance(found, list) else found.get('data', [])) if t.get('enabled')]
+        names = {t.get('name') for t in sets}
+        extra = sorted(str(n) for n in names - {'image_gen'})
+        print('Tools:     ', 'only pictures, as intended' if names == {'image_gen'} else
+              'the image tool is OFF, so it cannot make flat-lays' if 'image_gen' not in names else
+              'WARNING, also open: ' + ', '.join(extra))
+    except (Away, Failed) as e:
+        print('Hermes:    ', e, f"({config['hermes_url']})")
+    try:
+        request = urllib.request.Request(f'http://127.0.0.1:{PORT}/hello', headers={'Authorization': f"Bearer {config['code']}"})
+        with urllib.request.urlopen(request, timeout=5):
+            print('Helper:     running')
+    except OSError:
+        print('Helper:     not running')
+    print('Tailscale: ', tailscale_name() or 'not running')
+
+
+def run(config):
+    DATA.mkdir(parents=True, exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(DATA / 'helper.log', maxBytes=300_000, backupCount=2, encoding='utf-8')
+    handler.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    if sys.stdout is None:                         # started without a window
+        sys.stdout = sys.stderr = open(os.devnull, 'w')
+    jobs = Jobs(DATA / 'jobs')
+    worker = Worker(config, jobs)
+    server = make_server(config, jobs, worker)
+    worker.start()
+    log.info('started')
+    print(f'Waiting for photos on 127.0.0.1:{PORT}. Press Ctrl+C to stop.', flush=True)
+    server.serve_forever()
+
+
+if __name__ == '__main__':
+    command = sys.argv[1] if len(sys.argv) > 1 else 'run'
+    settings = load_config()
+    if command == 'run':
+        run(settings)
+    elif command == 'check':
+        check(settings)
+    elif command == 'pair':
+        pair(settings, *(sys.argv[2:3]))
+    elif command == 'newcode':
+        settings['code'] = secrets.token_urlsafe(32)
+        save_config(settings)
+        print('Changed. Restart the helper (setup.ps1 does), then pair each device again.')
+    else:
+        sys.exit(__doc__)

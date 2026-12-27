@@ -3,7 +3,7 @@ import {
   CATEGORIES, COLOURS, OCCASIONS, PATTERNS,
   type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Warmth,
 } from './model'
-import { FLATLAY_PROMPT } from './prompt'
+import { DETAILS_PROMPT, FLATLAY_PROMPT } from './prompt'
 
 const API = 'https://api.openai.com/v1'
 export const DETAILS_MODEL = 'gpt-6-luna'
@@ -90,16 +90,6 @@ const SCHEMA = {
   },
 }
 
-const DETAILS_PROMPT = `This photo shows one item from a personal wardrobe. Describe the main garment, shoes or accessory only. Ignore the background, hanger, surface and any person.
-- is_clothing: false if there is no garment, footwear or wearable accessory. Then give your best guess for the rest.
-- name: 2 to 4 plain words in British English, such as "Navy striped tee". No brand unless it is clearly readable.
-- category: onepieces are dresses and jumpsuits. outerwear is worn over other clothes, such as jackets and coats. accessories include bags, hats, belts and scarves.
-- colours: the 1 to 3 main colours of the item, largest area first. Allow for dim or warm lighting, and look carefully at black against navy.
-- pattern: graphic means a printed picture, logo or text that stands out.
-- warmth: 1 light, for hot days. 2 medium. 3 warm, for cold days.
-- occasions: every one it suits. work is a business-casual office. smart is dinners and formal events. sport is exercise.
-- rain: true only if it would keep the wearer dry or is not harmed by rain.`
-
 export interface Seen {
   isClothing: boolean
   details: Pick<Garment, Detail>
@@ -142,8 +132,8 @@ export async function seeDetails(photo: Blob, key: string): Promise<Seen> {
   throw new AiError('other', 'OpenAI could not describe this photo.')
 }
 
-/** Keeps only values the app knows, whatever came back. */
-function tidy(text: string): Omit<Seen, 'dollars'> | null {
+/** Keeps only values the app knows, whatever came back. Also used for answers from the PC. */
+export function tidy(text: string): Omit<Seen, 'dollars'> | null {
   try {
     const a = JSON.parse(text)
     const list = <K extends string>(v: unknown, known: K[]) =>

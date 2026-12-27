@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, setJob, type Editable } from './db'
 import { Details } from './Details'
 import { needsDetails, title, type Garment } from './model'
-import { useDevice } from './device'
+import { hasAi, useDevice } from './device'
+import { usePcProblem } from './queue'
 import { FLATLAY_PROMPT } from './prompt'
 import { go, goInstead } from './router'
 import { Waiting } from './Trouble'
@@ -87,7 +88,7 @@ function FillIn({ g }: { g: Garment }) {
         </p>
       </div>
     )
-  if (!device?.key || (!job && !needsDetails(g))) return null
+  if (!hasAi(device) || (!job && !needsDetails(g))) return null
   return (
     <div className="working">
       {job?.note && <p>{job.note}</p>}
@@ -101,6 +102,7 @@ function FillIn({ g }: { g: Garment }) {
 function Pictures({ g }: { g: Garment }) {
   const device = useDevice()
   const online = useOnline()
+  const pcProblem = usePcProblem()
   const job = g.jobs.flatlay
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -168,7 +170,7 @@ function Pictures({ g }: { g: Garment }) {
           <button className="btn main" onClick={() => decideFlatlay(g.id, true)}>
             Use flat-lay
           </button>
-          {device?.key && (
+          {hasAi(device) && (
             <button className="btn" onClick={() => again()}>
               Try again
             </button>
@@ -199,7 +201,7 @@ function Pictures({ g }: { g: Garment }) {
           <Photo id={g.original.full} alt={title(g)} />
         </div>
       )}
-      {device?.key && !g.flatlay && !job && (
+      {hasAi(device) && !g.flatlay && !job && (
         <button className="btn main" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
           Make flat-lay
         </button>
@@ -207,7 +209,11 @@ function Pictures({ g }: { g: Garment }) {
       {job && job.state !== 'failed' && (
         <div className="working" role="status">
           <p>
-            {job.state === 'working'
+            {job.remote && pcProblem
+              ? `Waiting. ${pcProblem}`
+              : job.state === 'working' && job.remote
+              ? 'Your PC is making the flat-lay. This can take a few minutes, and you can close the app.'
+              : job.state === 'working'
               ? 'Making the flat-lay. This can take a minute or two. Keep the app open.'
               : device?.paused.flatlay
                 ? `On hold. ${device.paused.flatlay}`
@@ -235,9 +241,9 @@ function Pictures({ g }: { g: Garment }) {
           </div>
         </div>
       )}
-      <details open={!g.flatlay && !!device && !device.key}>
-        <summary>{device?.key ? 'Use ChatGPT or your own picture' : g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
-        {device?.key && g.flatlay && !job && (
+      <details open={!g.flatlay && !!device && !hasAi(device)}>
+        <summary>{hasAi(device) ? 'Use ChatGPT or your own picture' : g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
+        {hasAi(device) && g.flatlay && !job && (
           <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
             Make a new flat-lay
           </button>

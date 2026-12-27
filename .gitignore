@@ -10,3 +10,4 @@ photos/
 *.heic
 *.webp
 *.zip
+__pycache__/

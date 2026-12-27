@@ -5,7 +5,8 @@ import {
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
-import { newItemJobs, useDevice } from './device'
+import { hasAi, newItemJobs, useDevice } from './device'
+import { usePcProblem } from './queue'
 import { Bar, Chips, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
@@ -36,6 +37,7 @@ export function WardrobeScreen() {
   const all = useStored(liveGarments)
   const device = useDevice()
   const online = useOnline()
+  const pcProblem = usePcProblem()
   const [view, setView] = useState(lastView)
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
@@ -83,7 +85,7 @@ export function WardrobeScreen() {
   const current = all.filter((g) => !g.archived)
   const unsorted = current.filter(needsSorting).length
   const incomplete = current.filter(needsDetails).length
-  const paused = device?.key ? (device.paused.details ?? device.paused.flatlay) : null
+  const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
   const review = current.filter((g) => g.pending).length
   const archived = all.length - current.length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
@@ -175,6 +177,12 @@ export function WardrobeScreen() {
               <b>Settings</b>
             </button>
           )}
+          {pcProblem && !paused && (
+            <button className="notice" onClick={() => go('settings')}>
+              <span>New items are waiting. {pcProblem}</span>
+              <b>Settings</b>
+            </button>
+          )}
           {review > 0 && view.only !== 'review' && (
             <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
               <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>
@@ -191,7 +199,7 @@ export function WardrobeScreen() {
           {shown.length ? (
             <ul className="grid">
               {shown.map((g) => (
-                <Tile key={g.id} g={g} progress={progressOf(g, online, device)} />
+                <Tile key={g.id} g={g} progress={progressOf(g, online, device, !!pcProblem)} />
               ))}
             </ul>
           ) : (

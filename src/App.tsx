@@ -7,6 +7,7 @@ import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { SharedScreen } from './Shared'
+import { PairScreen } from './Pair'
 import { SettingsScreen } from './Settings'
 import { openStore, useStore } from './store'
 import { Catch, Trouble, Waiting } from './Trouble'
@@ -45,6 +46,8 @@ function Screen() {
         <SortScreen />
       ) : screen === 'shared' ? (
         <SharedScreen />
+      ) : screen === 'pair' && id ? (
+        <PairScreen code={id} />
       ) : screen === 'settings' ? (
         <SettingsScreen />
       ) : (

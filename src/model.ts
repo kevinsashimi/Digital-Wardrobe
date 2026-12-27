@@ -74,6 +74,8 @@ export interface Job {
   state: 'queued' | 'working' | 'failed'
   /** Why it failed, in words for the owner */
   note?: string
+  /** The id under which the PC knows this work. Set when it is given to the PC instead of OpenAI. */
+  remote?: string
 }
 
 export type Detail = 'name' | 'category' | 'colours' | 'pattern' | 'warmth' | 'occasions' | 'rain'

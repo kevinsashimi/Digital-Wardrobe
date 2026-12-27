@@ -1,0 +1,56 @@
+// Joins the built app to the real helper program, with a stand-in only for Hermes itself.
+//   npm run build && NODE_PATH=$(npm root -g) node tests/check_joined.mjs
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { add, check, finish, png, url } from './lib.mjs'
+
+const seen = []
+const hermes = createServer(async (req, res) => {
+  let body = ''
+  for await (const part of req) body += part
+  const ask = JSON.parse(body).messages[0].content
+  const path = ask[0].text.match(/image_url="(.+?)"/)?.[1]
+  seen.push({ path, same: path && ask[1].image_url.url.endsWith((await readFile(path)).toString('base64')) })
+  const content = path
+    ? `![image](data:image/png;base64,${png.toString('base64')})`
+    : '{"is_clothing":true,"name":"Navy sports shirt","category":"tops","colours":["navy","white"],"pattern":"plain","warmth":1,"occasions":["sport","casual"],"rain":false}'
+  res.writeHead(200).end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }))
+}).listen(0)
+const data = await mkdtemp(join(tmpdir(), 'helper-'))
+const code = 'a-code-that-is-long-enough'
+// The app's test address stands in for the published one.
+await writeFile(join(data, 'config.json'), JSON.stringify({ hermes_url: `http://127.0.0.1:${hermes.address().port}/v1`, hermes_key: 'k', code, origins: [new URL(url).origin] }))
+const helper = spawn('python3', ['pc-helper/helper.py', 'run'], { env: { ...process.env, WARDROBE_HELPER_DATA: data }, stdio: ['ignore', 'pipe', 'inherit'] })
+await new Promise((r) => helper.stdout.once('data', r))
+
+await check('AI joined: from photo to flat-lay through the real helper', async (box) => {
+  box.prepare = (c) =>
+    c.route('https://home-pc.example.ts.net:8443/**', async (route) => {
+      const { pathname, search } = new URL(route.request().url())
+      await route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:8770${pathname}${search}` }) })
+    })
+  const page = await box.restart()
+  const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code })).toString('base64url')
+  await page.goto(`${url}#/settings`)
+  await page.getByLabel('Connection code').fill('nonsense')
+  await page.getByRole('button', { name: 'Connect PC' }).click()
+  await page.getByText('That is not a connection code').waitFor()
+  await page.getByLabel('Connection code').fill(text)
+  await page.getByRole('button', { name: 'Connect PC' }).click()
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await page.goto(`${url}#/`)
+  await add(page)
+  await page.getByText('Navy sports shirt', { exact: true }).waitFor()
+  await page.getByText('1 flat-lay to check').waitFor()
+  assert.equal(seen.length, 2)
+  assert(seen.some((s) => s.same), 'Hermes was given the same photo as a file and as an attachment')
+  await page.waitForTimeout(300)
+  assert.deepEqual(await readdir(join(data, 'jobs')), [], 'the PC kept nothing')
+})
+helper.kill()
+hermes.close()
+finish()

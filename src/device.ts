@@ -1,6 +1,7 @@
 // Settings that belong to this device and never go into a backup.
 import { db } from './db'
 import type { JobKind } from './model'
+import type { Pc } from './pc'
 import { useStored } from './store'
 
 export interface Spend {
@@ -11,6 +12,8 @@ export interface Spend {
 }
 
 export interface Device {
+  /** The PC that does the AI work. Used in place of OpenAI when there is one. */
+  pc: Pc | null
   key: string | null
   /** Make a flat-lay for every new item */
   autoFlatlay: boolean
@@ -25,6 +28,7 @@ export async function readDevice(): Promise<Device> {
   const rows = new Map((await db.device.toArray()).map((r) => [r.id, r.value]))
   const spend = rows.get('spend') as Spend | undefined
   return {
+    pc: (rows.get('pc') as Pc) ?? null,
     key: (rows.get('key') as string) ?? null,
     autoFlatlay: (rows.get('autoFlatlay') as boolean) ?? true,
     paused: {
@@ -42,6 +46,18 @@ export const saveKey = (key: string | null) =>
     await (key ? put('key', key) : db.device.delete('key'))
     await resume()
   })
+/** Work already with the old PC goes back in the queue. */
+export const savePc = (pc: Pc | null) =>
+  db.transaction('rw', db.device, db.garments, async () => {
+    await (pc ? put('pc', pc) : db.device.delete('pc'))
+    await db.garments.toCollection().modify((g) => {
+      for (const k of ['details', 'flatlay'] as const) if (g.jobs[k]?.remote) g.jobs[k] = { state: 'queued' }
+    })
+    await resume()
+  })
+
+export const hasAi = (d: Device | undefined) => !!d && !!(d.pc || d.key)
+
 export const setAutoFlatlay = (on: boolean) => put('autoFlatlay', on)
 export const pause = (kind: JobKind, why: string) => put(`paused.${kind}`, why)
 export const resume = () => db.device.bulkDelete(['paused.details', 'paused.flatlay'])
@@ -55,10 +71,10 @@ export const countSpend = (kind: JobKind, dollars: number) =>
     await put('spend', spend)
   })
 
-/** What to ask of the AI for a new item. Nothing without a key. */
+/** What to ask of the AI for a new item. Nothing until a PC or a key is set up. */
 export async function newItemJobs(): Promise<JobKind[]> {
   const d = await readDevice()
-  return !d.key ? [] : d.autoFlatlay ? ['details', 'flatlay'] : ['details']
+  return !hasAi(d) ? [] : d.autoFlatlay ? ['details', 'flatlay'] : ['details']
 }
 
 export const useDevice = () => useStored(readDevice)
