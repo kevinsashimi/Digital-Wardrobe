@@ -6,9 +6,10 @@
 # It asks before changing Hermes. It does not touch the finance app or its Tailscale Funnel on port 443.
 #
 #   -Public   use Tailscale Funnel, so the phone needs no Tailscale app. The connection code is then the
-#             only protection. Without it, only devices signed in to your own Tailscale can connect.
+#             only protection. Remembered the next time this runs.
+#   -Private  go back to letting in only devices signed in to your own Tailscale.
 
-param([switch]$Remove, [switch]$Public)
+param([switch]$Remove, [switch]$Public, [switch]$Private)
 $ErrorActionPreference = 'Stop'
 
 $helper    = Join-Path $PSScriptRoot 'helper.py'
@@ -28,7 +29,7 @@ if ($Remove) {
     Stop-Helper
     if (Test-Path $shortcut) { Remove-Item $shortcut }
     # Only port 8443 is closed. "tailscale funnel reset" would close the finance app too.
-    & $tailscale serve --https=8443 off
+    & $tailscale funnel --https=8443 off
     Write-Host 'The helper has been stopped and no longer starts with Windows.'
     Write-Host "Its settings are still in $data. Hermes was not changed."
     exit 0
@@ -113,6 +114,11 @@ Write-Host '   Started, and it will start each time you sign in to Windows.'
 
 Write-Host ''
 Write-Host '3. Tailscale'
+if (-not $Public -and -not $Private) {
+    # Keep it public if it already is, so that updating the helper does not cut the phone off.
+    $now = (& $tailscale serve status --json 2>$null | Out-String | ConvertFrom-Json).AllowFunnel
+    if ($now) { $Public = [bool]($now.PSObject.Properties | Where-Object { $_.Name -like '*:8443' -and $_.Value }) }
+}
 $how = if ($Public) { 'funnel' } else { 'serve' }
 & $tailscale $how --bg --https=8443 http://127.0.0.1:8770
 if ($LASTEXITCODE -ne 0) { throw 'Tailscale did not open the connection. Follow what it says above, then run this again.' }

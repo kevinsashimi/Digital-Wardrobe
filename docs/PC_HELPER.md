@@ -55,6 +55,7 @@ The finance app is not touched. Its Funnel stays on port 443.
   replaces it and disconnects every device.
 - `setup.ps1 -Public` opens it through Tailscale Funnel, so the phone needs no
   Tailscale app. Anyone could then reach the helper, with only the code in the way.
+  Running `setup.ps1` again keeps it that way. `setup.ps1 -Private` goes back.
 - `tailscale serve reset` and `tailscale funnel reset` close this **and** the
   finance app. Use `setup.ps1 -Remove`, which closes only this.
 - Photos leave the PC for whichever image service Hermes is set to use.
