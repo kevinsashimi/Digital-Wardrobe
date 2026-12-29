@@ -70,6 +70,11 @@ class WardrobeDB extends Dexie {
         g.type ??= null
       }),
     )
+    this.version(10).upgrade((t) =>
+      t.table('garments').toCollection().modify((g: Garment) => {
+        g.condition ??= null
+      }),
+    )
   }
 }
 
@@ -108,6 +113,7 @@ export async function addGarment(file: Blob, kind: Job['kind'] | null = null): P
       warmth: null,
       occasions: [],
       rain: false,
+      condition: null,
       tags: [],
       pictures: [photo(await save(made), kind && { kind, state: 'queued', fill: true })],
       pending: [],
@@ -122,7 +128,7 @@ export async function addGarment(file: Blob, kind: Job['kind'] | null = null): P
   return id
 }
 
-export type Editable = Partial<Pick<Garment, Detail | 'brand' | 'favourite'>>
+export type Editable = Partial<Pick<Garment, Detail | 'brand' | 'favourite' | 'condition'>>
 const change = (id: string, work: (g: Garment) => void) =>
   db.garments.where('id').equals(id).modify((g) => {
     if (g.deleted) return

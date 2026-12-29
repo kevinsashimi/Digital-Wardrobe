@@ -70,6 +70,7 @@ const checks = [
     await button(phone, 'Edit').click()
     await phone.getByLabel('Brand', { exact: true }).fill('Uniqlo')
     await button(phone, 'Polo').click()
+    await button(phone, 'Worn').click()
     await button(phone, 'Add a tag').click()
     await phone.getByLabel('New tag').fill('Gift, Lent out')
     await phone.getByLabel('New tag').press('Enter')
@@ -100,7 +101,7 @@ const checks = [
       await ipad.waitForFunction(() => [...document.querySelectorAll('.pic img')].filter((i) => i.naturalWidth).length === 3)
       await ipad.getByRole('link', { name: 'Navy tee' }).click()
       await ipad.locator('.round.loved').waitFor()
-      assert.match(await ipad.locator('.facts').innerText(), /Type\s+Polo[^]*Uniqlo/)
+      assert.match(await ipad.locator('.facts').innerText(), /Type\s+Polo[^]*Condition\s+Worn[^]*Uniqlo/)
       assert.match(await ipad.locator('.facts').innerText(), /Tag\s+Gift/)
       await ipad.goto(`${url}#/tags`)
       await ipad.locator('.tag-list').getByText('Gift').waitFor()
@@ -192,7 +193,7 @@ for n in a.namelist():
   if n=='data.json':
     d=json.loads(c);d.pop('tags')
     for g in d['garments']:
-      g.pop('tags');g.pop('type');p=g.pop('pictures')[0];g['original']={'full':p['full'],'thumb':p['thumb']};g['flatlay']=None;g['pending']=None;g['archived']=True;g.pop('favourite')
+      g.pop('tags');g.pop('type');g.pop('condition');p=g.pop('pictures')[0];g['original']={'full':p['full'],'thumb':p['thumb']};g['flatlay']=None;g['pending']=None;g['archived']=True;g.pop('favourite')
     c=json.dumps(d)
   b.writestr(n,c)
 b.close()`, now, old)

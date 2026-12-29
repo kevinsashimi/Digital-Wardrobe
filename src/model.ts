@@ -66,6 +66,10 @@ export type Pattern = keyof typeof PATTERNS
 export const WARMTH = { 1: 'Light', 2: 'Medium', 3: 'Warm' } as const
 export type Warmth = 1 | 2 | 3
 
+/** How worn it is. Only the owner can tell: a photo hardly shows it, and a flat-lay hides it. */
+export const CONDITIONS = { new: 'New', good: 'Good', worn: 'Worn' } as const
+export type Condition = keyof typeof CONDITIONS
+
 export const OCCASIONS = {
   casual: 'Casual',
   work: 'Work',
@@ -92,6 +96,8 @@ export interface Garment {
   warmth: Warmth | null
   occasions: Occasion[]
   rain: boolean
+  /** Set by the owner alone, so it is not one of the DETAILS. null when not set, which never counts as missing. */
+  condition: Condition | null
   /** The owner's own words, as written. The AI never touches them. */
   tags: string[]
   /** In the order they are shown. The first stands for the item in the wardrobe. */

@@ -1,8 +1,8 @@
 import { BrandField } from './BrandField'
 import type { Editable } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, WARMTH, isFilling,
-  type Category, type Colour, type Garment, type Occasion, type Pattern, type Warmth,
+  CATEGORIES, COLOURS, CONDITIONS, OCCASIONS, PATTERNS, TYPES, WARMTH, isFilling,
+  type Category, type Colour, type Condition, type Garment, type Occasion, type Pattern, type Warmth,
 } from './model'
 import { TagField } from './Tags'
 import { Chips, toggle } from './ui'
@@ -50,6 +50,12 @@ export function Details({ g, save }: { g: Garment; save: (change: Editable) => v
         options={Object.entries(WARMTH) as [`${Warmth}`, string][]}
         chosen={g.warmth ? [`${g.warmth}`] : []}
         onToggle={(w) => save({ warmth: +w === g.warmth ? null : (+w as Warmth) })}
+      />
+      <Chips
+        label="Condition"
+        options={Object.entries(CONDITIONS) as [Condition, string][]}
+        chosen={g.condition ? [g.condition] : []}
+        onToggle={(c) => save({ condition: c === g.condition ? null : c })}
       />
       <TagField g={g} />
       <label className="check">

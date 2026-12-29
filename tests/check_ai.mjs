@@ -593,6 +593,7 @@ const checks = [
     assert.deepEqual(saved.pending, [])
     assert.deepEqual(saved.tags, [])
     assert.equal(saved.type, null)
+    assert.equal(saved.condition, null)
   }],
   ['names from before get a capital for each word, except those the owner typed', async (box) => {
     const page = await box.page()

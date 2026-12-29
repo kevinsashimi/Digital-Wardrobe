@@ -2,15 +2,15 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey, typeIn,
-  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
+  CATEGORIES, COLOURS, CONDITIONS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey, typeIn,
+  type Category, type Colour, type Condition, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types
-const FORMAT = 6
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition
+const FORMAT = 7
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
@@ -121,6 +121,7 @@ function checked(x: any): Garment {
     warmth: [1, 2, 3].includes(x.warmth) ? (x.warmth as Warmth) : null,
     occasions: many<Occasion>(x.occasions, OCCASIONS),
     rain: x.rain === true,
+    condition: one<Condition>(x.condition, CONDITIONS),
     tags: names(x.tags).slice(0, 50),
     pictures: list(shown.pictures).map((p) => ({
       ...picture(p),
