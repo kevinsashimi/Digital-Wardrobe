@@ -514,7 +514,9 @@ const checks = [
     await ai.click() // back when it is done
     pc.finish = false
     await page.getByRole('button', { name: /^Everything/ }).click()
-    await page.getByText('Filling in the details').waitFor()
+    await page.getByText('Your earlier choices will be replaced. Changes you make now are kept.').waitFor()
+    assert.equal(await page.getByText('Anything you set yourself is kept').count(), 0)
+    await shot(page, 'fill-in-busy')
     await on('Bottoms', 'Jeans', 'Grey') // the old choices stay until there are new ones
     await button(page, 'Warm').click() // set while the AI is at work, so it is the owner's
     await wait(200)

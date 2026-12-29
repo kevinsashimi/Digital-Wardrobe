@@ -123,6 +123,8 @@ export interface Job {
   fill: boolean
   /** The item is filled in already. Look again at what is picked from lists, because the lists have grown. */
   renew?: boolean
+  /** The owner gave up their earlier choices for this. Only changes what is said while it is being done. */
+  everything?: boolean
   /** Why it failed, in words for the owner */
   note?: string
   /** The note is about the machinery, so it is shown only to those who look for it */
@@ -133,6 +135,11 @@ export interface Job {
   /** The id under which the PC knows this work. Set when it is given to the PC instead of OpenAI. */
   remote?: string
 }
+
+/** The same work once more, from the start */
+export const anew = ({ kind, fill, renew, everything }: Job): Job => ({
+  kind, fill, state: 'queued', ...(renew && { renew }), ...(everything && { everything }),
+})
 
 export const DETAILS = ['name', 'category', 'type', 'colours', 'pattern', 'warmth', 'occasions', 'rain'] as const
 export type Detail = (typeof DETAILS)[number]

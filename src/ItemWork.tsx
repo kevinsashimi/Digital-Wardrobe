@@ -1,7 +1,7 @@
 import { choose } from './ask'
 import { askAi, dismissJob, setJob } from './db'
 import { hasAi, useDevice } from './device'
-import { mainPhoto, needsDetails, willRetry, type Garment } from './model'
+import { anew, mainPhoto, needsDetails, willRetry, type Garment } from './model'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
@@ -47,7 +47,10 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
                     : filling && !drawing
                       ? 'Filling in the details.'
                       : `Making the ${what}. This can take a few minutes. ${device?.pc ? 'You can close the app.' : 'Keep the app open.'}`}
-            {filling && ' Anything you set yourself is kept.'}
+            {filling &&
+              (busy.some((p) => p.job!.everything)
+                ? ' Your earlier choices will be replaced. Changes you make now are kept.'
+                : ' Anything you set yourself is kept.')}
           </p>
         </div>
       )}
@@ -70,7 +73,7 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
               </details>
             )}
             <div className="row">
-              <button className="btn" onClick={() => setJob(g.id, p.full, { kind: job.kind, fill: job.fill, state: 'queued', ...(job.renew ? { renew: true } : {}) })}>
+              <button className="btn" onClick={() => setJob(g.id, p.full, anew(job))}>
                 {again ? 'Try now' : 'Try again'}
               </button>
               <button className="link" onClick={() => dismissJob(g.id, p.full)}>

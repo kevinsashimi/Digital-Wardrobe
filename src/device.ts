@@ -1,6 +1,6 @@
 // Settings that belong to this device and never go into a backup.
 import { db } from './db'
-import type { Job, JobKind } from './model'
+import { anew, type Job, type JobKind } from './model'
 import type { Pc } from './pc'
 import { useStored } from './store'
 
@@ -51,7 +51,7 @@ export const savePc = (pc: Pc | null) =>
   db.transaction('rw', db.device, db.garments, async () => {
     await (pc ? put('pc', pc) : db.device.delete('pc'))
     await db.garments.toCollection().modify((g) => {
-      for (const p of g.pictures) if (p.job?.remote) p.job = { kind: p.job.kind, fill: p.job.fill, state: 'queued', ...(p.job.renew ? { renew: true } : {}) }
+      for (const p of g.pictures) if (p.job?.remote) p.job = anew(p.job)
     })
     await resume()
   })

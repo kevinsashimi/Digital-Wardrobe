@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, cleanTag, fromOlder, inOrder, nameCase, photosOf, tagKey, toFillIn, toRenew,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, nameCase, photosOf, tagKey, toFillIn, toRenew,
   type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -236,7 +236,7 @@ export async function askForMissing() {
   if (!ids.length) return
   await db.garments.where('id').anyOf(ids).modify((g) => {
     const p = toFillIn(g)
-    if (p) p.job = { kind: p.job?.kind ?? 'details', fill: true, state: 'queued', tries: p.job?.tries ?? 0, ...(p.job?.renew ? { renew: true } : {}) }
+    if (p) p.job = p.job ? { ...anew(p.job), tries: p.job.tries ?? 0 } : { kind: 'details', fill: true, state: 'queued' }
   })
 }
 
@@ -254,7 +254,7 @@ export const lookAgain = () =>
 export const askAi = (id: string, full: string, everything: boolean) =>
   changePhoto(id, full, (p, g) => {
     if (everything) g.edited = g.edited.filter((d) => d === 'name' && g.name.trim())
-    p.job = { kind: 'details', fill: true, state: 'queued' }
+    p.job = { kind: 'details', fill: true, state: 'queued', ...(everything && { everything }) }
   })
 
 export const setView = (id: string, full: string, view: View) =>
