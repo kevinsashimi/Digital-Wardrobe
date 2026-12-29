@@ -9,7 +9,7 @@ It accepts only requests to describe a garment and to make its flat-lay, always 
 shared/prompts.json. The key to Hermes stays on this PC. Photos and pictures are deleted once the
 app has collected them, or after a week. Needs nothing but Python.
 """
-import base64, hmac, json, logging, logging.handlers, os, re, secrets, subprocess, sys, threading, time
+import base64, hashlib, hmac, json, logging, logging.handlers, os, re, secrets, subprocess, sys, threading, time
 import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +24,8 @@ PUBLIC_PORT = 8443             # the finance app already uses 443
 MAX_PHOTO = 8_000_000
 KEEP_SECONDS = 7 * 24 * 3600
 # photo: describe it, and if it shows the front or back of a garment, make the flat-lay too
+# Tells this version from an older one that was never stopped
+VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' / 'prompts.json').read_bytes()).hexdigest()[:12]
 KINDS = ('details', 'flatlay', 'photo')
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
@@ -321,7 +323,7 @@ def make_server(config, jobs, worker, port=PORT):
             if not self.allowed():
                 return
             if self.path == '/hello':
-                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS})
+                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS, 'version': VERSION})
             found = JOB.match(self.path)
             job = found and jobs.get(found.group(1))
             if not job:
@@ -363,7 +365,12 @@ def make_server(config, jobs, worker, port=PORT):
                 jobs.delete(found.group(1))
             self.reply(200)
 
-    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    return Server(('127.0.0.1', port), Handler)
+
+
+class Server(ThreadingHTTPServer):
+    # On Windows "reuse" would let a second helper start beside an old one, which then keeps answering.
+    allow_reuse_address = os.name != 'nt'
 
 
 # --- commands ---------------------------------------------------------------------------------------
@@ -427,6 +434,8 @@ def open_tools(config):
 
 
 def check(config):
+    """Answers whether the helper that is running is this version."""
+    current = False
     try:
         hermes(config, '/models')
         print('Hermes:     answers at', config['hermes_url'])
@@ -438,11 +447,14 @@ def check(config):
         print('Hermes:    ', e, f"({config['hermes_url']})")
     try:
         request = urllib.request.Request(f'http://127.0.0.1:{PORT}/hello', headers={'Authorization': f"Bearer {config['code']}"})
-        with urllib.request.urlopen(request, timeout=5):
-            print('Helper:     running')
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            current = json.loads(answer.read()).get('version') == VERSION
+        print('Helper:    ', 'running, newest version' if current else
+              'an OLD helper is still running and answers instead of the new one. Restart this PC to stop it.')
     except OSError:
         print('Helper:     not running')
     print('Tailscale: ', tailscale_name() or 'not running')
+    return current
 
 
 def run(config):
@@ -455,7 +467,15 @@ def run(config):
         sys.stdout = sys.stderr = open(os.devnull, 'w')
     jobs = Jobs(DATA / 'jobs')
     worker = Worker(config, jobs)
-    server = make_server(config, jobs, worker)
+    for left in range(20, -1, -1):
+        try:
+            server = make_server(config, jobs, worker)
+            break
+        except OSError:                            # the one before it may still be closing
+            if not left:
+                log.info('not started: another program, perhaps an older helper, uses port %s', PORT)
+                sys.exit(1)
+            time.sleep(1)
     worker.start()
     log.info('started')
     print(f'Waiting for photos on 127.0.0.1:{PORT}. Press Ctrl+C to stop.', flush=True)
@@ -468,7 +488,7 @@ if __name__ == '__main__':
     if command == 'run':
         run(settings)
     elif command == 'check':
-        check(settings)
+        sys.exit(0 if check(settings) else 1)
     elif command == 'find':                        # used by setup.ps1
         find(settings, sys.argv[2], sys.argv[3:])
     elif command == 'extras':                      # used by setup.ps1

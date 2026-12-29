@@ -29,6 +29,8 @@ export function AiSettings() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   if (!device) return null
+  const said = reach ?? pcProblem
+  const short = !said || said === 'Checking' || said === 'Connected'
   const why = [...new Set([device.paused.details, device.paused.flatlay].filter(Boolean))]
 
   async function save() {
@@ -64,13 +66,18 @@ export function AiSettings() {
           <dl>
             <dt>Done by</dt>
             <dd>{new URL(device.pc.url).hostname.split('.')[0]}</dd>
-            <dt>Now</dt>
-            <dd>{reach ?? pcProblem ?? 'Not checked'}</dd>
+            <dt>Status</dt>
+            <dd>{short ? (said ?? 'Not checked') : 'Needs attention'}</dd>
             <dt>Items described this month</dt>
             <dd>{device.spend.details}</dd>
             <dt>Flat-lays made this month</dt>
             <dd>{device.spend.flatlays}</dd>
           </dl>
+          {!short && (
+            <p className="problem" role="status">
+              {said}
+            </p>
+          )}
           <Auto device={device} />
           <p>
             Photos of new items go to your PC, and its Hermes agent sends them on to make the picture. The PC deletes its

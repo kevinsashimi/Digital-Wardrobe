@@ -25,7 +25,12 @@ $utf8      = New-Object System.Text.UTF8Encoding $false
 function Stop-Helper {
     Get-CimInstance Win32_Process -Filter "Name = 'pythonw.exe'" |
         Where-Object { $_.CommandLine -like '*pc-helper*helper.py*' } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    # Also one that was started another way. Whatever Python program listens on the helper's port is a helper.
+    Get-NetTCPConnection -LocalPort 8770 -State Listen -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue } |
+        Where-Object { $_.ProcessName -like 'python*' } |
+        ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
 }
 
 if ($Remove) {
@@ -170,6 +175,12 @@ Start-Sleep -Seconds 8
 Write-Host ''
 Write-Host '4. Check'
 python $helper check
+$current = $LASTEXITCODE -eq 0
+if (-not $current) {
+    Write-Host ''
+    Write-Host 'Not finished: the new helper is not the one that answers. Restart this PC. It starts by itself, and nothing else is needed.'
+    exit 1
+}
 if ($known) {
     Write-Host ''
     Write-Host 'Done. Devices that were connected still are. To connect another: python pc-helper\helper.py pair'

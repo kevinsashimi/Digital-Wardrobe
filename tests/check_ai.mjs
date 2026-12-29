@@ -325,6 +325,11 @@ const checks = [
     await page.getByText('taking a break').waitFor()
     await page.goto(`${url}#/settings`)
     await page.getByText('needs an update').waitFor()
+    await page.getByText('Needs attention', { exact: true }).waitFor()
+    const lines = await page.locator('.settings dl').first().locator('dt').evaluateAll((all) => all.map((e) => e.getClientRects().length && e.offsetHeight / parseFloat(getComputedStyle(e).lineHeight)))
+    assert(lines.every((n) => n < 1.5), 'labels stay on one line')
+    await page.locator('.settings dl').first().scrollIntoViewIfNeeded()
+    await shot(page, 'pc-old')
     pc.old = false
     await page.goto(`${url}#/`)
     await page.evaluate(() => dispatchEvent(new Event('online')))

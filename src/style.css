@@ -159,7 +159,8 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .settings { display: grid; gap: 34px; max-width: 640px; margin-inline: var(--left) auto; }
 .settings section { display: grid; gap: 12px; justify-items: start; }
 .settings p { color: var(--mute); }
-.settings dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; width: 100%; }
+/* A long value wraps before it can squeeze the words beside it. */
+.settings dl { display: grid; grid-template-columns: 1fr fit-content(62%); gap: 8px 20px; width: 100%; }
 .stack { display: grid; gap: 12px; justify-items: start; width: 100%; }
 .settings details { width: 100%; }
 .keyform { display: grid; gap: 14px; width: 100%; justify-items: start; }

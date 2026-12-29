@@ -74,6 +74,7 @@ python pc-helper\helper.py check
 | Hermes did not accept the key | Run `setup.ps1` again |
 | The image tool is OFF | Turn on image generation for the agent with `hermes -p <agent> tools` |
 | Also open: ... | Hermes allows more than pictures. Run `setup.ps1` again |
+| An OLD helper is still running | Restart the PC. The new one starts by itself |
 | Helper not running | Run `setup.ps1` again, or see `helper.log` in the folder above |
 
 | On the phone | Do this |

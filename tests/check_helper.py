@@ -108,6 +108,11 @@ for view, drawn in (('front', True), ('back', True), ('worn', False), ('other', 
     test(f'a photo seen as {view}: {"makes" if drawn else "makes no"} flat-lay', job['result']['view'] == view and job['picture'] == drawn
          and len(asked) - before == (2 if drawn else 1) and (call('GET', f'/jobs/{g}/picture')[0] == 200) == drawn)
     call('DELETE', f'/jobs/{g}')
+h.PORT = server.server_port
+test('knows whether the helper that runs is this version', h.check(config) is True)
+import subprocess
+old = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, "pc-helper"); import helper as h; h.PORT={server.server_port}; h.VERSION="newer"; print(h.check({config!r}))'], capture_output=True, text=True).stdout
+test('says so when an old helper still answers', 'OLD helper' in old and old.strip().endswith('False'))
 test('says what it can do', 'photo' in json.loads(call('GET', '/hello')[1])['kinds'])
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
