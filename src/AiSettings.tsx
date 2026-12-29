@@ -43,7 +43,10 @@ function LookAgain({ device, look }: { device: Device; look: (pc: Pc) => Promise
     )
   return (
     <>
-      <p>There are more choices now, such as a type for each item. The AI can check the items you already have against them.</p>
+      <p>
+        Updates the category, type, colours, pattern and occasions of the items you already have. Anything you set
+        yourself is kept. No items are added or removed.
+      </p>
       <button className="btn" disabled={busy || !count} onClick={start}>
         {busy ? 'Checking' : 'Look at my items again'}
       </button>
