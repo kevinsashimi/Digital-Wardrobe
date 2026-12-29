@@ -6,6 +6,14 @@ import { inPlainWords } from './pc'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
+/** Whether work can go on right now. If not, it waits, and nothing should look busy. */
+export function useAtWork(): boolean {
+  const device = useDevice()
+  const online = useOnline()
+  const pcProblem = usePcProblem()
+  return online && !pcProblem && !(device?.paused.details || device?.paused.flatlay)
+}
+
 /** What is being done for an item, and what went wrong. Shown on its page and while editing it. */
 export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean }) {
   const device = useDevice()
@@ -15,6 +23,7 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
   const failed = g.pictures.filter((p) => p.job?.state === 'failed')
   const filling = busy.some((p) => p.job!.fill)
   const drawing = busy.some((p) => p.job!.kind !== 'details')
+  const turning = useAtWork() && busy.some((p) => p.job!.state === 'working')
   const held = device && (device.paused.details || device.paused.flatlay)
   const what = filling && drawing ? 'details and flat-lay' : filling ? 'details' : 'flat-lay'
   const missing = needsDetails(g)
@@ -35,7 +44,8 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
   return (
     <>
       {busy.length > 0 && (
-        <div className="working" role="status">
+        <div className={turning ? 'working at-work' : 'working'} role="status">
+          {turning && <span className="spin" aria-hidden="true" />}
           <p>
             {held
               ? 'On hold until something is put right in Settings.'

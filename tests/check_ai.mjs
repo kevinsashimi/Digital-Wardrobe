@@ -270,6 +270,10 @@ const checks = [
     await page.locator('.grid a').first().click()
     await page.getByText('You can close the app').waitFor()
     await shot(page, 'pc-working')
+    await page.locator('.spin').waitFor()
+    await button(page, 'Edit').click()
+    await page.locator('.photo-busy').waitFor() // here a flat-lay is made from the photo
+    await button(page, 'Done').click()
     assert.equal(pc.sent.length, 2)
     page = await box.restart() // the app is closed while the PC works
     pc.finish = true
@@ -300,7 +304,9 @@ const checks = [
       await chooser.setFiles(Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
     }
     await more('Choose from gallery', 3)
-    await page.waitForFunction(() => document.querySelectorAll('.photo-busy').length === 0 && document.querySelectorAll('[data-picture]').length === 5)
+    await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 5)
+    for (let i = 0; i < 60 && (pc.sent.length < 4 || pc.jobs.size); i++) await wait(150)
+    await page.locator('.working').waitFor({ state: 'detached' })
     await more('Add a photo of me', 1)
     await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 6)
     await wait(500)
@@ -342,6 +348,10 @@ const checks = [
     pc.off = true
     await add(page)
     await page.getByText('taking a break').waitFor()
+    await page.locator('.grid a').first().click()
+    await page.getByText('will be made later, automatically').waitFor()
+    assert.equal(await page.locator('.spin').count(), 0, 'nothing turns while it waits')
+    await button(page, 'Back').click()
     await page.getByText('Waiting', { exact: true }).waitFor()
     assert(!/PC|Tailscale|Hermes/.test(await page.evaluate(() => document.body.innerText)), 'no technical words in the wardrobe')
     await shot(page, 'break')
@@ -522,6 +532,8 @@ const checks = [
     await page.getByRole('button', { name: /^Everything/ }).click()
     await page.getByText('Anything you set yourself will be replaced.').waitFor()
     assert.equal(await page.getByText('Anything you set yourself is kept').count(), 0)
+    await page.locator('.at-work .spin').waitFor()
+    assert.equal(await page.locator('.photo-busy').count(), 0, 'details are not about the picture')
     await shot(page, 'fill-in-busy')
     await on('Bottoms', 'Jeans', 'Grey') // the old choices stay until there are new ones
     await button(page, 'Warm').click() // set while the AI is at work, so it is the owner's

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ask, choose, type Option } from './ask'
 import { addPhoto, arrange, removePicture, setJob } from './db'
 import { hasAi, newPhotoJob, useDevice } from './device'
+import { useAtWork } from './ItemWork'
 import { MAX_PHOTOS, flatOf, photosOf, title, type Garment, type ItemPicture } from './model'
 import { Photo, canTakePhotos, explain } from './ui'
 
@@ -11,6 +12,7 @@ type How = 'camera' | 'gallery' | 'mine'
 export function PhotoEditor({ g }: { g: Garment }) {
   const device = useDevice()
   const ai = hasAi(device)
+  const atWork = useAtWork()
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -103,7 +105,8 @@ export function PhotoEditor({ g }: { g: Garment }) {
             <li key={id} data-picture={id} className={held === id ? 'held' : ''} {...tile(id)}>
               <button className={p.flat ? 'photo flat' : 'photo'} aria-label={name} onClick={() => menu(p, i)}>
                 <Photo thumb id={p.thumb} alt="" />
-                {p.job && p.job.state !== 'failed' && <span className="photo-busy" aria-label="In progress" />}
+                {/* Only a flat-lay is made from this very photo. Details are said below. */}
+                {atWork && p.job?.state === 'working' && p.job.kind !== 'details' && <span className="photo-busy" aria-label="Making the flat-lay" />}
               </button>
               <button className="photo-x" aria-label={`Delete picture ${i + 1}`} onClick={() => remove(p)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">

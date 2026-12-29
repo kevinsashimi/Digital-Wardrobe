@@ -74,6 +74,18 @@ export function Piece({ g }: { g: Garment }) {
 type Spot = [number, number, number, number]
 function spots(slots: Slot[]): Partial<Record<Slot, Spot>> {
   const has = (s: Slot) => slots.includes(s)
+  const big = (['outer', 'top', 'piece', 'bottom'] as Slot[]).filter(has)
+  // Outfits made by hand can be anything: one item, only small ones, or a dress over trousers.
+  if (slots.length === 1) return { [slots[0]]: [12, 10, 76, 80] }
+  if (!big.length) {
+    const cells: Spot[] = slots.length === 2 ? [[4, 20, 45, 60], [51, 20, 45, 60]] : [[4, 5, 45, 44], [51, 5, 45, 44], [27, 52, 46, 44]]
+    return Object.fromEntries(slots.map((s, i) => [s, cells[i]]))
+  }
+  if (big.length === 1 && has('outer')) return { outer: [16, 4, 68, 60], shoes: [5, 70, 34, 26], bag: [41, 68, 24, 29], extra: [70, 70, 24, 24] }
+  if (has('piece') && (has('top') || has('bottom'))) {
+    const width = 94 / big.length
+    return { ...Object.fromEntries(big.map((s, i) => [s, [3 + i * width, 4, width - 2, 62]])), shoes: [5, 70, 34, 26], bag: [41, 68, 24, 29], extra: [70, 70, 24, 24] }
+  }
   const low: Partial<Record<Slot, Spot>> = has('bag')
     ? { bag: [4, 56, 25, 38], shoes: [30, 77, has('outer') ? 20 : 24, 19] }
     : { shoes: [6, 71, has('outer') ? 34 : 38, 25] }

@@ -297,8 +297,10 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .photo.flat img { object-fit: contain; }
 .photo.more { display: grid; place-items: center; background: none; border: 1.5px dashed var(--mute); color: var(--mute); }
 .photo-busy { position: absolute; left: 8px; bottom: 8px; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; border-right-color: transparent; box-shadow: 0 0 0 5px #14213ab8, inset 0 0 0 20px #14213ab8; animation: turn 1s linear infinite; }
+.at-work { grid-template-columns: auto 1fr; align-items: center; gap: 14px; }
+.spin { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--denim); border-right-color: transparent; animation: turn 1s linear infinite; }
 @keyframes turn { to { rotate: 1turn; } }
-@media (prefers-reduced-motion: reduce) { .photo-busy { animation-duration: 6s; } }
+@media (prefers-reduced-motion: reduce) { .photo-busy, .spin { animation-duration: 6s; } }
 .photo-x { position: absolute; top: -8px; right: -8px; width: 44px; height: 44px; display: grid; place-items: center; color: #fff; }
 .photo-x svg { width: 27px; padding: 5px; border-radius: 50%; background: #14213a; box-shadow: 0 0 0 2px var(--bg); }
 
@@ -442,11 +444,13 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .mix-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-inline: calc(50% - 74px); }
 .mix-track button { flex: none; width: 148px; height: 100%; padding: 10px 14px; scroll-snap-align: center; opacity: .32; transform: scale(.72); transition: .22s; }
 .mix-track .on { opacity: 1; transform: none; }
-.mix-lock { position: absolute; z-index: 1; right: 10px; top: calc(50% - 22px); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #ffffffe0; }
+.mix-tools { position: absolute; z-index: 1; right: 8px; top: 50%; translate: 0 -50%; display: grid; gap: 4px; }
+.mix-tools button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #ffffffe0; }
 .mix-lock[aria-pressed=true] { background: #14213a; color: #fff; }
 .create-more { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px var(--side); }
 .create-more button { min-height: 44px; padding: 4px 14px; border: 1.5px dashed var(--mute); border-radius: 8px; font-weight: 550; }
-.create-more [aria-pressed=true] { border-style: solid; border-color: var(--denim); color: var(--denim); }
+
+.create-empty { padding: 26px var(--side) 4px; color: var(--mute); }
 .create-foot { position: fixed; inset: auto 0 0; z-index: 4; padding: 12px var(--side) calc(14px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
 :root:has(.create-foot) { --nav-low: 126px; } /* messages stay above it */
 .create-foot > div { display: grid; gap: 10px; max-width: 700px; margin: auto; }
