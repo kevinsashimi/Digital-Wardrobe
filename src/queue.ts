@@ -6,7 +6,7 @@ import { countSpend, pause, readDevice } from './device'
 import { tell } from './notice'
 import { AiError, drawFlatlay, seeDetails, tidy } from './openai'
 import { PcError, forget, picture, send, status, type Pc } from './pc'
-import { title, type Garment, type Job, type JobKind } from './model'
+import { front, title, type Garment, type Job, type JobKind } from './model'
 
 const KINDS: JobKind[] = ['details', 'flatlay']
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -81,7 +81,7 @@ async function tidyInterrupted(kind: JobKind) {
 
 /** Returns false when the queue should stop for now. */
 async function doOne(kind: JobKind, g: Garment, key: string): Promise<boolean> {
-  const photo = await db.images.get(g.original.full)
+  const photo = await db.images.get(front(g)?.full ?? '')
   if (!photo) {
     await setJob(g.id, kind, { state: 'failed', note: 'The photo is missing.' })
     return true
@@ -214,7 +214,7 @@ async function advance(pc: Pc, g: Garment, kind: JobKind): Promise<string | null
     return null
   }
   if (job.state === 'queued') {
-    const photo = await db.images.get(g.original.full)
+    const photo = await db.images.get(front(g)?.full ?? '')
     if (!photo) return fail('The photo is missing.')
     if (!job.remote) await setJob(g.id, kind, { state: 'queued', remote: id })
     try {

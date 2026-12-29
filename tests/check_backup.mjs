@@ -170,6 +170,31 @@ files['manifest.json']=json.dumps(m);files['data.json']=json.dumps(d)
     await home(page, 2)
     assert.deepEqual(await names(page), ['Shoes', 'Top'])
   }],
+  ['still opens backups made before an item could have several photos', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Tops', 'Shoes')
+    const now = await save(page)
+    const old = join(folder, 'old.zip')
+    python(`import sys,zipfile,json
+a=zipfile.ZipFile(sys.argv[1]);b=zipfile.ZipFile(sys.argv[2],'w')
+for n in a.namelist():
+  c=a.read(n)
+  if n=='manifest.json': m=json.loads(c);m['format']=1;c=json.dumps(m)
+  if n=='data.json':
+    d=json.loads(c)
+    for g in d['garments']:
+      p=g.pop('photos')[0];g['original']={'full':p['full'],'thumb':p['thumb']};g['archived']=True;g.pop('favourite')
+    c=json.dumps(d)
+  b.writestr(n,c)
+b.close()`, now, old)
+    await open(page, old)
+    await button(page, 'Replace everything').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+    await page.getByText('already here').waitFor()
+    await home(page, 2)
+    await page.getByRole('link', { name: 'Top', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('.gallery-shot img')?.naturalWidth)
+  }],
   ['saves where the owner chooses, and reminds when a backup is due', async (box) => {
     box.prepare = (c) =>
       c.addInitScript(() => {

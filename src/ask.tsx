@@ -6,6 +6,8 @@ export interface Question {
   /** What the button that goes ahead says, such as "Delete" */
   yes: string
   no?: string
+  /** Something to be told, with nothing to decide */
+  only?: boolean
   /** For things that cannot be undone */
   danger?: boolean
 }
@@ -62,10 +64,12 @@ export function AskWindow() {
       <div>
         <h2 id="ask-title">{q.title}</h2>
         {q.text && <p id="ask-text">{q.text}</p>}
-        <div className="ask-buttons">
-          <button className="btn" autoFocus onClick={() => answer(false)}>
-            {q.no ?? 'Cancel'}
-          </button>
+        <div className={q.only ? 'ask-buttons one' : 'ask-buttons'}>
+          {!q.only && (
+            <button className="btn" autoFocus onClick={() => answer(false)}>
+              {q.no ?? 'Cancel'}
+            </button>
+          )}
           <button className={q.danger ? 'btn stop' : 'btn main'} onClick={() => answer(true)}>
             {q.yes}
           </button>

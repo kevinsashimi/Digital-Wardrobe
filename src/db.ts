@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { DETAILS, type Detail, type Garment, type Job, type JobKind, type Picture, type StoredImage } from './model'
+import { DETAILS, MAX_PHOTOS, pictureCount, type Detail, type Garment, type Job, type JobKind, type PhotoKind, type Picture, type StoredImage } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import { inTime } from './time'
 
@@ -32,6 +32,13 @@ class WardrobeDB extends Dexie {
       t.table('garments').toCollection().modify((g: Garment & { archived?: boolean }) => {
         g.favourite = false
         delete g.archived
+      }),
+    )
+    // An item can have several photos. The one it had becomes its front view.
+    this.version(5).upgrade((t) =>
+      t.table('garments').toCollection().modify((g: Garment & { original?: Picture }) => {
+        g.photos = g.original ? [{ ...g.original, kind: 'front' }] : []
+        delete g.original
       }),
     )
   }
@@ -71,7 +78,7 @@ export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<stri
       warmth: null,
       occasions: [],
       rain: false,
-      original: await save(made),
+      photos: [{ ...(await save(made)), kind: 'front' }],
       flatlay: null,
       pending: null,
       jobs: { details: queued(ask, 'details'), flatlay: queued(ask, 'flatlay') },
@@ -111,7 +118,7 @@ export const setJob = (id: string, kind: JobKind, job: Job | null) =>
     g.jobs[kind] = job
   })
 
-/** Holds an imported flat-lay next to the original until the owner decides. */
+/** Holds an imported flat-lay next to the photo until the owner decides. */
 export async function proposeFlatlay(id: string, file: Blob) {
   const made = await inTime(evenMargins(file).then(makePicture), 40_000, 'preparing the picture')
   await inBoth(async () => {
@@ -137,19 +144,44 @@ export const decideFlatlay = (id: string, accept: boolean) =>
 export const removeFlatlay = (id: string) =>
   inBoth(async () => {
     const g = await db.garments.get(id)
-    if (!g) return
+    if (!g || pictureCount(g) === 1) return
     await drop(g.flatlay)
     await db.garments.update(id, { flatlay: null, updated: Date.now() })
+  })
+
+export async function addPhoto(id: string, file: Blob, kind: PhotoKind) {
+  const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
+  await inBoth(async () => {
+    const g = await db.garments.get(id)
+    if (!g || g.deleted) throw new Error('That garment no longer exists.')
+    if (g.photos.length >= MAX_PHOTOS) throw new Error(`An item can have ${MAX_PHOTOS} photos.`)
+    const order: PhotoKind[] = ['front', 'back', 'worn', 'other']
+    const photos = [...g.photos, { ...(await save(made)), kind }].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+    await db.garments.update(id, { photos, updated: Date.now() })
+  })
+}
+
+/** Does nothing if it would leave the item without a picture. */
+export const removePhoto = (id: string, full: string) =>
+  inBoth(async () => {
+    const g = await db.garments.get(id)
+    const gone = g?.photos.find((p) => p.full === full)
+    if (!g || !gone || pictureCount(g) === 1) return
+    await drop(gone)
+    const jobs = { ...g.jobs }
+    // Work that has not started yet can no longer be done without the front view.
+    if (gone.kind === 'front') for (const k of ['details', 'flatlay'] as const) if (jobs[k]?.state !== 'working') jobs[k] = null
+    await db.garments.update(id, { photos: g.photos.filter((p) => p !== gone), jobs, updated: Date.now() })
   })
 
 export const deleteGarment = (id: string) =>
   inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g) return
-    await Promise.all([drop(g.original), drop(g.flatlay), drop(g.pending)])
+    await Promise.all([...g.photos.map(drop), drop(g.flatlay), drop(g.pending)])
     const now = Date.now()
     const jobs = { details: null, flatlay: null }
-    await db.garments.update(id, { flatlay: null, pending: null, jobs, deleted: now, updated: now })
+    await db.garments.update(id, { photos: [], flatlay: null, pending: null, jobs, deleted: now, updated: now })
   })
 
 export const liveGarments = () => db.garments.filter((g) => !g.deleted).toArray()

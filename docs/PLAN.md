@@ -114,6 +114,9 @@ The app gives every flat-lay the same white margin, and makes its background pur
 white. Besides the main colour, a colour is recorded only when it covers more than
 30% of the item (`MIN_SHARE` in `src/openai.ts`). Brands are entered by the owner.
 
+Only the front view is ever sent to make details and flat-lays. An item always
+keeps at least one picture.
+
 AI pictures are redrawn, not retouched, so logos, patterns and colours can
 change. That is why step 5 is not optional.
 
@@ -148,7 +151,7 @@ change. That is why step 5 is not optional.
 
 | Record | Main fields |
 |---|---|
-| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, favourite, created, updated, deleted |
+| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, photos (front, back, worn, other; up to 8), flat-lay image, flat-lay status, favourite, created, updated, deleted |
 | Outfit | id, name, garment ids, occasion, created, updated, deleted |
 | Wear log | id, date, garment ids, outfit id if saved, updated, deleted |
 | Feedback | id, garment ids, like or dislike, date, updated, deleted |

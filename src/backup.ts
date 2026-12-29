@@ -2,16 +2,16 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS,
-  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type Warmth,
+  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, PHOTO_KINDS,
+  type Category, type Colour, type Detail, type Garment, type Occasion, type OwnPhoto, type Pattern, type PhotoKind, type Picture, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-const FORMAT = 1
+const FORMAT = 2 // 2: several photos for each item
 
-const pictures = (g: Garment) => [g.original, g.flatlay, g.pending].filter((p): p is Picture => !!p)
+const pictures = (g: Garment) => [...g.photos, g.flatlay, g.pending].filter((p): p is Picture => !!p)
 const imageIds = (g: Garment) => (g.deleted ? [] : pictures(g).flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
 
@@ -89,6 +89,13 @@ function checked(x: any): Garment {
     return v
   }
   const picture = (p: any): Picture => ({ full: id(p?.full), thumb: id(p?.thumb) })
+  // The first format had a single photo
+  const photos = (x: any): OwnPhoto[] => {
+    if (x.deleted != null) return []
+    const list = x.photos ?? [{ ...x.original, kind: 'front' }]
+    if (!Array.isArray(list) || list.length > 50) throw new Error('This backup is damaged or incomplete.')
+    return list.map((p: any) => ({ ...picture(p), kind: one<PhotoKind>(p?.kind, PHOTO_KINDS) ?? 'other' }))
+  }
   const one = <K extends string>(v: unknown, known: Record<K, unknown>) => (typeof v === 'string' && Object.hasOwn(known, v) ? (v as K) : null)
   const many = <K extends string>(v: unknown, known: Record<K, unknown>) =>
     Array.isArray(v) ? [...new Set(v)].filter((k): k is K => one(k, known) !== null) : []
@@ -102,7 +109,7 @@ function checked(x: any): Garment {
     warmth: [1, 2, 3].includes(x.warmth) ? (x.warmth as Warmth) : null,
     occasions: many<Occasion>(x.occasions, OCCASIONS),
     rain: x.rain === true,
-    original: picture(x.original),
+    photos: photos(x),
     flatlay: x.flatlay ? picture(x.flatlay) : null,
     pending: x.pending ? picture(x.pending) : null,
     jobs: { details: null, flatlay: null },

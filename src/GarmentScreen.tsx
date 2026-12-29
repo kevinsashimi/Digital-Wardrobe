@@ -3,7 +3,7 @@ import { db, decideFlatlay, editGarment, setJob } from './db'
 import { hasAi, useDevice } from './device'
 import { EditScreen } from './EditScreen'
 import { FillIn, FlatlayWork } from './ItemWork'
-import { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, title, type Garment } from './model'
+import { CATEGORIES, COLOURS, MAX_PHOTOS, OCCASIONS, PATTERNS, PHOTO_KINDS, WARMTH, front, title, type Garment } from './model'
 import { back, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
@@ -44,14 +44,19 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
   )
 }
 
-const YOURS = 'Your photo'
-
 /** The flat-lay comes first. While a new one is being checked, the photo does, to compare with. */
 function shotsOf(g: Garment): Shot[] {
-  const yours = { label: YOURS, id: g.original.full, thumb: g.original.thumb }
+  const own: Shot[] = g.photos.map((p, _, all) => {
+    // Several of the same kind are numbered
+    const same = all.filter((x) => x.kind === p.kind)
+    const label = PHOTO_KINDS[p.kind].label
+    return { label: same.length > 1 ? `${label} ${same.indexOf(p) + 1}` : label, id: p.full, thumb: p.thumb }
+  })
   const flat = g.flatlay && { label: g.pending ? 'Current flat-lay' : 'Flat-lay', id: g.flatlay.full, thumb: g.flatlay.thumb, flat: true }
   const fresh = g.pending && { label: 'New flat-lay', id: g.pending.full, thumb: g.pending.thumb, flat: true }
-  return (fresh ? [yours, flat, fresh] : [flat, yours]).filter((s): s is Shot => !!s)
+  // For a comparison: the front view, the flat-lay in use, the new one, and then any others
+  const [first, ...rest] = front(g) ? own : [null, ...own]
+  return (fresh ? [first, flat, fresh, ...rest] : [flat, ...own]).filter((s): s is Shot => !!s)
 }
 
 function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
@@ -74,7 +79,7 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
           <Heart full={g.favourite} />
         </button>
       </div>
-      {g.pending ? <Compare g={g} onOpen={enlarge} shots={shots} /> : <Gallery shots={shots} name={title(g)} onOpen={enlarge} />}
+      {g.pending ? <Compare g={g} onOpen={enlarge} shots={shots} /> : <Gallery g={g} shots={shots} onOpen={enlarge} />}
       <section className="about">
         <div className="about-head">
           <div>
@@ -87,7 +92,7 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
         </div>
         <FlatlayWork g={g} />
         <FillIn g={g} />
-        {hasAi(device) && !g.flatlay && !g.pending && !g.jobs.flatlay && (
+        {hasAi(device) && front(g) && !g.flatlay && !g.pending && !g.jobs.flatlay && (
           <button className="btn main" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
             Make flat-lay
           </button>
@@ -99,7 +104,7 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
 }
 
 /** Pictures side by side in a row that is swiped, with a small copy of each below. */
-function Gallery({ shots, name, onOpen }: { shots: Shot[]; name: string; onOpen: (s: Shot) => void }) {
+function Gallery({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: Shot) => void }) {
   const [at, setAt] = useState(0)
   const strip = useRef<HTMLDivElement>(null)
   const now = Math.min(at, shots.length - 1)
@@ -117,7 +122,7 @@ function Gallery({ shots, name, onOpen }: { shots: Shot[]; name: string; onOpen:
         >
           {shots.map((s) => (
             <button key={s.id} className={s.flat ? 'gallery-shot flat' : 'gallery-shot'} aria-label={`Enlarge: ${s.label}`} onClick={() => onOpen(s)}>
-              <Photo id={s.id} alt={`${name}, ${s.label.toLowerCase()}`} />
+              <Photo id={s.id} alt={`${title(g)}, ${s.label.toLowerCase()}`} />
             </button>
           ))}
         </div>
@@ -127,23 +132,35 @@ function Gallery({ shots, name, onOpen }: { shots: Shot[]; name: string; onOpen:
           </span>
         )}
       </div>
-      {shots.length > 1 && (
-        <div className="gallery-thumbs">
-          {shots.map((s, i) => (
-            <button key={s.id} className={s.flat ? 'flat' : ''} aria-pressed={i === now} onClick={() => show(i)}>
-              <Photo thumb id={s.thumb} alt="" />
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="gallery-thumbs">
+        {shots.map((s, i) => (
+          <button key={s.id} className={s.flat ? 'flat' : ''} aria-pressed={i === now} onClick={() => show(i)}>
+            <Photo thumb id={s.thumb} alt="" />
+            <span>{s.label}</span>
+          </button>
+        ))}
+        {g.photos.length < MAX_PHOTOS && (
+          <button className="gallery-add" onClick={() => go(`garment/${g.id}/edit`)}>
+            <i>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </i>
+            <span>Add photo</span>
+          </button>
+        )}
+      </div>
     </section>
   )
 }
 
 function Compare({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: Shot) => void }) {
   const device = useDevice()
-  const pair = [shots[0], shots[shots.length - 1]]
+  const fresh = shots.find((s) => s.id === g.pending?.full)!
+  const mine = front(g)
+  // Without a front view it is compared with the flat-lay in use, if there is one.
+  const other = shots.find((s) => s.id === (mine ?? g.flatlay)?.full)
+  const pair = other ? [other, fresh] : [fresh]
   return (
     <section className="pictures review">
       <div className="compare">
@@ -162,9 +179,9 @@ function Compare({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: 
       <p>Tap a picture to enlarge it, then swipe to compare. AI pictures can change small details such as logos and text.</p>
       <div className="row">
         <button className="btn main" onClick={() => decideFlatlay(g.id, true)}>
-          Use flat-lay
+          {g.flatlay ? 'Replace the current one' : 'Use flat-lay'}
         </button>
-        {hasAi(device) && (
+        {hasAi(device) && mine && (
           <button
             className="btn"
             onClick={async () => {
@@ -176,7 +193,7 @@ function Compare({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: 
           </button>
         )}
         <button className="btn" onClick={() => decideFlatlay(g.id, false)}>
-          Reject
+          {g.flatlay ? 'Keep the current one' : 'Reject'}
         </button>
       </div>
     </section>

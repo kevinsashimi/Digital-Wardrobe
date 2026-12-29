@@ -54,8 +54,8 @@ export interface Garment {
   warmth: Warmth | null
   occasions: Occasion[]
   rain: boolean
-  /** The photo is always kept. Each picture is stored with a small copy for the grid. */
-  original: Picture
+  /** The owner's own photos. Each picture is stored with a small copy for the grid. */
+  photos: OwnPhoto[]
   /** The accepted flat-lay, if there is one */
   flatlay: Picture | null
   /** An imported flat-lay waiting to be accepted or rejected */
@@ -96,6 +96,25 @@ export interface StoredImage {
   id: string
   blob: Blob
 }
+
+/** What an own photo shows */
+export type PhotoKind = 'front' | 'back' | 'worn' | 'other'
+export interface OwnPhoto extends Picture {
+  kind: PhotoKind
+}
+export const PHOTO_KINDS: Record<PhotoKind, { label: string; add: string; hint: string }> = {
+  front: { label: 'Your photo', add: 'Front view', hint: 'The whole item from the front. New flat-lays and automatic details are made from it.' },
+  back: { label: 'Back view', add: 'Back view', hint: 'The whole item from behind.' },
+  worn: { label: 'Worn', add: 'Wearing it', hint: 'You wearing it. This photo stays on this device and is never sent to make a flat-lay.' },
+  other: { label: 'Photo', add: 'Another photo', hint: 'Anything else, such as the label or a close-up. You can choose several.' },
+}
+export const MAX_PHOTOS = 8
+
+/** The photo that flat-lays and details are made from. The others are never sent anywhere. */
+export const front = (g: Garment) => g.photos.find((p) => p.kind === 'front')
+/** The picture that stands for the item in the wardrobe */
+export const cover = (g: Garment): Picture => g.flatlay ?? front(g) ?? g.photos[0] ?? g.pending!
+export const pictureCount = (g: Garment) => g.photos.length + (g.flatlay ? 1 : 0)
 
 /** The outfit picker will need these, so the app points out garments that lack them. */
 export const needsDetails = (g: Garment) =>

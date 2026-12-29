@@ -1,6 +1,6 @@
 import { setJob } from './db'
 import { hasAi, useDevice } from './device'
-import { needsDetails, type Garment, type Job } from './model'
+import { front, needsDetails, type Garment, type Job } from './model'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
@@ -45,7 +45,7 @@ export function FillIn({ g }: { g: Garment }) {
     )
   // A name can be missing on its own, on an item that was filled in by hand.
   const missing = needsDetails(g)
-  if (!hasAi(device) || (!job && !missing && g.name.trim())) return null
+  if (!hasAi(device) || (!job && !front(g)) || (!job && !missing && g.name.trim())) return null
   return (
     <div className="working">
       {job && <Why job={job} what="The details could not be filled in." />}

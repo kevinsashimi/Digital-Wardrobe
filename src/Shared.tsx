@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
 import { newItemJobs } from './device'
 import { readInbox, removeFromInbox } from './inbox'
-import { title } from './model'
+import { cover, title } from './model'
 import { goInstead } from './router'
 import { Waiting } from './Trouble'
 import { Bar, Photo, explain } from './ui'
@@ -108,7 +108,7 @@ export function SharedScreen() {
                     }
                   >
                     <span className="pic">
-                      <Photo thumb id={(g.flatlay ?? g.original).thumb} alt="" />
+                      <Photo thumb id={cover(g).thumb} alt="" />
                     </span>
                     <span className="name">{title(g)}</span>
                   </button>

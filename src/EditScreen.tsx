@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { ask } from './ask'
-import { db, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, setJob, type Editable } from './db'
+import { db, deleteGarment, editGarment, proposeFlatlay, setJob, type Editable } from './db'
 import { Details } from './Details'
 import { hasAi, useDevice } from './device'
 import { FillIn, FlatlayWork } from './ItemWork'
-import { title, type Garment } from './model'
+import { front, title, type Garment } from './model'
+import { PhotoEditor } from './PhotoEditor'
 import { FLATLAY_PROMPT } from './prompt'
 import { back } from './router'
 import { useStored } from './store'
-import { Bar, Photo, PickPhotos, explain } from './ui'
+import { Bar, PickPhotos, explain } from './ui'
 
 export function EditScreen({ g }: { g: Garment }) {
   const save = (change: Editable) => editGarment(g.id, change)
   const done = () => back(`garment/${g.id}`)
-  const shown = g.flatlay ?? g.original
   return (
     <>
       <Bar title="Edit" onBack={done}>
@@ -23,9 +23,7 @@ export function EditScreen({ g }: { g: Garment }) {
       </Bar>
       <main className="edit">
         <section className="edit-side">
-          <div className={g.flatlay ? 'edit-pic flat' : 'edit-pic'}>
-            <Photo thumb id={shown.thumb} alt={title(g)} />
-          </div>
+          <PhotoEditor g={g} />
           <FlatlayTools g={g} />
         </section>
         <section className="details">
@@ -70,7 +68,8 @@ function FlatlayTools({ g }: { g: Garment }) {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Loaded ahead of time: a phone only opens its share screen straight after a tap.
-  const original = useStored(() => db.images.get(g.original.full), [g.original.full])
+  const mine = front(g)
+  const photo = useStored(() => db.images.get(mine?.full ?? ''), [mine?.full])
 
   async function bring([file]: File[]) {
     setBusy(true)
@@ -85,8 +84,8 @@ function FlatlayTools({ g }: { g: Garment }) {
   }
 
   async function send() {
-    if (!original) return
-    const file = new File([original.blob], 'garment.jpg', { type: 'image/jpeg' })
+    if (!photo) return
+    const file = new File([photo.blob], 'garment.jpg', { type: 'image/jpeg' })
     const copied = navigator.clipboard?.writeText(FLATLAY_PROMPT).then(
       () => true,
       () => false,
@@ -109,17 +108,32 @@ function FlatlayTools({ g }: { g: Garment }) {
   return (
     <div className="pictures">
       <FlatlayWork g={g} />
-      {hasAi(device) && !g.jobs.flatlay && !g.pending && (
-        <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
+      {hasAi(device) && mine && !g.jobs.flatlay && !g.pending && (
+        <button
+          className="btn"
+          onClick={async () => {
+            if (
+              g.flatlay &&
+              !(await ask({
+                title: 'Make a new flat-lay?',
+                text: 'It will replace the current one. You can compare them first, and still keep the one you have.',
+                yes: 'Make new',
+              }))
+            )
+              return
+            await setJob(g.id, 'flatlay', { state: 'queued' })
+          }}
+        >
           {g.flatlay ? 'Make a new flat-lay' : 'Make flat-lay'}
         </button>
       )}
+      {!mine && <p className="saved">Add a front view to make a flat-lay from it.</p>}
       <details open={!g.flatlay && !!device && !hasAi(device)}>
         <summary>{hasAi(device) ? 'Use ChatGPT or your own picture' : g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
         <ol>
           <li>
             Send the photo to ChatGPT. The prompt is copied for you, so paste it into the message.
-            <button className="btn" onClick={send} disabled={!original}>
+            <button className="btn" onClick={send} disabled={!photo}>
               Copy prompt and send photo
             </button>
           </li>
@@ -135,17 +149,6 @@ function FlatlayTools({ g }: { g: Garment }) {
           <p>{FLATLAY_PROMPT}</p>
         </details>
       </details>
-      {g.flatlay && (
-        <button
-          className="link danger"
-          onClick={async () =>
-            (await ask({ title: 'Remove this flat-lay?', text: 'Your own photo stays.', yes: 'Remove', danger: true })) &&
-            removeFlatlay(g.id)
-          }
-        >
-          Remove flat-lay
-        </button>
-      )}
       {message && <p className="problem">{message}</p>}
     </div>
   )

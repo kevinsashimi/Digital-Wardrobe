@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import { backupDue } from './backup'
 import { addGarment, liveGarments } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, needsDetails, needsSorting, brandKey, brandsOf, title,
+  CATEGORIES, COLOURS, OCCASIONS, cover, needsDetails, needsSorting, brandKey, brandsOf, title,
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
@@ -238,7 +238,7 @@ function Tile({ g, progress }: { g: Garment; progress: string | null }) {
     <li>
       <a href={`#/garment/${g.id}`} onClick={(e) => (e.preventDefault(), go(`garment/${g.id}`))} className={g.flatlay ? 'tile flat' : 'tile'}>
         <span className="pic">
-          <Photo thumb id={(g.flatlay ?? g.original).thumb} alt="" />
+          <Photo thumb id={cover(g).thumb} alt="" />
           {progress && <em className={g.pending || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
           {g.favourite && (
             <i className="love" role="img" aria-label="Favourite">

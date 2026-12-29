@@ -133,6 +133,30 @@ const checks = [
     await page.goto(`${url}#/settings`)
     await page.getByText('US$0.05').waitFor()
   }],
+  ['AI: asks before replacing a flat-lay, and keeps the old one until then', async (box) => {
+    const ai = await standIn(box)
+    const page = await withKey(box)
+    await add(page)
+    await page.getByText('1 flat-lay to check').waitFor()
+    await page.locator('.grid a').click()
+    await button(page, 'Use flat-lay').click()
+    await button(page, 'Edit').click()
+    await button(page, 'Make a new flat-lay').click()
+    const window = page.getByRole('alertdialog')
+    await window.getByText('It will replace the current one').waitFor()
+    await shot(page, 'replace')
+    await button(window, 'Cancel').click()
+    await wait(400)
+    assert.equal(ai.calls.flatlay, 1, 'nothing is made without a yes')
+    await button(page, 'Make a new flat-lay').click()
+    await button(window, 'Make new').click()
+    await button(page, 'Done').click()
+    await button(page, 'Replace the current one').waitFor()
+    await shot(page, 'replace-compare')
+    await button(page, 'Keep the current one').click()
+    await page.locator('.gallery-count').getByText('1/2').waitFor()
+    assert.equal(ai.calls.flatlay, 2)
+  }],
   ['AI: several photos are each done once', async (box) => {
     const ai = await standIn(box)
     const page = await withKey(box)
@@ -350,7 +374,8 @@ const checks = [
     assert.deepEqual(saved.edited.sort(), ['category', 'colours', 'name', 'occasions', 'warmth'])
     assert.deepEqual(saved.jobs, { details: null, flatlay: null })
     assert.equal(saved.favourite, false)
-    assert(!('archived' in saved))
+    assert(!('archived' in saved) && !('original' in saved))
+    assert.deepEqual(saved.photos, [{ full: 'full', thumb: 'thumb', kind: 'front' }])
   }],
 ]
 // A few browsers at a time: quick, without starving each other.

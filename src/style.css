@@ -108,10 +108,6 @@ main { padding: 8px var(--side) calc(40px + env(safe-area-inset-bottom)); max-wi
 .big img { max-width: 100%; max-height: 62vh; object-fit: contain; }
 .edit { display: grid; gap: 28px; }
 .edit-side { display: grid; gap: 18px; align-content: start; }
-.edit-pic { width: 132px; aspect-ratio: 4 / 5; border-radius: 8px; overflow: hidden; background: var(--tile); }
-.edit-pic img { width: 100%; height: 100%; object-fit: cover; }
-.edit-pic.flat { background: #fff; box-shadow: 0 0 0 1px var(--line); }
-.edit-pic.flat img { object-fit: contain; }
 .edit .details > .btn { justify-self: start; }
 .pictures, .details { display: grid; gap: 18px; align-content: start; }
 .details { gap: 24px; }
@@ -239,8 +235,8 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .gallery-shot.flat img { object-fit: contain; }
 .gallery-shot:focus-visible { outline-offset: -4px; }
 .gallery-count { position: absolute; right: 14px; bottom: 14px; padding: 4px 13px; border-radius: 20px; background: #14213ab8; color: #fff; font-weight: 550; pointer-events: none; }
-.gallery-thumbs { display: flex; gap: 12px; padding: 14px var(--side) 0; }
-.gallery-thumbs button { width: 74px; font-size: 13px; line-height: 1.25; color: var(--mute); text-align: center; }
+.gallery-thumbs { display: flex; gap: 12px; padding: 14px var(--side) 4px; overflow-x: auto; scrollbar-width: none; }
+.gallery-thumbs button { flex: none; width: 74px; font-size: 13px; line-height: 1.25; color: var(--mute); text-align: center; }
 .gallery-thumbs img, .gallery-thumbs .blank { display: block; width: 74px; height: 74px; margin-bottom: 6px; object-fit: cover; border-radius: 8px; background: var(--tile); box-shadow: 0 0 0 1px var(--line); }
 .gallery-thumbs .flat img { object-fit: contain; background: #fff; }
 .gallery-thumbs [aria-pressed=true] { color: var(--ink); font-weight: 600; }
@@ -269,3 +265,20 @@ figcaption { margin-top: 6px; color: var(--mute); }
   .gallery-thumbs { padding-inline: 0; }
   .about-head h1 { font-size: 32px; }
 }
+
+/* An item's photos, and adding more */
+.ask-buttons.one { grid-template-columns: 1fr; }
+.gallery-add i, .photo.more { display: grid; place-items: center; border: 1.5px dashed var(--mute); border-radius: 8px; color: var(--mute); }
+.gallery-add i { width: 74px; height: 74px; margin-bottom: 6px; }
+.gallery-add svg, .photo.more svg, .photo-x svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.photos { display: grid; gap: 14px; }
+.photos ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 16px 12px; }
+.photos li { display: grid; gap: 6px; align-content: start; font-size: 14px; line-height: 1.25; color: var(--mute); text-align: center; }
+.photo { display: block; position: relative; width: 100%; aspect-ratio: 4 / 5; border-radius: 8px; background: var(--tile); }
+.photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.photo.flat { background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.photo.flat img { object-fit: contain; }
+.photo.more { background: none; display: grid; }
+.photo.more[aria-pressed=true] { border: 2px solid var(--denim); color: var(--denim); }
+.photo-x { position: absolute; top: -8px; right: -8px; width: 44px; height: 44px; display: grid; place-items: center; color: #fff; }
+.photo-x svg { width: 27px; padding: 5px; border-radius: 50%; background: #14213a; box-shadow: 0 0 0 2px var(--bg); }
