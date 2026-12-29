@@ -269,7 +269,7 @@ export async function proposeFlatlay(id: string, file: Blob, of: string | null) 
   const made = await inTime(evenMargins(file).then(makePicture), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
-    if (!g || g.deleted) throw new Error('That garment no longer exists.')
+    if (!g || g.deleted) throw new Error('That item no longer exists.')
     const source = g.pictures.find((p) => p.full === of)
     const older = g.pending.filter((p) => p.of === of)
     await Promise.all(older.map(drop))
@@ -308,7 +308,7 @@ export async function addPhoto(id: string, file: Blob, kind: Job['kind'] | null,
   const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
-    if (!g || g.deleted) throw new Error('That garment no longer exists.')
+    if (!g || g.deleted) throw new Error('That item no longer exists.')
     if (photosOf(g).length >= MAX_PHOTOS) throw new Error(`An item can have ${MAX_PHOTOS} photos.`)
     const next = [...g.pictures, photo(await save(made), kind && !mine ? { kind, state: 'queued', fill: false } : null, mine)]
     await db.garments.update(id, { pictures: g.arranged ? next : inOrder(next), updated: Date.now() })

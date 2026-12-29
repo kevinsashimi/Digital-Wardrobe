@@ -122,7 +122,7 @@ export function TagSettings() {
                     onClick={async () =>
                       (await ask({
                         title: `Delete the tag “${t.name}”?`,
-                        text: t.count ? `It is removed from ${items(t.count)}. The clothes stay.` : 'No item has it.',
+                        text: t.count ? `It is removed from ${items(t.count)}. The items themselves stay.` : 'No item has it.',
                         yes: 'Delete',
                         danger: true,
                       })) && deleteTag(t.key)

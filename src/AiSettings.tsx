@@ -43,9 +43,9 @@ function LookAgain({ device, look }: { device: Device; look: (pc: Pc) => Promise
     )
   return (
     <>
-      <p>There are more choices now, such as a type for each item. The AI can check the clothes you already have against them.</p>
+      <p>There are more choices now, such as a type for each item. The AI can check the items you already have against them.</p>
       <button className="btn" disabled={busy || !count} onClick={start}>
-        {busy ? 'Checking' : 'Look at my clothes again'}
+        {busy ? 'Checking' : 'Look at my items again'}
       </button>
     </>
   )

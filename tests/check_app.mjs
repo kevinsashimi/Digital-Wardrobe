@@ -187,10 +187,10 @@ try {
     const clearCut = await picture('flat.png', '#27365e', null)
     await edit('Navy tee')
     await choose(button('Import flat-lay'), clearCut)
-    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByText('Is it the same item?').waitFor()
     await shot('5-compare')
     const [photo, question, use] = await Promise.all(
-      [page.locator('.compare'), page.getByText('Is it the same garment?'), button('Use flat-lay')].map((l) => l.boundingBox()),
+      [page.locator('.compare'), page.getByText('Is it the same item?'), button('Use flat-lay')].map((l) => l.boundingBox()),
     )
     assert(photo.width > 340 && question.width > 200, 'the pictures and the question use the width of the screen')
     assert(question.y >= photo.y + photo.height && use.y >= question.y + question.height, 'one below the other')
@@ -387,7 +387,7 @@ try {
     await button('Rename Too tight').waitFor({ state: 'detached' })
     await shot('tags-settings')
     await button('Delete Needs ironing').click()
-    await window.getByText('It is removed from 1 item. The clothes stay.').waitFor()
+    await window.getByText('It is removed from 1 item. The items themselves stay.').waitFor()
     await window.getByRole('button', { name: 'Delete' }).click()
     await button('Delete Needs ironing').waitFor({ state: 'detached' })
     await button('Back').click()
@@ -486,7 +486,7 @@ try {
     await page.getByText('Or use it as the flat-lay for').waitFor()
     await shot('7-shared')
     await page.locator('.grid button').first().click()
-    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByText('Is it the same item?').waitFor()
     await button('Use flat-lay').click()
     await context.setOffline(false)
   })

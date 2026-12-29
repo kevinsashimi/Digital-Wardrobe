@@ -23,7 +23,7 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
       <>
         <Bar title="Not found" onBack={() => back('')} />
         <main className="done">
-          <p>This garment is no longer in your wardrobe.</p>
+          <p>This item is no longer in your wardrobe.</p>
         </main>
       </>
     )
@@ -158,7 +158,7 @@ function Compare({ g, fresh, shots, onOpen }: { g: Garment; fresh: Fresh; shots:
           </figure>
         ))}
       </div>
-      <h2>Is it the same garment?</h2>
+      <h2>Is it the same item?</h2>
       <p>
         Tap a picture to enlarge it, then swipe to compare. AI pictures can change small details such as logos and text.
         {more > 0 && ` There ${more === 1 ? 'is 1 more flat-lay' : `are ${more} more flat-lays`} to check after this.`}

@@ -124,7 +124,7 @@ const checks = [
     await page.getByText('1 flat-lay to check').waitFor()
     await shot(page, 'ai-wardrobe')
     await page.getByRole('link', { name: 'Navy Striped Tee' }).click()
-    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByText('Is it the same item?').waitFor()
     await button(page, 'Edit').click()
     await page.getByLabel('Name').waitFor()
     for (const b of ['Tops', 'Navy', 'White', 'Stripes', 'Light', 'Casual'])
@@ -239,7 +239,7 @@ const checks = [
     await page.locator('.grid a').click()
     await page.getByText('may already have charged').waitFor()
     await button(page, 'Try again').click()
-    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByText('Is it the same item?').waitFor()
   }],
   ['AI: two open windows share the work', async (box) => {
     const ai = await standIn(box, { details: () => wait(300).then(() => null) })
@@ -260,7 +260,7 @@ const checks = [
     await page.getByText('Needs a look').waitFor()
     await page.getByText('1 new item to finish').waitFor()
     await page.locator('.grid a').click()
-    await page.getByText('No clothing was recognised').waitFor()
+    await page.getByText('No clothing, shoes, bag or accessory was recognised').waitFor()
   }],
   ['AI by PC: connects by link, hands photos over, and collects them later', async (box) => {
     const pc = await standInPc(box)
@@ -380,7 +380,7 @@ const checks = [
     await page.getByText('Hermes made no picture').waitFor()
     pc.finish = true
     await button(page, 'Try again').first().click()
-    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByText('Is it the same item?').waitFor()
   }],
   ['AI by PC: fills in what was added before there was a PC, once, unless the owner began', async (box) => {
     const pc = await standInPc(box)
@@ -433,7 +433,7 @@ const checks = [
     })
     assert.deepEqual(due, [5, 1])
     await page.evaluate(() => dispatchEvent(new Event('online')))
-    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByText('Is it the same item?').waitFor()
     await page.getByRole('heading', { name: 'Navy Striped Tee' }).waitFor()
     assert.equal(pc.sent.length, 2)
   }],
@@ -468,16 +468,16 @@ const checks = [
     pc.seen = { name: 'Something else', category: 'Tops', type: 'Tank Top', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', warmth: 3, occasions: ['home', 'Outdoor'] }
     pc.lists = 2
     await page.goto(`${url}#/settings`)
-    await button(page, 'Look at my clothes again').click()
+    await button(page, 'Look at my items again').click()
     await page.getByText('needs an update').waitFor()
     assert.equal(await page.getByRole('alertdialog').count(), 0)
     pc.lists = 3
-    await button(page, 'Look at my clothes again').click()
+    await button(page, 'Look at my items again').click()
     await page.getByText('Look at 2 items again?').waitFor()
     await shot(page, 'again')
     await button(page, 'Look again').click()
     await page.getByText('being looked at again').waitFor()
-    await button(page, 'Look at my clothes again').waitFor()
+    await button(page, 'Look at my items again').waitFor()
     const saved = await page.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))

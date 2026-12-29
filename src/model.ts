@@ -307,7 +307,7 @@ export const nameCase = (name: string) =>
 export function title(g: Garment): string {
   if (g.name.trim()) return g.name.trim()
   const type = g.type && g.type !== 'other' && g.category ? TYPES[g.category][g.type]?.toLowerCase() : null
-  const kind = type ?? (g.category ? SINGULAR[g.category] : 'garment')
-  const words = g.colours.length ? `${COLOURS[g.colours[0]][0]} ${kind}` : g.category ? kind : 'new garment'
+  const kind = type ?? (g.category ? SINGULAR[g.category] : 'item')
+  const words = g.colours.length ? `${COLOURS[g.colours[0]][0]} ${kind}` : g.category ? kind : 'new item'
   return nameCase(words)
 }

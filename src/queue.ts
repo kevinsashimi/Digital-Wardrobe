@@ -79,7 +79,7 @@ function later(job: Job): Pick<Job, 'tries' | 'again'> {
 
 /** Stores what a photo was found to show, and fills in the item if that was asked for. */
 async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
-  if (job.fill && !seen.isClothing) throw new AiError('other', 'No clothing was recognised in this photo.')
+  if (job.fill && !seen.isClothing) throw new AiError('other', 'No clothing, shoes, bag or accessory was recognised in this photo.')
   if (!job.renew || !p.view) await setView(g.id, p.full, seen.view)
   if (!job.fill) return
   if (job.renew) {

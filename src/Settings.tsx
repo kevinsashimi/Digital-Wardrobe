@@ -57,7 +57,7 @@ export function SettingsScreen() {
         <section>
           <h2>Storage</h2>
           <dl>
-            <dt>Clothes</dt>
+            <dt>Items</dt>
             <dd>{all?.length ?? ''}</dd>
             <dt>Space used</dt>
             <dd>{space?.usage != null ? size(space.usage) : 'Unknown'}</dd>

@@ -89,7 +89,7 @@ export function SharedScreen() {
             })
           }
         >
-          {single ? 'Add as new clothing' : 'Add all as new clothing'}
+          {single ? 'Add as a new item' : 'Add all as new items'}
         </button>
         {single && choices.length > 0 && (
           <>

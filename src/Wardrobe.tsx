@@ -312,7 +312,7 @@ export function InstallHint() {
       ) : isApple() ? (
         // On iPad and iPhone the installed app has its own storage, apart from Safari's.
         <span>
-          <b>Install it before adding clothes.</b> Tap Share, then Add to Home Screen, and open it from there. Clothes
+          <b>Install it before adding items.</b> Tap Share, then Add to Home Screen, and open it from there. Items
           added in Safari do not carry over.
         </span>
       ) : (
