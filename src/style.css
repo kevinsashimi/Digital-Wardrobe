@@ -369,6 +369,7 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 /* Clothes laid out together. Always on white, because flat-lays are. */
 .board { position: relative; isolation: isolate; display: block; width: 100%; aspect-ratio: 1 / 1.12; background: #fff; border-radius: 16px; overflow: hidden; }
 .spot { position: absolute; display: block; padding: 0; mix-blend-mode: multiply; transition: transform .2s; }
+.spot.over { mix-blend-mode: normal; }
 .spot i { position: absolute; right: 4%; bottom: 4%; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #14213ae0; color: #fff; }
 .spot i svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .spot[data-slot=bottom] i, .spot[data-slot=piece] i { bottom: 36%; }

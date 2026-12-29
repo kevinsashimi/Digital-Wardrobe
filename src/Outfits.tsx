@@ -3,7 +3,7 @@ import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
 import { addOutfit, db, deleteOutfit, editOutfit, liveGarments, liveOutfits } from './db'
 import { Keep, ids, missingText, swap } from './Idea'
-import { ORDER, SLOTS, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
+import { MOST, ORDER, SLOTS, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
 import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
 import { back, go, goInstead } from './router'
 import { useStored } from './store'
@@ -247,14 +247,30 @@ export function OutfitScreen({ id }: { id: string }) {
 
 // --- Mix and match -------------------------------------------------------------------------------
 
-type Picks = Partial<Record<Slot, string>>
+/** One row of the maker. A category can have several. */
+interface Pick {
+  key: number
+  slot: Slot
+  id: string
+}
+let lastKey = 0
+const asPick = (g: Garment): Pick => ({ key: ++lastKey, slot: slotOf(g)!, id: g.id })
+const ADD: Record<Slot, [first: string, more: string]> = {
+  outer: ['Add outerwear', 'Add more outerwear'],
+  piece: ['Add one-piece', 'Add another one-piece'],
+  top: ['Add top', 'Add another top'],
+  bottom: ['Add bottom', 'Add another bottom'],
+  shoes: ['Add shoes', 'Add another pair of shoes'],
+  bag: ['Add bag', 'Add another bag'],
+  extra: ['Add accessory', 'Add another accessory'],
+}
 const small = (s: Slot) => s === 'shoes' || s === 'bag' || s === 'extra'
 
 export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
-  const [picks, setPicks] = useState<Picks | null>(null)
-  const [locked, setLocked] = useState<Slot[]>([])
+  const [picks, setPicks] = useState<Pick[] | null>(null)
+  const [locked, setLocked] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
   const from = outfits?.find((o) => o.id === id)
   const editing = !!from && !vary
@@ -276,35 +292,40 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
       const out = pick(main.length ? main : open)
       if (out) {
         const next = pick(others(all, items, out).slice(0, 3))
-        items = items.map((g) => (g === out ? next : g))
-        setLocked(items.filter((g) => g !== next).map((g) => slotOf(g)!))
+        const made = items.map((g) => asPick(g === out ? next : g))
+        setPicks(made)
+        return setLocked(made.filter((p) => p.id !== next.id).map((p) => p.key))
       }
     }
-    setPicks(Object.fromEntries(items.map((g) => [slotOf(g)!, g.id])))
+    setPicks(items.map(asPick))
   }, [ready, id, vary])
 
   const heading = editing ? 'Edit outfit' : 'New outfit'
   if (!all || !outfits || !picks) return <Waiting title={heading} onBack={leave} />
   const of = (s: Slot) => all.filter((g) => slotOf(g) === s).sort((a, b) => b.created - a.created)
-  const items = ORDER.flatMap((s) => all.find((g) => g.id === picks[s]) ?? [])
-  const rows = ORDER.filter((s) => picks[s] && of(s).length)
-  const more = ORDER.filter((s) => !picks[s] && of(s).length)
+  const garment = (id: string) => all.find((g) => g.id === id)
+  const rows = ORDER.flatMap((s) => picks.filter((p) => p.slot === s && garment(p.id)))
+  const items = rows.map((p) => garment(p.id)!)
+  const used = (s: Slot) => rows.filter((p) => p.slot === s).length
+  const more = ORDER.filter((s) => of(s).length > used(s))
   const verdict = items.length > 1 ? judge(items) : null
-  const put = (s: Slot, g: string) => setPicks((p) => ({ ...p, [s]: g }))
-  const bestFor = (s: Slot, rest: Garment[]) => of(s).map((g) => ({ g, score: judge([...rest, g]).score })).sort((a, b) => b.score - a.score)[0]?.g.id
-
-  function remove(s: Slot) {
-    const { [s]: _, ...rest } = picks!
-    setPicks(rest)
-    setLocked(locked.filter((x) => x !== s))
+  const free = (s: Slot, chosen: string[]) => of(s).filter((g) => !chosen.includes(g.id))
+  const add = (s: Slot) => {
+    const best = free(s, ids(items)).map((g) => ({ g, score: judge([...items, g]).score })).sort((a, b) => b.score - a.score)[0]
+    if (best) setPicks([...rows, asPick(best.g)])
   }
   function surprise() {
-    const open = rows.filter((s) => !locked.includes(s))
-    let best: { picks: Picks; rank: number } | null = null
+    let best: { picks: Pick[]; rank: number } | null = null
     for (let i = 0; i < 150; i++) {
-      const next = { ...picks }
-      for (const s of open) next[s] = pick(of(s)).id
-      const set = ORDER.flatMap((s) => all!.find((g) => g.id === next[s]) ?? [])
+      const chosen = rows.filter((p) => locked.includes(p.key)).map((p) => p.id)
+      const next = rows.map((p) => {
+        if (locked.includes(p.key)) return p
+        const g = pick(free(p.slot, chosen))
+        if (!g) return p
+        chosen.push(g.id)
+        return { ...p, id: g.id }
+      })
+      const set = next.map((p) => garment(p.id)!)
       const rank = judge(set).score + Math.random() * 24 - (key(ids(set)) === key(ids(items)) ? 99 : 0)
       if (!best || rank > best.rank) best = { picks: next, rank }
     }
@@ -324,25 +345,34 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
     <>
       <Bar title={heading} onBack={leave} />
       <main className="create">
-        {rows.map((s) => (
-          <Row
-            key={s}
-            slot={s}
-            items={of(s)}
-            picked={picks[s]}
-            onPick={(g) => put(s, g)}
-            locked={locked.includes(s)}
-            onLock={() => setLocked(toggle(locked, s))}
-            onRemove={() => remove(s)}
-          />
-        ))}
+        {rows.map((p) => {
+          const n = rows.filter((x) => x.slot === p.slot).indexOf(p)
+          return (
+            <Row
+              key={p.key}
+              label={n ? `${SLOTS[p.slot]} ${n + 1}` : SLOTS[p.slot]}
+              low={small(p.slot)}
+              // What another row has cannot be chosen twice.
+              items={of(p.slot).filter((g) => g.id === p.id || !rows.some((x) => x.id === g.id))}
+              picked={p.id}
+              onPick={(g) => setPicks((all) => all!.map((x) => (x.key === p.key ? { ...x, id: g } : x)))}
+              locked={locked.includes(p.key)}
+              onLock={() => setLocked(toggle(locked, p.key))}
+              onRemove={() => setPicks(rows.filter((x) => x !== p))}
+            />
+          )
+        })}
         {!rows.length && <p className="create-empty">Add a category to start.</p>}
         <div className="create-more">
-          {more.map((s) => (
-            <button key={s} onClick={() => put(s, bestFor(s, items)!)}>
-              Add {SLOTS[s].toLowerCase()}
-            </button>
-          ))}
+          {rows.length < MOST ? (
+            more.map((s) => (
+              <button key={s} onClick={() => add(s)}>
+                {ADD[s][used(s) ? 1 : 0]}
+              </button>
+            ))
+          ) : (
+            <p className="saved">An outfit can have {MOST} items. Remove one to add another.</p>
+          )}
         </div>
       </main>
       <div className="create-foot">
@@ -397,22 +427,26 @@ const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
 
 const WIDE = 148
 /** All items for one place, side by side. The one in the middle is chosen. */
-function Row({ slot, items, picked, onPick, locked, onLock, onRemove }: { slot: Slot; items: Garment[]; picked?: string; onPick: (id: string) => void; locked: boolean; onLock: () => void; onRemove: () => void }) {
+function Row({ label, low, items, picked, onPick, locked, onLock, onRemove }: { label: string; low: boolean; items: Garment[]; picked?: string; onPick: (id: string) => void; locked: boolean; onLock: () => void; onRemove: () => void }) {
   const track = useRef<HTMLDivElement>(null)
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const first = useRef(true)
+  const count = useRef(items.length)
   const at = Math.max(0, items.findIndex((g) => g.id === picked))
   const [near, setNear] = useState(at)
   useEffect(() => {
     const t = track.current
     if (!t) return
-    if (Math.round(t.scrollLeft / WIDE) !== at || first.current) t.scrollTo({ left: at * WIDE, behavior: first.current ? 'instant' : 'smooth' })
+    // When another row takes or returns an item, this one shifts without a show.
+    const still = first.current || count.current !== items.length
+    if (Math.round(t.scrollLeft / WIDE) !== at || still) t.scrollTo({ left: at * WIDE, behavior: still ? 'instant' : 'smooth' })
     first.current = false
-  }, [at])
+    count.current = items.length
+  }, [at, items.length])
   useEffect(() => () => clearTimeout(settle.current), [])
   return (
-    <section className={small(slot) ? 'mix small' : 'mix'} aria-label={SLOTS[slot]}>
-      <span className="mix-label">{SLOTS[slot]}</span>
+    <section className={low ? 'mix small' : 'mix'} aria-label={label}>
+      <span className="mix-label">{label}</span>
       <div
         ref={track}
         className="mix-track"
@@ -431,12 +465,12 @@ function Row({ slot, items, picked, onPick, locked, onLock, onRemove }: { slot: 
         ))}
       </div>
       <div className="mix-tools">
-        <button aria-label={`Remove ${SLOTS[slot].toLowerCase()}`} onClick={onRemove}>
+        <button aria-label={`Remove ${label.toLowerCase()}`} onClick={onRemove}>
           <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
             <path d="m7 7 10 10M17 7 7 17" />
           </svg>
         </button>
-        <button className="mix-lock" aria-pressed={locked} aria-label={`Lock ${SLOTS[slot].toLowerCase()}`} onClick={onLock}>
+        <button className="mix-lock" aria-pressed={locked} aria-label={`Lock ${label.toLowerCase()}`} onClick={onLock}>
           <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
             <rect x="5" y="11" width="14" height="9" rx="2" />
             <path d={locked ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.500-2'} />

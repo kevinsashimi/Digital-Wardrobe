@@ -27,6 +27,8 @@ const w = {
   slippers: item('shoes', 'slippers', 'black', ['home', 'beach', 'casual']),
   belt: item('accessories', 'belt', 'brown', all),
   tie: item('accessories', 'tie', 'burgundy', ['work', 'formal']),
+  watch: item('accessories', 'watch', 'metallic', all),
+  watch2: item('accessories', 'watch', 'black', all),
   tote: item('bags', 'tote', 'brown', all),
 }
 const wardrobe = Object.values(w)
@@ -58,11 +60,24 @@ check('suggests whole and different outfits around an item', () => {
     for (const o of ideas) {
       assert(o.items.includes(g))
       const slots = o.items.map(slotOf)
-      assert.equal(new Set(slots).size, slots.length, 'one of each')
+      const extras = slots.filter((x) => x === 'extra').length
+      assert(new Set(slots).size === slots.length - Math.max(0, extras - 1) && extras <= 2, 'one of each, or two accessories')
+      assert(new Set(o.items.filter((x) => slotOf(x) === 'extra').map((x) => x.type)).size === extras, 'of different kinds')
       assert(slots.includes('shoes') && (slots.includes('piece') || (slots.includes('top') && slots.includes('bottom'))) && !(slots.includes('piece') && slots.includes('top')))
       assert.deepEqual(o.missing, [])
     }
   }
+})
+check('knows layers from doubles', () => {
+  const why = (...k) => judge(k.map((x) => w[x])).why
+  better(['shirt', 'knit', 'chinos', 'loafers'], ['shirt', 'white', 'chinos', 'loafers'])
+  assert.match(why('shirt', 'white', 'chinos', 'loafers'), /similar tops/)
+  assert.match(why('shirt', 'chinos', 'loafers', 'oxford'), /Two pairs of shoes/)
+  assert.match(why('shirt', 'chinos', 'loafers', 'watch', 'watch2'), /same kind/)
+  assert(score('shirt', 'chinos', 'loafers', 'watch', 'belt') >= score('shirt', 'chinos', 'loafers') - 4)
+  let both = 0
+  for (let seed = 0; seed < 30; seed++) for (const o of suggest(wardrobe, { occasion: 'work', seed })) both += o.items.filter((x) => slotOf(x) === 'extra').length === 2
+  assert(both > 0, 'sometimes suggests two accessories')
 })
 check('keeps to the occasion, and leaves worn things out of dressy ones', () => {
   for (let seed = 0; seed < 25; seed++)

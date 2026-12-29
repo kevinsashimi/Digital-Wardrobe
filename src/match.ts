@@ -26,6 +26,12 @@ const PAIRS = ['blue+red', 'blue+pink', 'blue+orange', 'blue+yellow', 'blue+gree
 const WARM: Colour[] = ['beige', 'brown', 'cream']
 const DRESSY: Occasion[] = ['work', 'smart', 'formal']
 
+/** Worn over another item of its category: a sweater over a shirt, a coat over a cardigan */
+const OVER = ['sweater', 'hoodie', 'coat', 'jacket']
+export const isOver = (g: Garment) => !!g.type && OVER.includes(g.type)
+/** So many still fit on a board */
+export const MOST = 8
+
 const is = (g: Garment, ...types: string[]) => !!g.type && types.includes(g.type)
 /** What an item is good for. Something visibly worn is not for work or a dinner. */
 export const occasionsOf = (g: Garment) => (g.condition === 'worn' ? g.occasions.filter((o) => !DRESSY.includes(o)) : g.occasions)
@@ -71,6 +77,17 @@ export function judge(items: Garment[]): Verdict {
   if (has('slippers') && has('shirt', 'blazer', 'trousers', 'chinos', 'dress', 'briefcase')) fault(30, 'Slippers are too casual for the rest')
   if (has('gloves', 'scarf') && !items.some((g) => slotOf(g) === 'outer' && g.type !== 'gilet')) fault(26, 'A scarf or gloves need a coat or jacket')
   if (has('wallet', 'travelbag')) fault(20, 'Not something that is seen with an outfit')
+
+  // --- more than one of a kind
+  const kind = (s: Slot) => items.filter((g) => slotOf(g) === s)
+  const [tops, layers, extras] = [kind('top'), kind('outer'), kind('extra')]
+  if (tops.length > 2) fault(30, 'Many tops at once')
+  else if (tops.length === 2 && isOver(tops[0]) === isOver(tops[1]) && tops.every((g) => g.type)) fault(32, 'Two similar tops together')
+  if (layers.length > 1 && (layers.length > 2 || isOver(layers[0]) === isOver(layers[1]))) fault(22, 'Two similar layers together')
+  if (kind('shoes').length > 1) fault(40, 'Two pairs of shoes')
+  if (kind('piece').length > 1) fault(36, 'Two one-pieces together')
+  if (kind('bottom').length > 1 && !has('leggings')) fault(32, 'Two bottoms together')
+  if (extras.some((g, i) => g.type && g.type !== 'jewellery' && extras.findIndex((x) => x.type === g.type) < i)) fault(24, 'Two accessories of the same kind')
 
   // --- how dressy
   const levels = items.map(dress)
@@ -163,7 +180,8 @@ export function suggest(
   const fixed = around && slotOf(around)
   if (around && !fixed) return []
   const usable = wardrobe.filter((g) => slotOf(g) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
-  const of = (s: Slot, n: number) => (s === fixed ? [around!] : some(usable.filter((g) => slotOf(g) === s), n, random))
+  const pool = (s: Slot, n: number) => some(usable.filter((g) => slotOf(g) === s), n, random)
+  const of = (s: Slot, n: number) => (s === fixed ? [around!] : pool(s, n))
   const [tops, bottoms, pieces, shoes] = [of('top', 26), of('bottom', 20), of('piece', 14), of('shoes', 12)]
 
   // The body of the outfit, with whatever part there is when one is missing
@@ -192,6 +210,13 @@ export function suggest(
         const more = of(s, 8).map((g) => ({ g, score: judge([...best, g]).score })).sort((a, b) => b.score - a.score)[0]
         if (more && more.score >= now - 2 && more.score > 45 && best.length < 5) best = [...best, more.g]
       }
+      // A watch and a belt, say
+      const one = best.filter((g) => slotOf(g) === 'extra')
+      if (one.length === 1 && best.length < 6 && i % 2 === 0) {
+        const now = judge(best).score
+        const more = pool('extra', 8).filter((g) => g.type && g.type !== one[0].type && g.id !== one[0].id).map((g) => ({ g, score: judge([...best, g]).score })).sort((a, b) => b.score - a.score)[0]
+        if (more && more.score >= now - 1) best = [...best, more.g]
+      }
       return { items: best, rank: rank + (judge(best).score - judge(items).score) }
     })
     .map(({ items, rank }) => ({ items: inOrder(items), rank, ...judge(items) }))
@@ -219,7 +244,7 @@ export function suggest(
 export function others(wardrobe: Garment[], items: Garment[], out: Garment): Garment[] {
   const rest = items.filter((g) => g !== out)
   return wardrobe
-    .filter((g) => slotOf(g) === slotOf(out) && g.id !== out.id && !is(g, 'wallet', 'travelbag'))
+    .filter((g) => slotOf(g) === slotOf(out) && !items.some((x) => x.id === g.id) && !is(g, 'wallet', 'travelbag'))
     .map((g) => ({ g, score: judge([...rest, g]).score }))
     .sort((a, b) => b.score - a.score)
     .map((x) => x.g)
