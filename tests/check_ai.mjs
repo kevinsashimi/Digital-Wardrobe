@@ -469,16 +469,16 @@ const checks = [
     pc.seen = { name: 'Something else', category: 'Tops', type: 'Tank Top', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', warmth: 3, occasions: ['home', 'Outdoor'] }
     pc.lists = 2
     await page.goto(`${url}#/settings`)
-    await button(page, 'Look at my items again').click()
+    await button(page, 'Update details with AI').click()
     await page.getByText('needs an update').waitFor()
     assert.equal(await page.getByRole('alertdialog').count(), 0)
     pc.lists = 3
-    await button(page, 'Look at my items again').click()
-    await page.getByText('Look at 2 items again?').waitFor()
+    await button(page, 'Update details with AI').click()
+    await page.getByText('Update details of 2 items?').waitFor()
     await shot(page, 'again')
-    await button(page, 'Look again').click()
-    await page.getByText('being looked at again').waitFor()
-    await button(page, 'Look at my items again').waitFor()
+    await button(page, 'Update').click()
+    await page.getByText('being updated').waitFor()
+    await button(page, 'Update details with AI').waitFor()
     const saved = await page.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))

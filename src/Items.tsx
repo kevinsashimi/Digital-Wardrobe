@@ -41,22 +41,22 @@ function LookAgain({ device }: { device: Device }) {
     setBusy(false)
     if (wrong) return setProblem(wrong)
     const sure = await ask({
-      title: count === 1 ? 'Look at 1 item again?' : `Look at ${count} items again?`,
+      title: count === 1 ? 'Update details of 1 item?' : `Update details of ${count} items?`,
       text: `The category, type, colours, pattern and occasions may change. Names, pictures and anything you set yourself stay as they are. ${device.pc ? 'It uses some of your AI allowance.' : 'OpenAI charges a little for each item.'}`,
-      yes: 'Look again',
+      yes: 'Update',
     })
     if (sure) await lookAgain()
   }
   if (under > 0)
     return (
       <p role="status">
-        {under === 1 ? '1 item is' : `${under} items are`} being looked at again. {device.pc ? 'You can close the app.' : 'Keep the app open.'}
+        {under === 1 ? '1 item is' : `${under} items are`} being updated. {device.pc ? 'You can close the app.' : 'Keep the app open.'}
       </p>
     )
   return (
     <>
       <button className="btn" disabled={busy || !count} onClick={start}>
-        {busy ? 'Checking' : 'Look at my items again'}
+        {busy ? 'Checking' : 'Update details with AI'}
       </button>
       {problem && (
         <p className="problem" role="status">
