@@ -503,6 +503,11 @@ const checks = [
       for (const b of want) await page.waitForFunction((n) => [...document.querySelectorAll('.chips [aria-pressed=true]')].some((x) => x.textContent === n), b)
     }
     const ai = button(page, 'Fill in details with AI')
+    for (const width of [1440, 820, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const [b, icon] = [await ai.boundingBox(), await ai.locator('svg').boundingBox()]
+      assert(b.height <= 52 && icon.width <= 26, `the button is ${b.height} high and its icon ${icon.width} wide at ${width}`)
+    }
     await shot(page, 'fill-in')
     await ai.click()
     await shot(page, 'fill-in-ask')
