@@ -120,10 +120,10 @@ const checks = [
     const ai = await standIn(box)
     const page = await withKey(box)
     await add(page, 1, 'Take photo')
-    await page.getByText('Navy striped tee', { exact: true }).waitFor()
+    await page.getByText('Navy Striped Tee', { exact: true }).waitFor()
     await page.getByText('1 flat-lay to check').waitFor()
     await shot(page, 'ai-wardrobe')
-    await page.getByRole('link', { name: 'Navy striped tee' }).click()
+    await page.getByRole('link', { name: 'Navy Striped Tee' }).click()
     await page.getByText('Is it the same garment?').waitFor()
     await button(page, 'Edit').click()
     await page.getByLabel('Name').waitFor()
@@ -150,7 +150,7 @@ const checks = [
     await button(page, 'Use flat-lay').click()
     await button(page, 'Edit').click()
     const menu = async () => {
-      await button(page, 'Navy striped tee, picture 1').click()
+      await button(page, 'Navy Striped Tee, picture 1').click()
       await button(page.locator('dialog.menu'), 'Make a new flat-lay').click()
     }
     await menu()
@@ -222,7 +222,7 @@ const checks = [
     const page = await withKey(box)
     await add(page)
     await page.getByText('on hold until something is put right').waitFor()
-    await page.getByText('Navy striped tee', { exact: true }).waitFor()
+    await page.getByText('Navy Striped Tee', { exact: true }).waitFor()
     await page.goto(`${url}#/settings`)
     await page.getByText('OpenAI wants you to verify your organisation').waitFor()
   }],
@@ -250,7 +250,7 @@ const checks = [
     await add(page, 2)
     await page.getByText('2 flat-lays to check').waitFor()
     await other.getByText('2 flat-lays to check').waitFor()
-    await other.getByText('Navy striped tee', { exact: true }).nth(1).waitFor()
+    await other.getByText('Navy Striped Tee', { exact: true }).nth(1).waitFor()
     assert.deepEqual([ai.calls.details, ai.calls.flatlay], [2, 2])
   }],
   ['AI: a photo without clothing is reported, not filed', async (box) => {
@@ -275,7 +275,7 @@ const checks = [
     pc.finish = true
     await page.goto(url)
     await page.getByText('2 flat-lays to check').waitFor()
-    await page.getByText('Navy striped tee', { exact: true }).nth(1).waitFor()
+    await page.getByText('Navy Striped Tee', { exact: true }).nth(1).waitFor()
     assert.equal(new Set(pc.sent).size, 2, 'nothing is sent twice')
     await wait(300)
     assert.equal(pc.jobs.size, 0, 'the PC is told to delete its copies')
@@ -396,10 +396,10 @@ const checks = [
     pc.finish = true
     pc.seen = { name: 'Brown belt', category: 'accessories', occasions: [] } // still incomplete afterwards
     await connect(page)
-    await page.getByRole('link', { name: 'Brown belt' }).waitFor()
+    await page.getByRole('link', { name: 'Brown Belt', exact: true }).waitFor()
     await button(page, 'Accessories').click()
     await page.getByText('1 item', { exact: true }).waitFor()
-    await page.getByRole('link', { name: 'Brown belt' }).waitFor()
+    await page.getByRole('link', { name: 'Brown Belt', exact: true }).waitFor()
     for (let i = 0; i < 3; i++) await page.evaluate(() => dispatchEvent(new Event('online'))).then(() => wait(200))
     assert.equal(pc.sent.length, 1, 'not repeated, and the item the owner began is left alone')
     await button(page, 'Bottoms').click()
@@ -434,7 +434,7 @@ const checks = [
     assert.deepEqual(due, [5, 1])
     await page.evaluate(() => dispatchEvent(new Event('online')))
     await page.getByText('Is it the same garment?').waitFor()
-    await page.getByRole('heading', { name: 'Navy striped tee' }).waitFor()
+    await page.getByRole('heading', { name: 'Navy Striped Tee' }).waitFor()
     assert.equal(pc.sent.length, 2)
   }],
   ['AI: suggests a name for an item that was filled in by hand', async (box) => {
@@ -450,13 +450,13 @@ const checks = [
     await button(page, 'Check and save key').click()
     await page.getByText('ends in 1234').waitFor()
     await page.goto(`${url}#/`)
-    await page.getByRole('link', { name: 'Grey bottoms' }).click()
+    await page.getByRole('link', { name: 'Grey Bottoms', exact: true }).click()
     await button(page, 'Suggest a name').click()
-    await page.getByRole('heading', { name: 'Navy striped tee' }).waitFor()
+    await page.getByRole('heading', { name: 'Navy Striped Tee' }).waitFor()
     await button(page, 'Edit').click()
     for (const [b, on] of [['Bottoms', 'true'], ['Grey', 'true'], ['Navy', 'false']])
       assert.equal(await button(page, b).getAttribute('aria-pressed'), on, `${b} is as the owner set it`)
-    assert.equal(await page.getByLabel('Name').inputValue(), 'Navy striped tee')
+    assert.equal(await page.getByLabel('Name').inputValue(), 'Navy Striped Tee')
   }],
   ['clothes from the first version survive the upgrade', async (box) => {
     const page = await box.page()
@@ -490,10 +490,33 @@ const checks = [
       return new Promise((r) => (get.onsuccess = () => r(get.result)))
     })
     assert.deepEqual(saved.edited.sort(), ['category', 'colours', 'name', 'occasions', 'warmth'])
+    assert.equal(saved.name, 'My old coat', 'a name the owner typed stays as typed')
     assert.equal(saved.favourite, false)
     for (const gone of ['archived', 'original', 'photos', 'flatlay', 'jobs']) assert(!(gone in saved), gone)
     assert.deepEqual(saved.pictures, [{ full: 'full', thumb: 'thumb', flat: false, view: 'front', of: null, mine: false, job: null }])
     assert.deepEqual(saved.pending, [])
+  }],
+  ['names from before get a capital for each word, except those the owner typed', async (box) => {
+    const page = await box.page()
+    await page.goto(new URL('sw.js', url).href)
+    await page.evaluate(async (bytes) => {
+      const open = indexedDB.open('digital-wardrobe-test', 60)
+      open.onupgradeneeded = () => {
+        const g = open.result.createObjectStore('garments', { keyPath: 'id' })
+        for (const i of ['category', 'updated']) g.createIndex(i, i)
+        for (const s of ['images', 'device']) open.result.createObjectStore(s, { keyPath: 'id' })
+      }
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const t = db.transaction(['garments', 'images'], 'readwrite')
+      for (const id of ['full', 'thumb']) t.objectStore('images').add({ id, blob: new Blob([new Uint8Array(bytes)], { type: 'image/png' }) })
+      const one = (id, name, edited, category = 'tops') => ({ id, name, brand: '', category, colours: ['navy'], pattern: null, warmth: 1, occasions: ['work'], rain: false, pictures: [{ full: 'full', thumb: 'thumb', flat: false, view: 'front', of: null, mine: false, job: null }], pending: [], arranged: false, edited, favourite: false, created: 1, updated: 1, deleted: null })
+      for (const g of [one('a', 'beige tailored blazer', []), one('b', "Men's V-neck NASA t-shirt", ['colours']), one('c', 'my lucky shirt', ['name']), one('d', '', [])]) t.objectStore('garments').add(g)
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    }, [...png])
+    await page.goto(url)
+    await page.locator('.grid a').first().waitFor()
+    assert.deepEqual((await page.locator('.name').allTextContents()).sort(), ['Beige Tailored Blazer', "Men's V-Neck NASA T-Shirt", 'Navy Top', 'my lucky shirt'])
   }],
 ]
 // A few browsers at a time: quick, without starving each other.

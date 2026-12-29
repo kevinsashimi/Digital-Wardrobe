@@ -221,10 +221,14 @@ const SINGULAR: Record<Category, string> = {
   accessories: 'accessory',
 }
 
-/** The name if there is one, else a plain description such as "Navy top". */
+/** "Beige tailored blazer" becomes "Beige Tailored Blazer". Capitals that are there already stay as they are. */
+export const nameCase = (name: string) =>
+  name.replace(/(^|[\s\-/(&])(\p{Ll})(?!\p{Lu})/gu, (_, before: string, first: string) => before + first.toUpperCase())
+
+/** The name if there is one, else a plain description such as "Navy Top". */
 export function title(g: Garment): string {
   if (g.name.trim()) return g.name.trim()
   const kind = g.category ? SINGULAR[g.category] : 'garment'
   const words = g.colours.length ? `${COLOURS[g.colours[0]][0]} ${kind}` : g.category ? kind : 'new garment'
-  return words[0].toUpperCase() + words.slice(1)
+  return nameCase(words)
 }

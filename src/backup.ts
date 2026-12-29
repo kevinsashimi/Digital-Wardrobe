@@ -2,7 +2,7 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, fromOlder,
+  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, fromOlder, nameCase,
   type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
@@ -100,7 +100,8 @@ function checked(x: any): Garment {
   const from = (v: unknown) => (typeof v === 'string' ? id(v) : null)
   return {
     id: id(x?.id),
-    name: String(x.name ?? '').slice(0, 80),
+    // Backups from before names had capitals. What the owner typed stays as typed.
+    name: (Array.isArray(x.edited) && x.edited.includes('name') ? String : nameCase)(String(x.name ?? '').slice(0, 80)),
     brand: String(x.brand ?? '').slice(0, 60),
     category: one<Category>(x.category, CATEGORIES),
     colours: many<Colour>(x.colours, COLOURS),

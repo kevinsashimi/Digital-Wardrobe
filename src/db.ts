@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, fromOlder, inOrder, photosOf, toFillIn,
+  DETAILS, MAX_PHOTOS, fromOlder, inOrder, nameCase, photosOf, toFillIn,
   type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -48,6 +48,12 @@ class WardrobeDB extends Dexie {
       t.table('garments').toCollection().modify((g) => {
         Object.assign(g, fromOlder(g))
         for (const old of ['photos', 'flatlay', 'jobs']) delete g[old]
+      }),
+    )
+    // Names the AI gave now have a capital for each word. Names typed by the owner stay as typed.
+    this.version(7).upgrade((t) =>
+      t.table('garments').toCollection().modify((g: Garment) => {
+        if (!g.edited.includes('name')) g.name = nameCase(g.name)
       }),
     )
   }

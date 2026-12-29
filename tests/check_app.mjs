@@ -139,11 +139,11 @@ try {
     assert.equal(await button('Navy').getAttribute('aria-pressed'), 'false', 'details start empty for the next item')
     await button('Done').click()
     await page.getByText('3 items').waitFor()
-    assert.deepEqual((await names()).sort(), ['Bottoms', 'Navy top', 'Outerwear'])
+    assert.deepEqual((await names()).sort(), ['Bottoms', 'Navy Top', 'Outerwear'])
   })
 
   await step('edits a garment and keeps it after a reload', async () => {
-    await edit('Navy top')
+    await edit('Navy Top')
     await page.getByLabel('Name').fill('Navy tee')
     await button('Sport').click()
     await page.getByLabel('Good in the rain').check()
@@ -312,6 +312,8 @@ try {
     assert.equal(await brand.inputValue(), 'Jack Wolfskin')
     await leave()
     await edit('Bottoms')
+    await brand.click()
+    await page.getByRole('option', { name: /Jack Wolfskin/ }).waitFor() // the known brands are there
     await brand.fill('jack wolfskin')
     await brand.press('Enter')
     assert.equal(await brand.inputValue(), 'Jack Wolfskin', 'uses the spelling already known')
