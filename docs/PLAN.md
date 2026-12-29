@@ -134,8 +134,10 @@ change. That is why step 5 is not optional.
 2. **Wardrobe**: grid of garments with filters for category, colour, occasion and
    brand.
 3. **Add**: take a photo or select several from the gallery.
-4. **Garment**: original and flat-lay side by side. Accept, retry, import a
-   picture, edit tags, "Build around this", archive or delete.
+4. **Garment**: a page like a shop's. Pictures to swipe through, flat-lay first,
+   then name, brand and characteristics. A heart marks a favourite. A new flat-lay
+   is compared here with the photo. **Edit** opens a page to change the details,
+   replace the flat-lay or delete the item.
 5. **Outfits**: saved outfits and what was worn when.
 6. **Trips**: trip details, outfits per day, packing checklist.
 7. **My style**: what is worn most, favourite colours and pairings, and clothes
@@ -146,7 +148,7 @@ change. That is why step 5 is not optional.
 
 | Record | Main fields |
 |---|---|
-| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, archived, created, updated, deleted |
+| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, favourite, created, updated, deleted |
 | Outfit | id, name, garment ids, occasion, created, updated, deleted |
 | Wear log | id, date, garment ids, outfit id if saved, updated, deleted |
 | Feedback | id, garment ids, like or dislike, date, updated, deleted |
@@ -166,7 +168,7 @@ Rules on the device, with no AI, so it is instant, free and works offline.
    and shoes when the wardrobe has any.
 2. **Filter**: remove garments that do not suit the occasion or weather.
 3. **Score**: prefer colours that go together, avoid clashing patterns, lower
-   recently worn items, raise neglected ones. Likes and dislikes adjust the
+   recently worn items, raise favourites and neglected ones. Likes and dislikes adjust the
    score of those garments and colour pairings.
 4. **Show**: up to 3 clearly different outfits, including one not worn before
    when possible. If no outfit fits, say which type of garment is missing.

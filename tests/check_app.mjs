@@ -55,6 +55,19 @@ const step = async (name, work) => {
   }
 }
 const button = (name) => page.getByRole('button', { name, exact: true })
+/** From the wardrobe to the edit page of an item, and back again */
+const edit = async (name) => {
+  await page.getByRole('link', { name, exact: true }).click()
+  await button('Edit').click()
+  await page.getByLabel('Name').waitFor()
+}
+const leave = async () => {
+  await page.waitForTimeout(150)
+  await button('Done').click()
+  await button('Edit').waitFor()
+  await button('Back').click()
+  await page.locator('.tabs').waitFor()
+}
 const names = () => page.locator('.grid .name').allTextContents()
 
 /** Draws a stand-in garment, larger than the app stores. */
@@ -130,7 +143,7 @@ try {
   })
 
   await step('edits a garment and keeps it after a reload', async () => {
-    await page.getByRole('link', { name: 'Navy top' }).click()
+    await edit('Navy top')
     await page.getByLabel('Name').fill('Navy tee')
     await button('Sport').click()
     await page.getByLabel('Good in the rain').check()
@@ -141,10 +154,10 @@ try {
       assert.equal(await button(b).getAttribute('aria-pressed'), 'true', b)
     assert(await page.getByLabel('Good in the rain').isChecked())
     await shot('3-garment')
+    await leave()
   })
 
   await step('filters by category, colour, occasion and missing details', async () => {
-    await button('Back').click()
     await button('Bottoms').click()
     await page.getByText('1 item', { exact: true }).waitFor()
     await button('All').click()
@@ -164,16 +177,23 @@ try {
 
   await step('imports a flat-lay, compares, rejects, then accepts', async () => {
     const clearCut = await picture('flat.png', '#27365e', null)
-    await page.getByRole('link', { name: 'Navy tee' }).click()
+    await edit('Navy tee')
     await choose(button('Import flat-lay'), clearCut)
     await page.getByText('Is it the same garment?').waitFor()
     await shot('5-compare')
+    const [photo, question, use] = await Promise.all(
+      [page.locator('.compare'), page.getByText('Is it the same garment?'), button('Use flat-lay')].map((l) => l.boundingBox()),
+    )
+    assert(photo.width > 340 && question.width > 200, 'the pictures and the question use the width of the screen')
+    assert(question.y >= photo.y + photo.height && use.y >= question.y + question.height, 'one below the other')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
     await button('Reject').click()
+    await button('Edit').click()
     await choose(button('Import flat-lay'), clearCut)
     await button('Use flat-lay').click()
-    await page.getByText('Change the flat-lay').waitFor()
+    await page.locator('.gallery-count').getByText('1/2').waitFor()
     // A see-through background must become white, not black.
-    const corner = await page.locator('.big.flat img').evaluate(async (img) => {
+    const corner = await page.locator('.gallery-shot.flat img').evaluate(async (img) => {
       await img.decode()
       const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')
       c.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1)
@@ -192,7 +212,7 @@ try {
   })
 
   await step('gives a flat-lay even margins, even when it touches the edge', async () => {
-    const room = await page.locator('.big.flat img').evaluate(async (img) => {
+    const room = await page.locator('.gallery-shot.flat img').evaluate(async (img) => {
       await img.decode()
       const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight })
       const x = c.getContext('2d')
@@ -207,8 +227,23 @@ try {
     for (const m of room) assert(m >= 5 && m <= 11, `margins in percent: ${room}`)
   })
 
+  await step('shows an item like a shop does: flat-lay first, facts below, swipe for the photo', async () => {
+    const facts = await page.locator('.facts').innerText()
+    for (const f of ['Tops', 'Navy', 'Plain', 'Casual, Sport', 'Light', 'Yes']) assert(facts.includes(f), f)
+    assert.equal(await page.getByLabel('Name').count(), 0, 'nothing to edit by accident')
+    const first = page.locator('.gallery-shot').first()
+    assert.equal(await first.getAttribute('aria-label'), 'Enlarge: Flat-lay')
+    await shot('item')
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Input.synthesizeScrollGesture', { x: 330, y: 300, xDistance: -260, yDistance: 0, speed: 1500 })
+    await page.locator('.gallery-count').getByText('2/2').waitFor()
+    await shot('item-photo')
+    await page.locator('.gallery-thumbs button').first().click()
+    await page.locator('.gallery-count').getByText('1/2').waitFor()
+  })
+
   await step('enlarges pictures, swipes between them, zooms, and closes with Back', async () => {
-    await page.getByRole('button', { name: 'Enlarge: Navy tee' }).click()
+    await page.getByRole('button', { name: 'Enlarge: Flat-lay' }).click()
     const viewer = page.getByRole('dialog')
     await viewer.waitFor()
     const tab = (name) => viewer.getByRole('button', { name, exact: true })
@@ -218,11 +253,11 @@ try {
     // A real swipe, as a finger makes it
     const cdp = await context.newCDPSession(page)
     const swipe = (from, to) => cdp.send('Input.synthesizeScrollGesture', { x: from, y: 450, xDistance: to - from, yDistance: 0, speed: 1500 })
-    await swipe(80, 340)
-    await on('Your photo')
     await swipe(340, 80)
+    await on('Your photo')
+    await swipe(80, 340)
     await on('Flat-lay')
-    const size = () => viewer.locator('.slide img').nth(1).evaluate((i) => Math.round(i.getBoundingClientRect().width))
+    const size = () => viewer.locator('.slide img').nth(0).evaluate((i) => Math.round(i.getBoundingClientRect().width))
     const normal = await size()
     const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
     await touch('touchStart', [180, 400], [210, 400])
@@ -243,39 +278,37 @@ try {
     assert((await size()) > normal * 2, 'a double tap enlarges')
     await page.goBack()
     await viewer.waitFor({ state: 'detached' })
-    await page.getByLabel('Name').waitFor()
-    await page.getByRole('button', { name: 'Enlarge: Navy tee' }).click()
+    await button('Edit').waitFor()
+    await page.getByRole('button', { name: 'Enlarge: Flat-lay' }).click()
     await viewer.waitFor()
     await page.reload()
     await viewer.waitFor()
     await tab('Close').click()
     await viewer.waitFor({ state: 'detached' })
-    await page.getByLabel('Name').waitFor()
+    await button('Edit').waitFor()
   })
 
   await step('remembers brands, offers them, and filters by them', async () => {
     const brand = page.getByLabel('Brand', { exact: true })
+    await button('Edit').click()
     await brand.fill('  Jack   Wolfskin ')
     await brand.blur()
-    await page.waitForTimeout(150)
-    await button('Back').click()
-    await page.getByRole('link', { name: 'Outerwear' }).click()
+    await leave()
+    await edit('Outerwear')
     await brand.click()
     await page.getByRole('option', { name: /Jack Wolfskin/ }).waitFor()
     await brand.pressSequentially('ja')
     await shot('brand')
     await page.getByRole('option', { name: /Jack Wolfskin/ }).click()
     assert.equal(await brand.inputValue(), 'Jack Wolfskin')
-    await page.waitForTimeout(150)
-    await button('Back').click()
-    await page.getByRole('link', { name: 'Bottoms' }).click()
+    await leave()
+    await edit('Bottoms')
     await brand.fill('jack wolfskin')
     await brand.press('Enter')
     assert.equal(await brand.inputValue(), 'Jack Wolfskin', 'uses the spelling already known')
     await brand.fill('Uniqlo')
     await brand.press('Enter')
-    await page.waitForTimeout(150)
-    await button('Back').click()
+    await leave()
     await button('Filter').click()
     await button('Jack Wolfskin').click()
     await page.getByText('2 items', { exact: true }).waitFor()
@@ -343,17 +376,51 @@ try {
     await context.setOffline(false)
   })
 
-  await step('archives, restores and deletes', async () => {
+  await step('marks favourites with a heart, and shows only those', async () => {
     await page.goto(`${site}/test/#/`)
     await page.getByRole('link', { name: 'Navy tee' }).click()
-    await button('Archive').click()
-    await button('Return to wardrobe').waitFor()
+    const heart = page.getByRole('button', { name: 'Favourite' })
+    assert.equal(await heart.getAttribute('aria-pressed'), 'false')
+    await heart.click()
+    await page.locator('.round.loved').waitFor()
+    await shot('item-loved')
     await button('Back').click()
-    await page.getByText('3 items').waitFor()
+    await page.getByRole('link', { name: /Navy tee/ }).getByRole('img', { name: 'Favourite' }).waitFor()
+    assert.equal(await page.locator('.love').count(), 1)
+    await shot('wardrobe-loved')
     await button('Filter').click()
-    await page.getByRole('button', { name: /Archived \(1\)/ }).click()
-    await page.getByRole('link', { name: 'Navy tee' }).click()
-    await button('Return to wardrobe').click()
+    await page.getByRole('button', { name: 'Favourites (1)' }).click()
+    await page.getByText('1 item', { exact: true }).waitFor()
+    assert.deepEqual(await names(), ['Navy tee'])
+    await button('Clear filters').click()
+    await button('Filter').click()
+  })
+
+  await step('goes back the way it came, and never to something that was closed', async () => {
+    const at = () => page.evaluate(() => location.hash.replace(/[0-9a-f-]{36}/g, 'ID'))
+    const was = (hash) => page.waitForFunction((h) => location.hash.replace(/[0-9a-f-]{36}/g, 'ID') === h, hash)
+    await page.getByRole('link', { name: /Navy tee/ }).click()
+    await button('Edit').click()
+    await was('#/garment/ID/edit')
+    await button('Done').click()
+    await was('#/garment/ID')
+    await button('Back').click()
+    await was('#/')
+    await page.getByRole('link', { name: /Navy tee/ }).click()
+    await button('Edit').click()
+    await page.reload()
+    await page.getByLabel('Name').waitFor()
+    await page.goBack() // the phone's own button
+    await was('#/garment/ID')
+    await button('Edit').waitFor()
+    await page.goBack()
+    await was('#/')
+    assert.equal(await at(), '#/')
+  })
+
+  await step('deletes, and returns to the wardrobe', async () => {
+    await page.getByRole('link', { name: /Navy tee/ }).click()
+    await button('Edit').click()
     await button('Delete').click()
     const window = page.getByRole('alertdialog')
     await window.getByText('Delete “Navy tee”?').waitFor()
@@ -366,7 +433,8 @@ try {
     await page.getByLabel('Name').waitFor()
     await button('Delete').click()
     await window.getByRole('button', { name: 'Delete' }).click()
-    await page.locator('.grid').or(page.locator('.none')).waitFor()
+    await page.locator('.tabs').waitFor()
+    await page.getByText('3 items', { exact: true }).waitFor()
     assert(!(await names()).includes('Navy tee'))
   })
 
@@ -400,8 +468,9 @@ try {
       await page.goto(`${site}/test/#/`)
       const link = page.locator('.grid a').first()
       await link.waitFor()
-      for (const where of ['list', 'garment']) {
-        if (where === 'garment') await link.click().then(() => page.getByLabel('Name').waitFor())
+      for (const where of ['list', 'garment', 'edit']) {
+        if (where === 'garment') await link.click().then(() => button('Edit').waitFor())
+        if (where === 'edit') await button('Edit').click().then(() => page.getByLabel('Name').waitFor())
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         assert(extra <= 0, `${where} at ${w}: ${extra}px too wide`)
         await shot(`9-${where}-${w}`)

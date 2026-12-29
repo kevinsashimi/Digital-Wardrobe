@@ -4,6 +4,9 @@ import { Photo } from './ui'
 export interface Shot {
   label: string
   id: string
+  /** The small copy */
+  thumb: string
+  flat?: boolean
 }
 
 const MOST = 6

@@ -119,6 +119,12 @@ export function progressOf(g: Garment, online: boolean, device?: Device, pcAway 
   return online ? 'Waiting' : 'Waiting for internet'
 }
 
+export const Heart = ({ full }: { full: boolean }) => (
+  <svg viewBox="0 0 24 24" className={full ? 'heart full' : 'heart'} aria-hidden="true">
+    <path d="M12 20.3 4.300 12.600a4.900 4.900 0 0 1 0-6.900 4.900 4.900 0 0 1 6.900 0l.8.8.8-.8a4.900 4.900 0 0 1 6.900 0 4.900 4.900 0 0 1 0 6.900Z" />
+  </svg>
+)
+
 export const Swatch = ({ colour }: { colour: Colour }) => (
   <i className="swatch" style={{ background: COLOURS[colour][1] }} aria-hidden="true" />
 )

@@ -8,7 +8,7 @@ import {
 import { go } from './router'
 import { hasAi, newItemJobs, useDevice } from './device'
 import { usePcProblem } from './queue'
-import { Bar, Chips, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
+import { Bar, Chips, Heart, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { useStored } from './store'
@@ -19,7 +19,7 @@ interface View {
   occasions: Occasion[]
   /** Brand keys. An empty one means no brand. */
   brands: string[]
-  only: 'all' | 'details' | 'review' | 'archived'
+  only: 'all' | 'favourites' | 'details' | 'review'
 }
 const everything: View = { category: null, colours: [], occasions: [], brands: [], only: 'all' }
 
@@ -28,7 +28,7 @@ let lastView = everything
 let lastScroll = 0
 
 function matches(g: Garment, v: View) {
-  if (g.archived !== (v.only === 'archived')) return false
+  if (v.only === 'favourites' && !g.favourite) return false
   if (v.only === 'details' && !needsDetails(g)) return false
   if (v.only === 'review' && !g.pending) return false
   if (v.category && g.category !== v.category) return false
@@ -87,12 +87,11 @@ export function WardrobeScreen() {
 
   if (!all) return <Waiting title="Wardrobe" />
 
-  const current = all.filter((g) => !g.archived)
-  const unsorted = current.filter(needsSorting).length
-  const incomplete = current.filter(needsDetails).length
+  const unsorted = all.filter(needsSorting).length
+  const incomplete = all.filter(needsDetails).length
   const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
-  const review = current.filter((g) => g.pending).length
-  const archived = all.length - current.length
+  const review = all.filter((g) => g.pending).length
+  const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
   const filters = view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
@@ -171,11 +170,11 @@ export function WardrobeScreen() {
               <Chips
                 label="Show only"
                 options={[
+                  ['favourites', `Favourites (${favourites})`],
                   ['details', `Missing details (${incomplete})`],
                   ['review', `Flat-lay to check (${review})`],
-                  ['archived', `Archived (${archived})`],
                 ]}
-                chosen={[view.only as 'details' | 'review' | 'archived']}
+                chosen={[view.only as Exclude<View['only'], 'all'>]}
                 onToggle={(o) => change({ only: view.only === o ? 'all' : o })}
               />
               {filters > 0 && (
@@ -237,10 +236,15 @@ function Tile({ g, progress }: { g: Garment; progress: string | null }) {
   const name = title(g)
   return (
     <li>
-      <a href={`#/garment/${g.id}`} className={g.flatlay ? 'tile flat' : 'tile'}>
+      <a href={`#/garment/${g.id}`} onClick={(e) => (e.preventDefault(), go(`garment/${g.id}`))} className={g.flatlay ? 'tile flat' : 'tile'}>
         <span className="pic">
           <Photo thumb id={(g.flatlay ?? g.original).thumb} alt="" />
           {progress && <em className={g.pending || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
+          {g.favourite && (
+            <i className="love" role="img" aria-label="Favourite">
+              <Heart full />
+            </i>
+          )}
         </span>
         <span className="name">{name}</span>
         <span className="dots">

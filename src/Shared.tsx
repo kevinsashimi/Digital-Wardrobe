@@ -62,9 +62,7 @@ export function SharedScreen() {
 
   const single = items.length === 1
   // The garment being worked on is most likely one that has no flat-lay yet.
-  const choices = all
-    .filter((g) => !g.archived)
-    .sort((a, b) => Number(!!a.flatlay) - Number(!!b.flatlay) || b.updated - a.updated)
+  const choices = [...all].sort((a, b) => Number(!!a.flatlay) - Number(!!b.flatlay) || b.updated - a.updated)
 
   return (
     <>

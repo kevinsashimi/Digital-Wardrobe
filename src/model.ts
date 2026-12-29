@@ -64,7 +64,8 @@ export interface Garment {
   jobs: Record<JobKind, Job | null>
   /** What the owner has set. The AI never changes these. */
   edited: Detail[]
-  archived: boolean
+  /** Marked with a heart by the owner */
+  favourite: boolean
   created: number
   updated: number
   /** Set when deleted. The record stays, so that a later merge can remove other copies too. */
@@ -102,7 +103,7 @@ export const needsDetails = (g: Garment) =>
 
 /** New, and not about to be filled in by the AI. */
 export const needsSorting = (g: Garment) =>
-  !g.category && !g.archived && (!g.jobs.details || g.jobs.details.state === 'failed')
+  !g.category && (!g.jobs.details || g.jobs.details.state === 'failed')
 
 export interface Brand {
   /** How it is compared: capital letters do not matter */

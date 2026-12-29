@@ -27,6 +27,13 @@ class WardrobeDB extends Dexie {
         g.brand ??= ''
       }),
     )
+    // Favourites replaced the archive. Archived clothes return to the wardrobe, where they can be seen.
+    this.version(4).upgrade((t) =>
+      t.table('garments').toCollection().modify((g: Garment & { archived?: boolean }) => {
+        g.favourite = false
+        delete g.archived
+      }),
+    )
   }
 }
 
@@ -69,7 +76,7 @@ export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<stri
       pending: null,
       jobs: { details: queued(ask, 'details'), flatlay: queued(ask, 'flatlay') },
       edited: [],
-      archived: false,
+      favourite: false,
       created: now,
       updated: now,
       deleted: null,
@@ -78,7 +85,7 @@ export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<stri
   return id
 }
 
-export type Editable = Partial<Pick<Garment, Detail | 'brand' | 'archived'>>
+export type Editable = Partial<Pick<Garment, Detail | 'brand' | 'favourite'>>
 const change = (id: string, work: (g: Garment) => void) =>
   db.garments.where('id').equals(id).modify((g) => {
     if (g.deleted) return

@@ -1,35 +1,34 @@
-import { useEffect, useState } from 'react'
-import { ask } from './ask'
-import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, setJob, type Editable } from './db'
-import { Details } from './Details'
-import { needsDetails, title, type Garment, type Job } from './model'
-import { Viewer, type Shot } from './Viewer'
+import { useEffect, useRef, useState } from 'react'
+import { db, decideFlatlay, editGarment, setJob } from './db'
 import { hasAi, useDevice } from './device'
-import { usePcProblem } from './queue'
-import { FLATLAY_PROMPT } from './prompt'
-import { go, goInstead } from './router'
-import { Waiting } from './Trouble'
-import { Bar, Photo, PickPhotos, explain, useOnline } from './ui'
+import { EditScreen } from './EditScreen'
+import { FillIn, FlatlayWork } from './ItemWork'
+import { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, title, type Garment } from './model'
+import { back, go } from './router'
 import { useStored } from './store'
+import { Waiting } from './Trouble'
+import { Bar, Heart, Photo, Swatch } from './ui'
+import { Viewer, type Shot } from './Viewer'
 
+/** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
 export function GarmentScreen({ id, view }: { id: string; view?: string }) {
   const g = useStored(async () => (await db.garments.get(id)) ?? null, [id])
-  const back = () => go('')
+  const editing = view === 'edit'
   useEffect(() => {
     scrollTo(0, 0) // braces matter: newer browsers return a promise here, which React would try to call
-  }, [])
-  if (g === undefined) return <Waiting title="" onBack={back} />
+  }, [editing])
+  if (g === undefined) return <Waiting title="" onBack={() => back('')} />
   if (!g || g.deleted)
     return (
       <>
-        <Bar title="Not found" onBack={back} />
+        <Bar title="Not found" onBack={() => back('')} />
         <main className="done">
           <p>This garment is no longer in your wardrobe.</p>
         </main>
       </>
     )
+  if (editing) return <EditScreen g={g} />
 
-  const save = (change: Editable) => editGarment(id, change)
   const shots = shotsOf(g)
   return (
     <>
@@ -37,301 +36,182 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
         <Viewer
           shots={shots}
           start={Math.max(0, shots.findIndex((s) => s.id === view))}
-          // The phone's Back button closes it too, since opening it was a step forward.
-          onClose={() => (openedHere ? history.back() : goInstead(`garment/${id}`))}
+          onClose={() => back(`garment/${id}`)}
         />
       )}
-      <Bar title={title(g)} onBack={back} />
-      <main className="garment">
-        <Pictures g={g} />
-        <section className="details">
-          <label className="field" key={g.jobs.details ? 'waiting' : 'filled'}>
-            Name
-            <input
-              defaultValue={g.name}
-              placeholder={title({ ...g, name: '' })}
-              maxLength={80}
-              autoComplete="off"
-              onChange={(e) => save({ name: e.target.value })}
-            />
-          </label>
-          <FillIn g={g} />
-          <Details g={g} save={save} />
-          <p className="saved">Changes are saved as you make them.</p>
-          <div className="row">
-            <button className="btn" onClick={() => save({ archived: !g.archived })}>
-              {g.archived ? 'Return to wardrobe' : 'Archive'}
-            </button>
-            <button
-              className="btn danger"
-              onClick={async () => {
-                const sure = await ask({
-                  title: `Delete “${title(g)}”?`,
-                  text: 'Its pictures and details are deleted too. This cannot be undone. To only hide it, use Archive.',
-                  yes: 'Delete',
-                  danger: true,
-                })
-                if (!sure) return
-                goInstead('')
-                await deleteGarment(id)
-              }}
-            >
-              Delete
-            </button>
-          </div>
-        </section>
-      </main>
+      <Item g={g} shots={shots} />
     </>
   )
 }
 
-const shotsOf = (g: Garment): Shot[] => [
-  { label: 'Your photo', id: g.original.full },
-  ...(g.flatlay ? [{ label: g.pending ? 'Current flat-lay' : 'Flat-lay', id: g.flatlay.full }] : []),
-  ...(g.pending ? [{ label: 'New flat-lay', id: g.pending.full }] : []),
-]
+const YOURS = 'Your photo'
 
-/** Whether the viewer was opened by a tap, and not by reloading the page while it was open. */
-let openedHere = false
-
-/** A picture that opens full screen when tapped. */
-function Openable({ g, picture, alt, flat }: { g: Garment; picture: string; alt: string; flat?: boolean }) {
-  return (
-    <button
-      className="open"
-      aria-label={`Enlarge: ${alt}`}
-      onClick={() => {
-        openedHere = true
-        go(`garment/${g.id}/${picture}`)
-      }}
-    >
-      <span className={flat ? 'big flat' : 'big'}>
-        <Photo id={picture} alt={alt} />
-      </span>
-    </button>
-  )
+/** The flat-lay comes first. While a new one is being checked, the photo does, to compare with. */
+function shotsOf(g: Garment): Shot[] {
+  const yours = { label: YOURS, id: g.original.full, thumb: g.original.thumb }
+  const flat = g.flatlay && { label: g.pending ? 'Current flat-lay' : 'Flat-lay', id: g.flatlay.full, thumb: g.flatlay.thumb, flat: true }
+  const fresh = g.pending && { label: 'New flat-lay', id: g.pending.full, thumb: g.pending.thumb, flat: true }
+  return (fresh ? [yours, flat, fresh] : [flat, yours]).filter((s): s is Shot => !!s)
 }
 
-function FillIn({ g }: { g: Garment }) {
+function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
   const device = useDevice()
-  const online = useOnline()
-  const pcProblem = usePcProblem()
-  const job = g.jobs.details
-  const fill = () => setJob(g.id, 'details', { state: 'queued' })
-  if (job && job.state !== 'failed')
-    return (
-      <div className="working" role="status">
-        <p>
-          {device?.paused.details
-            ? 'The details are on hold until something is put right in Settings.'
-            : job.remote && pcProblem
-              ? 'The details will be filled in later, automatically.'
-              : job.state === 'working'
-                ? 'Filling in the details.'
-                : online
-                  ? 'Waiting to fill in the details.'
-                  : 'The details fill in when there is internet.'}{' '}
-          Anything you set yourself is kept.
-        </p>
-      </div>
-    )
-  // A name can be missing on its own, on an item that was filled in by hand.
-  const missing = needsDetails(g)
-  if (!hasAi(device) || (!job && !missing && g.name.trim())) return null
+  const enlarge = (s: Shot) => go(`garment/${g.id}/${s.id}`)
   return (
-    <div className="working">
-      {job && <Why job={job} what="The details could not be filled in." />}
-      <button className="btn" onClick={fill}>
-        {job ? 'Try again' : missing ? 'Fill in the missing details' : 'Suggest a name'}
-      </button>
-    </div>
-  )
-}
-
-/** Says what happened in plain words. The technical reason is there for whoever wants it. */
-const Why = ({ job, what }: { job: Job; what: string }) =>
-  !job.technical ? (
-    <p>{job.note ?? what}</p>
-  ) : (
-    <>
-      <p>{what}</p>
-      <details>
-        <summary>Why</summary>
-        <p>{job.note}</p>
-      </details>
-    </>
-  )
-
-function Pictures({ g }: { g: Garment }) {
-  const device = useDevice()
-  const online = useOnline()
-  const pcProblem = usePcProblem()
-  const job = g.jobs.flatlay
-  const [message, setMessage] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  // Loaded ahead of time: a phone only opens its share screen straight after a tap.
-  const original = useStored(() => db.images.get(g.original.full), [g.original.full])
-
-  async function bring([file]: File[]) {
-    setBusy(true)
-    setMessage(null)
-    try {
-      await proposeFlatlay(g.id, file)
-    } catch (e) {
-      setMessage(explain(e))
-    }
-    setBusy(false)
-  }
-
-  async function send() {
-    if (!original) return
-    const file = new File([original.blob], 'garment.jpg', { type: 'image/jpeg' })
-    const copied = navigator.clipboard?.writeText(FLATLAY_PROMPT).then(
-      () => true,
-      () => false,
-    )
-    try {
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] })
-      else {
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(file)
-        a.download = file.name
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-      }
-    } catch (e) {
-      if (!(e instanceof Error && e.name === 'AbortError')) setMessage(explain(e))
-    }
-    if (!(await copied)) setMessage('The prompt could not be copied. Open “See the prompt” and copy it by hand.')
-  }
-
-  async function again() {
-    await decideFlatlay(g.id, false)
-    await setJob(g.id, 'flatlay', { state: 'queued' })
-  }
-
-  if (g.pending)
-    return (
-      <section className="pictures">
-        <div className="compare">
-          <figure>
-            <Openable g={g} picture={g.original.full} alt="Your photo" />
-            <figcaption>Your photo</figcaption>
-          </figure>
-          <figure>
-            <Openable g={g} picture={g.pending.full} alt="New flat-lay" flat />
-            <figcaption>New flat-lay</figcaption>
-          </figure>
-        </div>
-        <h2>Is it the same garment?</h2>
-        <p>Tap a picture to enlarge it, then swipe to compare. AI pictures can change small details such as logos and text.</p>
-        <div className="row">
-          <button className="btn main" onClick={() => decideFlatlay(g.id, true)}>
-            Use flat-lay
-          </button>
-          {hasAi(device) && (
-            <button className="btn" onClick={() => again()}>
-              Try again
-            </button>
-          )}
-          <button className="btn" onClick={() => decideFlatlay(g.id, false)}>
-            Reject
-          </button>
-        </div>
-      </section>
-    )
-
-  return (
-    <section className="pictures">
-      {g.flatlay ? (
-        <>
-          <Openable g={g} picture={g.flatlay.full} alt={title(g)} flat />
-          <details>
-            <summary>See your photo</summary>
-            <Openable g={g} picture={g.original.full} alt="Your photo" />
-          </details>
-        </>
-      ) : (
-        <Openable g={g} picture={g.original.full} alt={title(g)} />
-      )}
-      {hasAi(device) && !g.flatlay && !job && (
-        <button className="btn main" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
-          Make flat-lay
+    <main className="item">
+      <div className="item-top">
+        <button className="round" onClick={() => back('')} aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m14.5 5-7 7 7 7" />
+          </svg>
         </button>
-      )}
-      {job && job.state !== 'failed' && (
-        <div className="working" role="status">
-          <p>
-            {device?.paused.flatlay
-              ? 'Your flat-lay is on hold until something is put right in Settings.'
-              : job.remote && pcProblem
-                ? 'Your flat-lay will be made later, automatically.'
-                : job.state === 'working'
-                  ? job.remote
-                    ? 'Making your flat-lay. This can take a few minutes. You can close the app.'
-                    : 'Making your flat-lay. This can take a minute or two. Keep the app open.'
-                  : online
-                    ? 'Your flat-lay is waiting for its turn.'
-                    : 'Your flat-lay will be made when there is internet.'}
-          </p>
-          {job.state === 'queued' && (
-            <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
-      {job?.state === 'failed' && (
-        <div className="working">
-          <Why job={job} what="This flat-lay could not be made." />
-          <div className="row">
-            <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
-              Try again
-            </button>
-            <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
-              Dismiss
-            </button>
+        <button
+          className={g.favourite ? 'round loved' : 'round'}
+          aria-pressed={g.favourite}
+          aria-label="Favourite"
+          onClick={() => editGarment(g.id, { favourite: !g.favourite })}
+        >
+          <Heart full={g.favourite} />
+        </button>
+      </div>
+      {g.pending ? <Compare g={g} onOpen={enlarge} shots={shots} /> : <Gallery shots={shots} name={title(g)} onOpen={enlarge} />}
+      <section className="about">
+        <div className="about-head">
+          <div>
+            <h1>{title(g)}</h1>
+            {g.brand.trim() && <p>{g.brand}</p>}
           </div>
+          <button className="btn" onClick={() => go(`garment/${g.id}/edit`)}>
+            Edit
+          </button>
+        </div>
+        <FlatlayWork g={g} />
+        <FillIn g={g} />
+        {hasAi(device) && !g.flatlay && !g.pending && !g.jobs.flatlay && (
+          <button className="btn main" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
+            Make flat-lay
+          </button>
+        )}
+        <Facts g={g} />
+      </section>
+    </main>
+  )
+}
+
+/** Pictures side by side in a row that is swiped, with a small copy of each below. */
+function Gallery({ shots, name, onOpen }: { shots: Shot[]; name: string; onOpen: (s: Shot) => void }) {
+  const [at, setAt] = useState(0)
+  const strip = useRef<HTMLDivElement>(null)
+  const now = Math.min(at, shots.length - 1)
+  const show = (i: number) => strip.current?.scrollTo({ left: i * strip.current.clientWidth, behavior: 'smooth' })
+  return (
+    <section className="gallery" aria-label="Pictures">
+      <div className="gallery-frame">
+        <div
+          ref={strip}
+          className="gallery-strip"
+          onScroll={(e) => {
+            const s = e.currentTarget
+            setAt(Math.round(s.scrollLeft / s.clientWidth))
+          }}
+        >
+          {shots.map((s) => (
+            <button key={s.id} className={s.flat ? 'gallery-shot flat' : 'gallery-shot'} aria-label={`Enlarge: ${s.label}`} onClick={() => onOpen(s)}>
+              <Photo id={s.id} alt={`${name}, ${s.label.toLowerCase()}`} />
+            </button>
+          ))}
+        </div>
+        {shots.length > 1 && (
+          <span className="gallery-count" aria-live="polite">
+            {now + 1}/{shots.length}
+          </span>
+        )}
+      </div>
+      {shots.length > 1 && (
+        <div className="gallery-thumbs">
+          {shots.map((s, i) => (
+            <button key={s.id} className={s.flat ? 'flat' : ''} aria-pressed={i === now} onClick={() => show(i)}>
+              <Photo thumb id={s.thumb} alt="" />
+              <span>{s.label}</span>
+            </button>
+          ))}
         </div>
       )}
-      <details open={!g.flatlay && !!device && !hasAi(device)}>
-        <summary>{hasAi(device) ? 'Use ChatGPT or your own picture' : g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
-        {hasAi(device) && g.flatlay && !job && (
-          <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
-            Make a new flat-lay
-          </button>
-        )}
-        <ol>
-          <li>
-            Send the photo to ChatGPT. The prompt is copied for you, so paste it into the message.
-            <button className="btn" onClick={send} disabled={!original}>
-              Copy prompt and send photo
-            </button>
-          </li>
-          <li>
-            Save the finished picture, then bring it here. On Android you can also share it straight to this app.
-            <PickPhotos onPick={bring} disabled={busy}>
-              {busy ? 'Importing' : 'Import flat-lay'}
-            </PickPhotos>
-          </li>
-        </ol>
-        <details className="prompt">
-          <summary>See the prompt</summary>
-          <p>{FLATLAY_PROMPT}</p>
-        </details>
-        {g.flatlay && (
-          <button
-            className="link danger"
-            onClick={async () =>
-              (await ask({ title: 'Remove this flat-lay?', text: 'Your own photo stays.', yes: 'Remove', danger: true })) &&
-              removeFlatlay(g.id)
-            }
-          >
-            Remove flat-lay
-          </button>
-        )}
-      </details>
-      {message && <p className="problem">{message}</p>}
     </section>
+  )
+}
+
+function Compare({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: Shot) => void }) {
+  const device = useDevice()
+  const pair = [shots[0], shots[shots.length - 1]]
+  return (
+    <section className="pictures review">
+      <div className="compare">
+        {pair.map((s) => (
+          <figure key={s.id}>
+            <button className="open" aria-label={`Enlarge: ${s.label}`} onClick={() => onOpen(s)}>
+              <span className={s.flat ? 'big flat' : 'big'}>
+                <Photo id={s.id} alt={s.label} />
+              </span>
+            </button>
+            <figcaption>{s.label}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <h2>Is it the same garment?</h2>
+      <p>Tap a picture to enlarge it, then swipe to compare. AI pictures can change small details such as logos and text.</p>
+      <div className="row">
+        <button className="btn main" onClick={() => decideFlatlay(g.id, true)}>
+          Use flat-lay
+        </button>
+        {hasAi(device) && (
+          <button
+            className="btn"
+            onClick={async () => {
+              await decideFlatlay(g.id, false)
+              await setJob(g.id, 'flatlay', { state: 'queued' })
+            }}
+          >
+            Try again
+          </button>
+        )}
+        <button className="btn" onClick={() => decideFlatlay(g.id, false)}>
+          Reject
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function Facts({ g }: { g: Garment }) {
+  const none = <span className="unset">Not set</span>
+  return (
+    <dl className="facts">
+      <dt>Category</dt>
+      <dd>{g.category ? CATEGORIES[g.category] : none}</dd>
+      <dt>{g.colours.length > 1 ? 'Colours' : 'Colour'}</dt>
+      <dd>
+        {g.colours.length
+          ? g.colours.map((c) => (
+              <span key={c} className="fact-colour">
+                <Swatch colour={c} />
+                {COLOURS[c][0]}
+              </span>
+            ))
+          : none}
+      </dd>
+      <dt>Pattern</dt>
+      <dd>{g.pattern ? PATTERNS[g.pattern] : none}</dd>
+      <dt>{g.occasions.length > 1 ? 'Occasions' : 'Occasion'}</dt>
+      <dd>{g.occasions.length ? g.occasions.map((o) => OCCASIONS[o]).join(', ') : none}</dd>
+      <dt>Warmth</dt>
+      <dd>{g.warmth ? WARMTH[g.warmth] : none}</dd>
+      <dt>Good in the rain</dt>
+      <dd>{g.rain ? 'Yes' : 'No'}</dd>
+      <dt>Brand</dt>
+      <dd>{g.brand.trim() || none}</dd>
+      <dt>Added</dt>
+      <dd>{new Date(g.created).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+    </dl>
   )
 }

@@ -4,7 +4,7 @@ import { AiSettings } from './AiSettings'
 import { BackupSettings } from './BackupSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
-import { go } from './router'
+import { back } from './router'
 import { Bar, Chips } from './ui'
 import { InstallHint } from './Wardrobe'
 import { useStored } from './store'
@@ -37,7 +37,7 @@ export function SettingsScreen() {
 
   return (
     <>
-      <Bar title="Settings" onBack={() => go('')} />
+      <Bar title="Settings" onBack={() => back('')} />
       <main className="settings">
         {!isInstalled() && <InstallHint />}
         <section>

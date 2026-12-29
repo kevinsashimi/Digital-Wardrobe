@@ -135,7 +135,7 @@ async function useDetails(g: Garment, seen: Pick<Awaited<ReturnType<typeof seeDe
   if (!seen.isClothing) throw new AiError('other', 'No clothing was recognised in this photo.')
   await fillIn(g.id, seen.details)
   const now = await db.garments.get(g.id)
-  if (now && !now.deleted) tell({ text: `${title(now)} filled in`, to: `garment/${g.id}`, action: 'Edit' })
+  if (now && !now.deleted) tell({ text: `${title(now)} filled in`, to: `garment/${g.id}`, action: 'See' })
 }
 
 async function flatlay(g: Garment, photo: Blob, key: string) {

@@ -107,7 +107,7 @@ function checked(x: any): Garment {
     pending: x.pending ? picture(x.pending) : null,
     jobs: { details: null, flatlay: null },
     edited: Array.isArray(x.edited) ? DETAILS.filter((d: Detail) => x.edited.includes(d)) : [],
-    archived: x.archived === true,
+    favourite: x.favourite === true,
     created: time(x.created),
     updated: time(x.updated),
     deleted: x.deleted == null ? null : time(x.deleted),

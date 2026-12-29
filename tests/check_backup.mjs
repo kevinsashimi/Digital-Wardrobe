@@ -35,8 +35,11 @@ async function dress(page, ...kinds) {
 }
 async function rename(page, from, to) {
   await page.getByRole('link', { name: from, exact: true }).click()
+  await button(page, 'Edit').click()
   await page.getByLabel('Name').fill(to)
   await page.waitForTimeout(150)
+  await button(page, 'Done').click()
+  await button(page, 'Edit').waitFor()
   await button(page, 'Back').click()
 }
 let n = 0
@@ -63,6 +66,8 @@ const checks = [
     await dress(phone, 'Tops', 'Bottoms', 'Shoes')
     await rename(phone, 'Top', 'Navy tee')
     await phone.getByRole('link', { name: 'Navy tee' }).click()
+    await phone.getByRole('button', { name: 'Favourite' }).click()
+    await button(phone, 'Edit').click()
     await phone.getByLabel('Brand', { exact: true }).fill('Uniqlo')
     await phone.waitForTimeout(150)
     await phone.evaluate(async () => {
@@ -89,7 +94,8 @@ const checks = [
       assert.deepEqual(await names(ipad), ['Bottoms', 'Navy tee', 'Shoes'])
       await ipad.waitForFunction(() => [...document.querySelectorAll('.pic img')].filter((i) => i.naturalWidth).length === 3)
       await ipad.getByRole('link', { name: 'Navy tee' }).click()
-      assert.equal(await ipad.getByLabel('Brand', { exact: true }).inputValue(), 'Uniqlo')
+      await ipad.locator('.round.loved').waitFor()
+      assert.match(await ipad.locator('.facts').innerText(), /Uniqlo/)
       await open(ipad, file)
       await button(ipad, 'Merge').click()
       await ipad.getByText('already here').waitFor()
@@ -102,6 +108,7 @@ const checks = [
     await home(page, 3)
     await rename(page, 'Top', 'Changed here')
     await page.getByRole('link', { name: 'Shoes', exact: true }).click()
+    await button(page, 'Edit').click()
     await button(page, 'Delete').click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await page.getByText('2 items', { exact: true }).waitFor()

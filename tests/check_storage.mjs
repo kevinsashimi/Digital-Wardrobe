@@ -87,7 +87,7 @@ await Promise.all([
     await page.goBack()
     await page.getByText('1 item', { exact: true }).waitFor()
     await page.getByRole('link', { name: 'Top' }).click()
-    await page.getByLabel('Name').waitFor()
+    await page.getByRole('button', { name: 'Edit', exact: true }).waitFor()
   }),
 ])
 finish()

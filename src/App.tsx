@@ -61,7 +61,9 @@ function Screen() {
 
 function NoticeBar() {
   const n = useNotice()
-  if (!n) return null
+  const here = useRoute().join('/')
+  // Not needed by someone who is already looking at the item
+  if (!n || here.startsWith(n.to)) return null
   return (
     <div className="update notice-bar" role="status">
       <span>{n.text}</span>
