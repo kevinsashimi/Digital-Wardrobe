@@ -1,14 +1,16 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { backupDue } from './backup'
-import { addGarment, liveGarments } from './db'
+import { addPhotos, useAdding } from './adding'
+import { liveGarments } from './db'
 import {
   CATEGORIES, COLOURS, CONDITIONS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
   type Category, type Colour, type Condition, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
-import { hasAi, newPhotoJob, useDevice } from './device'
+import { hasAi, useDevice } from './device'
+import { SettingsButton } from './Outfits'
 import { usePcProblem } from './queue'
-import { Bar, canTakePhotos, Chips, Heart, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
+import { Bar, canTakePhotos, Chips, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { useStored } from './store'
@@ -73,8 +75,7 @@ export function WardrobeScreen() {
   }
   const [open, setOpen] = useState(false)
   const [allTags, setAllTags] = useState(false)
-  const [progress, setProgress] = useState<string | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
+  const { progress, problem } = useAdding()
 
   const change = (part: Partial<View>) => setView((lastView = { ...view, ...part }))
   const shown = useMemo(
@@ -90,28 +91,6 @@ export function WardrobeScreen() {
     addEventListener('scroll', keep, { passive: true })
     return () => removeEventListener('scroll', keep)
   }, [loaded])
-
-  async function add(files: File[]) {
-    setProblem(null)
-    // Ask before storing anything, so the browser is less likely to clear it when space is short.
-    navigator.storage?.persist?.().catch(() => {})
-    const job = await newPhotoJob()
-    const failed: string[] = []
-    let added = 0
-    for (const [i, f] of files.entries()) {
-      setProgress(files.length > 1 ? `Adding ${i + 1} of ${files.length}` : 'Adding photo')
-      try {
-        await addGarment(f, job)
-        added++
-      } catch (e) {
-        failed.push(`${f.name}: ${explain(e)}`)
-      }
-    }
-    setProgress(null)
-    if (failed.length) setProblem(failed.join('\n'))
-    // With a key the AI fills them in, so there is nothing to ask.
-    else if (added && !job) go('sort')
-  }
 
   if (!all) return <Waiting title="Wardrobe" />
 
@@ -129,11 +108,11 @@ export function WardrobeScreen() {
   const addButtons = (
     <div className="add">
       {canTakePhotos() && (
-        <PickPhotos camera onPick={add} disabled={!!progress}>
+        <PickPhotos camera onPick={addPhotos} disabled={!!progress}>
           Take photo
         </PickPhotos>
       )}
-      <PickPhotos many onPick={add} disabled={!!progress} className="btn main">
+      <PickPhotos many onPick={addPhotos} disabled={!!progress} className="btn main">
         {progress ?? 'Add photos'}
       </PickPhotos>
     </div>
@@ -142,13 +121,7 @@ export function WardrobeScreen() {
   return (
     <>
       <Bar title="Wardrobe">
-        <button className="icon" onClick={() => go('settings')} aria-label="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 7h9m5 0h2M4 17h2m5 0h9" />
-            <circle cx="15.5" cy="7" r="2.5" />
-            <circle cx="8.5" cy="17" r="2.5" />
-          </svg>
-        </button>
+        <SettingsButton />
       </Bar>
       {!all.length ? (
         <main className="empty">
@@ -278,6 +251,11 @@ export function WardrobeScreen() {
               <b>Continue</b>
             </button>
           )}
+          {progress && (
+            <p className="notice" role="status">
+              <span>{progress}</span>
+            </p>
+          )}
           {problem && <p className="problem">{problem}</p>}
           {shown.length ? (
             <ul className="grid">
@@ -293,7 +271,6 @@ export function WardrobeScreen() {
               </button>
             </div>
           )}
-          {addButtons}
         </main>
       )}
     </>

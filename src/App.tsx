@@ -8,6 +8,8 @@ import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { DuplicatesScreen } from './Items'
+import { Nav } from './Nav'
+import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
 import { SettingsScreen } from './Settings'
@@ -42,8 +44,10 @@ export function App() {
 
 function Screen() {
   const [screen, id, view] = useRoute()
+  const main = !screen || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' ? 'outfits' : null
   return (
     <>
+      {main && <Nav on={main} />}
       {screen === 'garment' && id ? (
         <GarmentScreen key={id} id={id} view={view} />
       ) : screen === 'sort' ? (
@@ -54,6 +58,12 @@ function Screen() {
         <PairScreen code={id} />
       ) : screen === 'duplicates' ? (
         <DuplicatesScreen />
+      ) : screen === 'outfits' ? (
+        <OutfitsScreen />
+      ) : screen === 'outfit' && id ? (
+        <OutfitScreen key={id} id={id} />
+      ) : screen === 'create' ? (
+        <CreateScreen key={`${id}/${view}`} id={id} vary={view === 'vary'} />
       ) : screen === 'tags' ? (
         <TagsScreen />
       ) : screen === 'settings' ? (
@@ -68,8 +78,8 @@ function Screen() {
 function NoticeBar() {
   const n = useNotice()
   const here = useRoute().join('/')
-  // Not needed by someone who is already looking at the item
-  if (!n || here.startsWith(n.to)) return null
+  // Not needed by someone who is already looking at the item, and in the way while making an outfit
+  if (!n || here.startsWith(n.to) || here.startsWith('create')) return null
   return (
     <div className="update notice-bar" role="status">
       <span>{n.text}</span>

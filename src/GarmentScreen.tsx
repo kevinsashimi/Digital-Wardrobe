@@ -9,6 +9,7 @@ import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Heart, Photo, Swatch, Turn } from './ui'
 import { Viewer, type Shot } from './Viewer'
+import { Wear } from './Wear'
 
 /** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
 export function GarmentScreen({ id, view }: { id: string; view?: string }) {
@@ -90,6 +91,9 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
           </button>
         </div>
         <ItemWork g={g} />
+      </section>
+      <Wear g={g} />
+      <section className="about more-facts">
         <Facts g={g} />
       </section>
     </main>

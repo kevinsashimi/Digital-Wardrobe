@@ -172,6 +172,23 @@ Categories: Tops, Bottoms, One-pieces, Outerwear, Shoes, Accessories.
 A flat-lay is missing, waiting to be checked, or accepted. AI work on a garment is
 queued, working or failed.
 
+## Outfits as built
+
+Two main screens, Wardrobe and Outfits, with a + between them for photos and new
+outfits. The bar is at the bottom of a phone and at the top of anything wider.
+
+- **On an item**: whole outfits around it. Swipe for the next, tap a piece to swap
+  only that one, save the good ones. Outfits it is in already are listed below.
+- **Outfits**: an idea for today, all saved outfits, and a mix-and-match maker with
+  a row for each place. Rows can be locked while chance does the rest.
+- **Rules** are in `src/match.ts`, with their own checks in `tests/check_match.mjs`:
+  how dressy each type is, colours, bold patterns, warmth, occasions, and pairs that
+  never go together. Something worn is kept out of work, smart and formal. No AI and
+  no connection.
+- An item that is deleted leaves a gap in its outfits.
+
+Not built yet: weather, learning from ideas that were turned down, what was worn when.
+
 ## Outfit picker
 
 Rules on the device, with no AI, so it is instant, free and works offline.

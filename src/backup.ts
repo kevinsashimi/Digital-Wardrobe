@@ -3,14 +3,14 @@ import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
   CATEGORIES, COLOURS, CONDITIONS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey, typeIn,
-  type Category, type Colour, type Condition, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
+  type Category, type Colour, type Condition, type Detail, type Garment, type Occasion, type Outfit, type Pattern, type Picture, type View, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition
-const FORMAT = 7
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits
+const FORMAT = 8
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
@@ -33,7 +33,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
         name: 'manifest.json',
         read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted).length }),
       },
-      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray() }) },
+      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits: await db.outfits.toArray() }) },
       ...ids.map((id) => ({
         name: imageName(id),
         read: async () => {
@@ -53,6 +53,7 @@ export interface Opened {
   items: number
   garments: Garment[]
   tags: { key: string; name: string }[]
+  outfits: Outfit[]
   files: Map<string, ZipFile>
 }
 
@@ -78,7 +79,8 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   }
   // Backups from before there were tags have none.
   const tags = names(data.tags?.map?.((t: any) => t?.name)).map((name) => ({ key: tagKey(name), name }))
-  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, tags, files }
+  const outfits = data.outfits === undefined ? [] : Array.isArray(data.outfits) ? data.outfits.map(checkedOutfit) : damaged()
+  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, tags, outfits, files }
 }
 
 /** Tags, each once and as the app would have written them */
@@ -86,6 +88,25 @@ function names(found: unknown): string[] {
   if (!Array.isArray(found)) return []
   const all = found.filter((t) => typeof t === 'string').map(cleanTag).filter(Boolean)
   return [...new Map(all.map((t) => [tagKey(t), t])).values()]
+}
+
+const damaged = (): never => {
+  throw new Error('This backup is damaged or incomplete.')
+}
+function checkedOutfit(x: any): Outfit {
+  const id = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : damaged())
+  const time = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : damaged())
+  if (!Array.isArray(x?.items) || x.items.length > 20) damaged()
+  return {
+    id: id(x.id),
+    name: String(x.name ?? '').slice(0, 40),
+    items: x.items.map(id),
+    occasions: (Object.keys(OCCASIONS) as Occasion[]).filter((o) => Array.isArray(x.occasions) && x.occasions.includes(o)),
+    favourite: x.favourite === true,
+    created: time(x.created),
+    updated: time(x.updated),
+    deleted: x.deleted == null ? null : time(x.deleted),
+  }
 }
 
 /** Accepts a stored garment, and nothing the app would not understand. */
@@ -147,6 +168,8 @@ export interface Outcome {
   changed: number
   removed: number
   kept: number
+  /** Outfits that are new or different now */
+  outfits: number
 }
 
 /**
@@ -176,8 +199,8 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       )
       await db.images.bulkPut(rows)
     }
-    return await db.transaction('rw', db.garments, db.images, db.tags, async () => {
-      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0 }
+    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits], async () => {
+      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0 }
       const alive = (g?: Garment) => !!g && !g.deleted
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
       const next = how === 'replace' ? new Map<string, Garment>() : new Map(now)
@@ -195,6 +218,12 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       }
       for (const [id, g] of now) if (!next.has(id) && alive(g)) out.removed++
       if (how === 'replace') await Promise.all([db.garments.clear(), db.tags.clear()])
+      const mine = new Map((await db.outfits.toArray()).map((o) => [o.id, o]))
+      if (how === 'replace') await db.outfits.clear()
+      const theirs = b.outfits.filter((o) => how === 'replace' || !mine.has(o.id) || o.updated > mine.get(o.id)!.updated)
+      await db.outfits.bulkPut(theirs)
+      out.outfits = theirs.filter((o) => mine.get(o.id)?.updated !== o.updated && !(o.deleted && (mine.get(o.id)?.deleted ?? 1))).length
+      if (how === 'replace') out.outfits += [...mine.values()].filter((o) => !o.deleted && !theirs.some((t) => t.id === o.id)).length
       const known = new Set(await db.tags.toCollection().primaryKeys())
       await db.tags.bulkPut(b.tags.filter((t) => !known.has(t.key)))
       await db.garments.bulkPut([...next.values()])

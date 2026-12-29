@@ -151,6 +151,13 @@ export const Heart = ({ full }: { full: boolean }) => (
   </svg>
 )
 
+/** For what is left to chance */
+export const Chance = () => (
+  <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+    <path d="M3 7h3.500c5 0 6 10 11 10H21m-3-3 3 3-3 3M3 17h3.500c1.700 0 2.900-1.200 3.900-2.800M13.500 9.700c1-1.500 2.200-2.700 4-2.700H21m-3-3 3 3-3 3" />
+  </svg>
+)
+
 export const Swatch = ({ colour }: { colour: Colour }) => (
   <i className="swatch" style={{ background: COLOURS[colour][1] }} aria-hidden="true" />
 )

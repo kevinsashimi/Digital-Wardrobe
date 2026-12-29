@@ -273,6 +273,19 @@ export function brandsOf(garments: Garment[]): Brand[] {
   return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
+export interface Outfit {
+  id: string
+  name: string
+  /** Ids of garments. One that is no longer there leaves a gap. */
+  items: string[]
+  occasions: Occasion[]
+  favourite: boolean
+  created: number
+  updated: number
+  /** Kept as a mark when deleted, so that merging a backup does not bring it back */
+  deleted: number | null
+}
+
 export interface Tag {
   key: string
   name: string

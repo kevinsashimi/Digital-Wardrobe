@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import {
   DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, nameCase, photosOf, tagKey, toFillIn, toRenew,
-  type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
+  type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import { inTime } from './time'
@@ -12,6 +12,7 @@ class WardrobeDB extends Dexie {
   images!: Table<StoredImage, string>
   /** Tags the owner has made. Kept apart from the clothes, so that one nobody wears yet is not lost. */
   tags!: Table<{ key: string; name: string }, string>
+  outfits!: Table<Outfit, string>
   /** Settings for this device only, the AI key included. Never part of a backup. */
   device!: Table<{ id: string; value: unknown }, string>
 
@@ -75,6 +76,7 @@ class WardrobeDB extends Dexie {
         g.condition ??= null
       }),
     )
+    this.version(11).stores({ outfits: 'id' })
   }
 }
 
@@ -162,6 +164,20 @@ export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
     }
     g.asked = true
   })
+
+// --- Outfits ---
+
+export const liveOutfits = async () => (await db.outfits.filter((o) => !o.deleted).toArray()).sort((a, b) => b.created - a.created)
+
+export async function addOutfit(o: Pick<Outfit, 'name' | 'items' | 'occasions'>): Promise<Outfit> {
+  const now = Date.now()
+  const made: Outfit = { ...o, id: crypto.randomUUID(), favourite: false, created: now, updated: now, deleted: null }
+  await inTime(Promise.resolve(db.outfits.add(made)), 20_000, 'saving')
+  return made
+}
+export const editOutfit = (id: string, change: Partial<Pick<Outfit, 'name' | 'items' | 'occasions' | 'favourite'>>) =>
+  db.outfits.update(id, { ...change, updated: Date.now() })
+export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
 
 // --- Tags ---
 
