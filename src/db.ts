@@ -141,11 +141,14 @@ export const editGarment = (id: string, edit: Editable) =>
     g.edited = [...new Set([...g.edited, ...DETAILS.filter((d) => d in edit || (d === 'category' && edit.type))])]
   })
 
-/** Fills in what the AI saw, except anything the owner has set. */
+/** An answer the AI did not have. "Not good in the rain" is one it did have. */
+const nothing = (v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length)
+
+/** Fills in what the AI saw, except anything the owner has set. Nothing is emptied. */
 export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
   change(id, (g) => {
     const before = g.category
-    for (const d of DETAILS) if (d !== 'type' && d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
+    for (const d of DETAILS) if (d !== 'type' && d in seen && !g.edited.includes(d) && !(nothing(seen[d]) && !nothing(g[d]))) Object.assign(g, { [d]: seen[d] })
     // The AI's type is of no use when the owner says it is something else altogether.
     if (!g.edited.includes('type')) {
       if (seen.type && seen.category === g.category) g.type = seen.type
@@ -242,6 +245,16 @@ export const lookAgain = () =>
   db.garments.toCollection().modify((g) => {
     const p = toRenew(g)
     if (p) p.job = { kind: 'details', fill: true, renew: true, state: 'queued' }
+  })
+
+/**
+ * Asks for all details. With `everything` the owner gives up their own choices, but not a name they typed. The old
+ * ones stay until there are new ones, and what is set in the meantime counts as the owner's again.
+ */
+export const askAi = (id: string, full: string, everything: boolean) =>
+  changePhoto(id, full, (p, g) => {
+    if (everything) g.edited = g.edited.filter((d) => d === 'name' && g.name.trim())
+    p.job = { kind: 'details', fill: true, state: 'queued' }
   })
 
 export const setView = (id: string, full: string, view: View) =>

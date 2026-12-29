@@ -332,3 +332,6 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .tag-list small { display: block; font-size: 14px; font-weight: 400; color: var(--mute); }
 .tag-list .link { flex: none; }
 .tag-list .link.danger { color: var(--bad); }
+
+.btn.ai { gap: 9px; border-color: var(--denim); color: var(--denim); }
+.btn.ai svg { width: 23px; fill: currentColor; }

@@ -487,6 +487,44 @@ const checks = [
     assert.deepEqual(saved, ['Navy Striped Tee / tops / tanktop / lightblue / textured / 1 / home,outdoor / 1', 'my best tee / tops / polo / lightblue / textured / 1 / casual,sport / 1'])
     assert.equal(pc.sent.length, 4)
   }],
+  ['AI by PC: fills in from the edit page, all of it or only what the owner has not set', async (box) => {
+    const pc = await standInPc(box)
+    pc.finish = true
+    const page = await box.page()
+    await page.goto(url)
+    await add(page)
+    for (const b of ['Bottoms', 'Jeans', 'Grey', 'Work', 'Done']) await button(page, b).click()
+    await connect(page)
+    await page.locator('.grid a').click()
+    await button(page, 'Edit').click()
+    await page.getByLabel('Brand', { exact: true }).fill('Uniqlo')
+    const on = async (...want) => {
+      for (const b of want) await page.waitForFunction((n) => [...document.querySelectorAll('.chips [aria-pressed=true]')].some((x) => x.textContent === n), b)
+    }
+    const ai = button(page, 'Fill in with AI')
+    await shot(page, 'fill-in')
+    await ai.click()
+    await shot(page, 'fill-in-ask')
+    await page.locator('dialog.menu').getByRole('button', { name: 'Cancel' }).click()
+    await wait(200)
+    assert.equal(pc.sent.length, 0)
+    await ai.click()
+    await page.getByRole('button', { name: /Only what I have not set/ }).click()
+    await on('Bottoms', 'Jeans', 'Grey', 'Work', 'Light', 'Stripes')
+    await ai.click() // back when it is done
+    pc.finish = false
+    await page.getByRole('button', { name: /^Everything/ }).click()
+    await page.getByText('Filling in the details').waitFor()
+    await on('Bottoms', 'Jeans', 'Grey') // the old choices stay until there are new ones
+    await button(page, 'Warm').click() // set while the AI is at work, so it is the owner's
+    await wait(200)
+    pc.finish = true
+    await on('Tops', 'T-shirt', 'Navy', 'White', 'Casual', 'Warm')
+    assert.equal(await button(page, 'Grey').getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.getByLabel('Name').inputValue(), 'Navy Striped Tee')
+    assert.equal(await page.getByLabel('Brand', { exact: true }).inputValue(), 'Uniqlo')
+    assert.equal(pc.sent.length, 2)
+  }],
   ['AI: suggests a name for an item that was filled in by hand', async (box) => {
     await standIn(box)
     const page = await box.page()

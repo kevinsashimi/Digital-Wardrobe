@@ -27,6 +27,7 @@ export function EditScreen({ g }: { g: Garment }) {
           <FlatlayTools g={g} />
         </section>
         <section className="details">
+          <ItemWork g={g} editing />
           <label className="field" key={isFilling(g) ? 'waiting' : 'filled'}>
             Name
             <input
@@ -37,7 +38,6 @@ export function EditScreen({ g }: { g: Garment }) {
               onChange={(e) => save({ name: e.target.value })}
             />
           </label>
-          <ItemWork g={g} />
           <Details g={g} save={save} />
           <p className="saved">Changes are saved as you make them.</p>
           <button

@@ -1,11 +1,12 @@
-import { dismissJob, setJob } from './db'
+import { choose } from './ask'
+import { askAi, dismissJob, setJob } from './db'
 import { hasAi, useDevice } from './device'
 import { mainPhoto, needsDetails, willRetry, type Garment } from './model'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
 /** What is being done for an item, and what went wrong. Shown on its page and while editing it. */
-export function ItemWork({ g }: { g: Garment }) {
+export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean }) {
   const device = useDevice()
   const online = useOnline()
   const pcProblem = usePcProblem()
@@ -17,6 +18,18 @@ export function ItemWork({ g }: { g: Garment }) {
   const what = filling && drawing ? 'details and flat-lay' : filling ? 'details' : 'flat-lay'
   const missing = needsDetails(g)
   const source = mainPhoto(g)
+
+  async function fillIn() {
+    // Only choices of the owner's are worth a question.
+    const own = g.edited.some((d) => d !== 'name')
+    const what = !own
+      ? 'rest'
+      : await choose('What should the AI fill in?', [
+          { value: 'everything', label: 'Everything', text: 'It replaces your own choices too. A name you typed, the brand and tags stay.' },
+          { value: 'rest', label: 'Only what I have not set', text: 'Your own choices stay as they are.' },
+        ])
+    if (what && source) await askAi(g.id, source.full, what === 'everything')
+  }
 
   return (
     <>
@@ -67,12 +80,19 @@ export function ItemWork({ g }: { g: Garment }) {
           </div>
         )
       })}
-      {/* A name can be missing on its own, on an item that was filled in by hand. */}
-      {hasAi(device) && source && !source.job && (missing || !g.name.trim()) && (
+      {hasAi(device) && source && !source.job && (editing ? (
+        <button className="btn ai" onClick={fillIn}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 4l1.900 5.100L17 11l-5.100 1.900L10 18l-1.900-5.100L3 11l5.100-1.900ZM18.500 14.500l.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9Z" />
+          </svg>
+          Fill in with AI
+        </button>
+      ) : (missing || !g.name.trim()) && (
+        // A name can be missing on its own, on an item that was filled in by hand.
         <button className="btn" onClick={() => setJob(g.id, source.full, { kind: 'details', fill: true, state: 'queued' })}>
           {missing ? 'Fill in the missing details' : 'Suggest a name'}
         </button>
-      )}
+      ))}
     </>
   )
 }
