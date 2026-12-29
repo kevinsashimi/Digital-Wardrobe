@@ -126,10 +126,11 @@ class Failed(Exception):
     """This photo did not work. The owner is told why."""
 
 
-def hermes(config, path, body=None, timeout=20, job=None):
+def hermes(config, path, body=None, timeout=20, job=None, step=''):
     headers = {'Authorization': f"Bearer {config['hermes_key']}", 'Content-Type': 'application/json'}
     if job:
-        headers['Idempotency-Key'] = f"wardrobe-{job['id']}-{job['tries']}"
+        # One key for each request. A photo can need two, and Hermes refuses a key it knows from another request.
+        headers['Idempotency-Key'] = f"wardrobe-{job['id']}-{job['tries']}-{step}"
     request = urllib.request.Request(config['hermes_url'].rstrip('/') + path, headers=headers,
                                      data=json.dumps(body).encode() if body is not None else None)
     try:
@@ -150,11 +151,11 @@ def hermes(config, path, body=None, timeout=20, job=None):
         raise Away('Hermes is not running on the PC.')
 
 
-def ask(config, job, text, photo):
+def ask(config, job, step, text, photo):
     url = 'data:image/jpeg;base64,' + base64.b64encode(photo).decode()
     body = {'model': 'hermes-agent', 'stream': False, 'messages': [{'role': 'user', 'content': [
         {'type': 'text', 'text': text}, {'type': 'image_url', 'image_url': {'url': url}}]}]}
-    answer = hermes(config, '/chat/completions', body, timeout=900, job=job)
+    answer = hermes(config, '/chat/completions', body, timeout=900, job=job, step=step)
     try:
         choice = answer['choices'][0]
         content = choice['message']['content'] or ''
@@ -172,7 +173,7 @@ def describe(config, job, photo):
         '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
-    content = ask(config, job, text, photo)
+    content = ask(config, job, 'describe', text, photo)
     for start in (m.start() for m in re.finditer(r'\{', content)):
         try:
             found, _ = json.JSONDecoder().raw_decode(content[start:])
@@ -188,12 +189,14 @@ MEDIA = re.compile(r'MEDIA:\s*[`"\']?([^\n`"\']+?\.(?:png|jpe?g|webp))', re.I)
 
 
 def draw(config, job, photo, path):
-    text = (f'Make one picture with the image_generate tool. Pass image_url="{path}" so that it edits that photo, '
-            f'which is the one attached here. Use aspect_ratio="portrait" and exactly this prompt:\n\n{PROMPTS["flatlay"]}\n\n'
-            'Never draw the garment without passing the photo. Make only one picture. '
+    # Hermes keeps a copy of what is attached, and names it. The agent should not have to choose between two places.
+    text = (f'Make one picture with the image_generate tool, so that it edits the photo attached here. As image_url, pass '
+            f'the path that follows "Image attached at:". Only if there is no such line, pass image_url="{path}", '
+            f'which is the same photo. Use aspect_ratio="portrait" and exactly this prompt:\n\n{PROMPTS["flatlay"]}\n\n'
+            'Never draw the item without passing the photo. Make only one picture. '
             'Then reply with exactly one line: MEDIA: followed by the full path of the finished picture. '
             'If it did not work, reply with one short sentence saying why.')
-    content = ask(config, job, text, photo)
+    content = ask(config, job, 'draw', text, photo)
     inline = PICTURE.search(content)
     if inline:
         return check_picture(base64.b64decode(inline.group(1)))

@@ -137,7 +137,7 @@ const checks = [
     const [, ask] = ai.bodies.find(([k]) => k === 'details')
     assert.equal(JSON.parse(ask).model, 'gpt-6-luna')
     const [, form] = ai.bodies.find(([k]) => k === 'flatlay')
-    for (const part of ['gpt-image-2.6-sunburst', 'name="image[]"', 'Recreate this exact garment']) assert(form.includes(part), part)
+    for (const part of ['gpt-image-2.6-sunburst', 'name="image[]"', 'Recreate this exact item']) assert(form.includes(part), part)
     await page.goto(`${url}#/settings`)
     await page.getByText('US$0.05').waitFor()
   }],

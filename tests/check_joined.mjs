@@ -9,9 +9,14 @@ import assert from 'node:assert/strict'
 import { add, check, finish, png, url } from './lib.mjs'
 
 const seen = []
+const keys = new Map()
 const hermes = createServer(async (req, res) => {
   let body = ''
   for await (const part of req) body += part
+  // Like Hermes: the same key with another request is refused.
+  const key = req.headers['idempotency-key']
+  if (keys.has(key) && keys.get(key) !== body) return res.writeHead(409).end('{"error":{"message":"admission_conflict"}}')
+  keys.set(key, body)
   const ask = JSON.parse(body).messages[0].content
   const path = ask[0].text.match(/image_url="(.+?)"/)?.[1]
   seen.push({ path, same: path && ask[1].image_url.url.endsWith((await readFile(path)).toString('base64')) })

@@ -13,7 +13,7 @@ import helper as h
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'picture'
 JPEG = b'\xff\xd8\xff' + b'photo'
-asked, mode = [], {'is': 'ok'}
+asked, mode, keys = [], {'is': 'ok'}, {}
 
 
 class Hermes(BaseHTTPRequestHandler):
@@ -27,6 +27,9 @@ class Hermes(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         asked.append((self.headers['Authorization'], self.headers['Idempotency-Key'], body))
         text = body['messages'][0]['content'][0]['text']
+        # Like Hermes: a key names one request, and the same key with another request is refused.
+        if keys.setdefault(self.headers['Idempotency-Key'], body) != body:
+            return self.answer(409, {'error': {'message': 'admission_conflict', 'code': 'admission_conflict'}})
         if mode['is'] == 'busy':
             return self.answer(503, {})
         if mode['is'] == 'key':
@@ -113,6 +116,7 @@ test('knows whether the helper that runs is this version', h.check(config) is Tr
 import subprocess
 old = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, "pc-helper"); import helper as h; h.PORT={server.server_port}; h.VERSION="newer"; print(h.check({config!r}))'], capture_output=True, text=True).stdout
 test('says so when an old helper still answers', 'OLD helper' in old and old.strip().endswith('False'))
+test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw')) for k in keys))
 test('says what it can do', 'photo' in json.loads(call('GET', '/hello')[1])['kinds'])
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
