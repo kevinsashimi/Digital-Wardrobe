@@ -49,7 +49,7 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
                       : `Making the ${what}. This can take a few minutes. ${device?.pc ? 'You can close the app.' : 'Keep the app open.'}`}
             {filling &&
               (busy.some((p) => p.job!.everything)
-                ? ' Your earlier choices will be replaced. Changes you make now are kept.'
+                ? ' Anything you set yourself will be replaced.'
                 : ' Anything you set yourself is kept.')}
           </p>
         </div>
