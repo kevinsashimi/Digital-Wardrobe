@@ -1,57 +1,39 @@
-import { useRef, useState } from 'react'
-import { ask } from './ask'
+import { useId, useRef, useState } from 'react'
+import { ask, choose, type Option } from './ask'
 import { addTag, db, deleteTag, liveGarments, renameTag, setTags } from './db'
 import { TAG_LENGTH, cleanTag, tagKey, tagsOf, type Garment, type Tag } from './model'
+import { back, go } from './router'
 import { useStored } from './store'
-import { Chips, explain, toggle } from './ui'
+import { Waiting } from './Trouble'
+import { Bar, Chips, explain, toggle } from './ui'
+import { showTag } from './Wardrobe'
 
 /** Every tag the owner has made, with the number of items that have it */
 export const useTags = (): Tag[] | undefined => useStored(async () => tagsOf(await liveGarments(), await db.tags.toArray()))
 
-/** The tags of one item. The + makes a new one, which every other item can then have too. */
+/** So many are offered at once besides those that are chosen. The rest is a tap or a few letters away. */
+const FEW = 8
+export const mostUsed = (tags: Tag[]) => [...tags].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, FEW)
+
+/** The tags of one item. The + makes a new one, or finds one that is not shown. */
 export function TagField({ g }: { g: Garment }) {
   const tags = useTags()
   const [adding, setAdding] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  // What is shown once stays, so that nothing jumps away from under the finger.
+  const shown = useRef<Set<string>>(null)
   const mine = g.tags.map(tagKey)
-
-  async function add() {
-    const typed = input.current?.value ?? ''
-    if (input.current) input.current.value = ''
-    for (const t of typed.split(',')) await addTag(g.id, t)
-  }
+  if (tags && !shown.current) shown.current = new Set(mostUsed(tags.filter((t) => !mine.includes(t.key))).map((t) => t.key))
+  mine.forEach((k) => shown.current?.add(k))
 
   return (
     <Chips
       label="Tags"
-      options={(tags ?? []).map((t) => [t.key, t.name])}
+      options={(tags ?? []).filter((t) => shown.current?.has(t.key)).map((t) => [t.key, t.name])}
       chosen={mine}
       onToggle={(k) => setTags(g.id, toggle(mine, k))}
       more={
         adding ? (
-          <span className="tag-new">
-            <input
-              ref={input}
-              autoFocus
-              aria-label="New tag"
-              placeholder="New tag"
-              maxLength={TAG_LENGTH * 3}
-              autoComplete="off"
-              enterKeyHint="done"
-              // Leaving the field keeps what was typed, like everywhere else on this page.
-              onBlur={() => add().then(() => setAdding(false))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') add()
-                if (e.key === 'Escape') {
-                  e.currentTarget.value = ''
-                  setAdding(false)
-                }
-              }}
-            />
-            <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={add}>
-              Add
-            </button>
-          </span>
+          <NewTag known={(tags ?? []).filter((t) => !mine.includes(t.key))} add={(name) => addTag(g.id, name)} onClose={() => setAdding(false)} />
         ) : (
           <button type="button" className="tag-plus" aria-label="Add a tag" onClick={() => setAdding(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -64,14 +46,110 @@ export function TagField({ g }: { g: Garment }) {
   )
 }
 
+function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => Promise<void>; onClose: () => void }) {
+  const [text, setText] = useState('')
+  const [marked, setMarked] = useState(-1)
+  const list = useId()
+  // Several can be typed with commas. Offers go with the last one.
+  const typed = tagKey(text.split(',').pop()!)
+  const offers = mostUsed(known.filter((t) => t.key.includes(typed)))
+
+  const write = (value: string) => {
+    setText(value)
+    setMarked(-1)
+  }
+  async function addAll(names: string[]) {
+    write('')
+    for (const n of names) await add(n)
+  }
+  const take = (t: Tag) => addAll([...text.split(',').slice(0, -1), t.name])
+
+  return (
+    <span className="tag-new">
+      <input
+        autoFocus
+        role="combobox"
+        aria-label="New tag"
+        aria-expanded={offers.length > 0}
+        aria-controls={list}
+        aria-autocomplete="list"
+        aria-activedescendant={marked >= 0 ? `${list}-${marked}` : undefined}
+        placeholder="New tag"
+        value={text}
+        maxLength={TAG_LENGTH * 3}
+        autoComplete="off"
+        enterKeyHint="done"
+        onChange={(e) => write(e.target.value)}
+        // Leaving the field keeps what was typed, like everywhere else on this page.
+        onBlur={() => addAll(text.split(',')).then(onClose)}
+        onKeyDown={(e) => {
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && offers.length) {
+            e.preventDefault()
+            setMarked((marked + (e.key === 'ArrowDown' ? 1 : marked < 0 ? 0 : -1) + offers.length) % offers.length)
+          } else if (e.key === 'Enter') {
+            if (offers[marked]) take(offers[marked])
+            else addAll(text.split(','))
+          } else if (e.key === 'Escape') {
+            write('')
+            onClose()
+          }
+        }}
+      />
+      <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => addAll(text.split(','))}>
+        Add
+      </button>
+      {offers.length > 0 && (
+        <ul id={list} role="listbox" aria-label="Tags you have made">
+          {offers.map((t, i) => (
+            <li key={t.key} id={`${list}-${i}`} role="option" aria-selected={i === marked} onPointerDown={(e) => e.preventDefault()} onClick={() => take(t)}>
+              {t.name}
+              <span>{items(t.count)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  )
+}
+
 const items = (n: number) => (n === 1 ? '1 item' : `${n} items`)
 
-/** Renaming and deleting, for every item at once */
 export function TagSettings() {
   const tags = useTags()
+  if (!tags) return null
+  return (
+    <section>
+      <h2>Tags</h2>
+      {tags.length ? (
+        <>
+          <button className="btn" onClick={() => go('tags')}>
+            Manage tags ({tags.length})
+          </button>
+          <p>Rename or delete your tags.</p>
+        </>
+      ) : (
+        <p>You have no tags yet. Add them while editing an item, and filter by them in your wardrobe.</p>
+      )}
+    </section>
+  )
+}
+
+type Order = 'name' | 'used'
+let lastOrder: Order = 'name'
+
+/** All tags on a page of their own, so that Settings stays short */
+export function TagsScreen() {
+  const tags = useTags()
+  const [order, setOrder] = useState(lastOrder)
+  const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  if (!tags) return null
+  const leave = () => back('settings')
+  if (!tags) return <Waiting title="Tags" onBack={leave} />
+
+  const wanted = tagKey(search)
+  const list = tags.filter((t) => t.key.includes(wanted))
+  if (order === 'used') list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   async function rename(t: Tag, typed: string) {
     const name = cleanTag(typed)
@@ -87,12 +165,51 @@ export function TagSettings() {
     }
   }
 
+  async function menu(t: Tag) {
+    const options: Option<'show' | 'rename' | 'delete'>[] = [
+      { value: 'rename', label: 'Rename' },
+      { value: 'delete', label: 'Delete', danger: true },
+    ]
+    if (t.count) options.unshift({ value: 'show', label: 'Show items' })
+    const chosen = await choose(t.name, options)
+    setProblem(null)
+    if (chosen === 'show') {
+      showTag(t.key)
+      go('')
+    }
+    if (chosen === 'rename') setEditing(t.key)
+    if (chosen !== 'delete') return
+    const sure = await ask({
+      title: `Delete the tag “${t.name}”?`,
+      text: t.count ? `It will be removed from ${items(t.count)}. The items themselves will stay.` : 'No item has it.',
+      yes: 'Delete',
+      danger: true,
+    })
+    if (sure) await deleteTag(t.key)
+  }
+
   return (
-    <section>
-      <h2>Tags</h2>
-      {tags.length ? (
+    <>
+      <Bar title="Tags" onBack={leave} />
+      <main className="tags-page">
+        {!tags.length && <p>You have no tags yet. Add them while editing an item, and filter by them in your wardrobe.</p>}
+        {tags.length > 10 && (
+          <input type="search" aria-label="Search tags" placeholder="Search tags" value={search} autoComplete="off" onChange={(e) => setSearch(e.target.value)} />
+        )}
+        {tags.length > 1 && (
+          <Chips
+            label="Sort by"
+            options={[
+              ['name', 'Name'],
+              ['used', 'Most used'],
+            ]}
+            chosen={[order]}
+            onToggle={(o) => setOrder((lastOrder = o))}
+          />
+        )}
+        {problem && <p className="problem">{problem}</p>}
         <ul className="tag-list">
-          {tags.map((t) => (
+          {list.map((t) => (
             <li key={t.key}>
               {editing === t.key ? (
                 <form
@@ -108,37 +225,16 @@ export function TagSettings() {
                   </button>
                 </form>
               ) : (
-                <>
-                  <span>
-                    {t.name}
-                    <small>{items(t.count)}</small>
-                  </span>
-                  <button className="link" aria-label={`Rename ${t.name}`} onClick={() => (setProblem(null), setEditing(t.key))}>
-                    Rename
-                  </button>
-                  <button
-                    className="link danger"
-                    aria-label={`Delete ${t.name}`}
-                    onClick={async () =>
-                      (await ask({
-                        title: `Delete the tag “${t.name}”?`,
-                        text: t.count ? `It will be removed from ${items(t.count)}. The items themselves will stay.` : 'No item has it.',
-                        yes: 'Delete',
-                        danger: true,
-                      })) && deleteTag(t.key)
-                    }
-                  >
-                    Delete
-                  </button>
-                </>
+                <button onClick={() => menu(t)}>
+                  <span>{t.name}</span>
+                  <small>{items(t.count)}</small>
+                </button>
               )}
             </li>
           ))}
         </ul>
-      ) : (
-        <p>You have no tags yet. Add them while editing an item, and filter by them in your wardrobe.</p>
-      )}
-      {problem && <p className="problem">{problem}</p>}
-    </section>
+        {tags.length > 0 && !list.length && <p>No tag matches your search.</p>}
+      </main>
+    </>
   )
 }

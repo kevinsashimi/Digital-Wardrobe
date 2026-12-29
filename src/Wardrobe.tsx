@@ -12,7 +12,7 @@ import { Bar, canTakePhotos, Chips, Heart, Photo, PickPhotos, Swatch, explain, p
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { useStored } from './store'
-import { useTags } from './Tags'
+import { mostUsed, useTags } from './Tags'
 
 interface View {
   category: Category | null
@@ -31,6 +31,12 @@ const everything: View = { category: null, types: [], colours: [], occasions: []
 // Kept outside the screen, so coming back from a garment returns to the same place.
 let lastView = everything
 let lastScroll = 0
+
+/** The next time the wardrobe is shown, it shows only the items with this tag. */
+export function showTag(key: string) {
+  lastView = { ...everything, tags: [key] }
+  lastScroll = 0
+}
 
 function matches(g: Garment, v: View) {
   if (v.only === 'favourites' && !g.favourite) return false
@@ -62,6 +68,7 @@ export function WardrobeScreen() {
     types: picked.types.filter((k) => types.some(([t]) => t === k)),
   }
   const [open, setOpen] = useState(false)
+  const [allTags, setAllTags] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -112,6 +119,8 @@ export function WardrobeScreen() {
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
   const filters = view.types.length + view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
+
+  const few = mostUsed(tags ?? [])
 
   const addButtons = (
     <div className="add">
@@ -202,9 +211,16 @@ export function WardrobeScreen() {
               {!!tags?.length && (
                 <Chips
                   label="Tags"
-                  options={tags.map((t) => [t.key, t.name])}
+                  options={tags.filter((t) => allTags || few.includes(t) || view.tags.includes(t.key)).map((t) => [t.key, t.name])}
                   chosen={view.tags}
                   onToggle={(t) => change({ tags: toggle(view.tags, t) })}
+                  more={
+                    tags.length > few.length && (
+                      <button type="button" className="tag-all" aria-expanded={allTags} onClick={() => setAllTags(!allTags)}>
+                        {allTags ? 'Show fewer' : `Show all (${tags.length})`}
+                      </button>
+                    )
+                  }
                 />
               )}
               <Chips

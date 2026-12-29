@@ -190,10 +190,6 @@ figcaption { margin-top: 6px; color: var(--mute); }
 
 /* Brand suggestions */
 .brand { position: relative; }
-.brand ul { position: absolute; z-index: 6; inset: 100% 0 auto; margin-top: 4px; max-height: 264px; overflow-y: auto; background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px #0003; font-weight: 400; }
-.brand li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; cursor: pointer; }
-.brand li span { color: var(--mute); flex: none; }
-.brand li:hover, .brand li[aria-selected=true] { background: var(--tile); }
 
 /* Full-screen pictures. Always dark, so that both pictures are judged on the same ground. */
 .open { display: block; width: 100%; cursor: zoom-in; }
@@ -322,19 +318,24 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .chips .tag-plus { width: 48px; justify-content: center; padding: 0; border-style: dashed; border-color: var(--mute); color: var(--mute); }
 .tag-plus svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .tag-new { display: flex; gap: 8px; flex: 1 1 220px; max-width: 340px; }
-.tag-new input, .tag-list input { flex: 1; width: 100%; min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--denim); border-radius: 8px; background: var(--bg); }
-.chips .tag-new button { color: var(--denim); font-weight: 600; }
+.tag-new { position: relative; }
+.tag-new input, .tags-page input { flex: 1; width: 100%; min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--denim); border-radius: 8px; background: var(--bg); }
+.tags-page input[type=search] { min-height: 48px; border-color: var(--line); -webkit-appearance: none; appearance: none; }
+.tags-page input::placeholder { color: var(--mute); }
+.chips .tag-new button, .chips .tag-all { color: var(--denim); font-weight: 600; }
+.chips .tag-all { border-color: transparent; padding-inline: 6px; }
 .chips button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
-.tag-list { width: 100%; }
+.brand ul, .tag-new ul { position: absolute; z-index: 6; inset: 100% 0 auto; margin-top: 4px; max-height: 264px; overflow-y: auto; background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px #0003; font-weight: 400; }
+.brand li, .tag-new li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; cursor: pointer; overflow-wrap: anywhere; }
+.brand li span, .tag-new li span { color: var(--mute); flex: none; }
+.brand li:hover, .brand li[aria-selected=true], .tag-new li:hover, .tag-new li[aria-selected=true] { background: var(--tile); }
+.tags-page { display: grid; gap: 18px; max-width: 640px; margin-inline: var(--left) auto; }
 .tag-list li { border-bottom: 1px solid var(--line); }
-.tag-list li, .tag-list form { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 58px; }
-.tag-list li > span { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
-.tag-list small { display: block; font-size: 14px; font-weight: 400; color: var(--mute); }
+.tag-list li > button, .tag-list form { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 48px; text-align: left; }
+.tag-list li > button span { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
+.tag-list small { flex: none; font-size: 15px; color: var(--mute); }
+.tag-list form { padding-block: 4px; }
 .tag-list .link { flex: none; }
-.tag-list .link.danger { color: var(--bad); }
-
-.btn.ai { gap: 9px; border-color: var(--denim); color: var(--denim); }
-.btn.ai svg { width: 23px; fill: currentColor; }
 
 /* Items that may be duplicates */
 .alike { display: grid; gap: 14px; padding-top: 10px; }

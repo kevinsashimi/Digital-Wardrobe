@@ -11,6 +11,7 @@ import { DuplicatesScreen } from './Items'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
 import { SettingsScreen } from './Settings'
+import { TagsScreen } from './Tags'
 import { openStore, useStore } from './store'
 import { Catch, Trouble, Waiting } from './Trouble'
 
@@ -53,6 +54,8 @@ function Screen() {
         <PairScreen code={id} />
       ) : screen === 'duplicates' ? (
         <DuplicatesScreen />
+      ) : screen === 'tags' ? (
+        <TagsScreen />
       ) : screen === 'settings' ? (
         <SettingsScreen />
       ) : (
