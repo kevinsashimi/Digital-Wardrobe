@@ -1,5 +1,8 @@
 import Dexie, { type Table } from 'dexie'
-import { DETAILS, MAX_PHOTOS, pictureCount, type Detail, type Garment, type Job, type JobKind, type PhotoKind, type Picture, type StoredImage } from './model'
+import {
+  DETAILS, MAX_PHOTOS, fromOlder, inOrder, photosOf,
+  type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
+} from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import { inTime } from './time'
 
@@ -17,7 +20,7 @@ class WardrobeDB extends Dexie {
     this.version(2)
       .stores({ device: 'id' })
       .upgrade((t) =>
-        t.table('garments').toCollection().modify((g: Garment) => {
+        t.table('garments').toCollection().modify((g) => {
           g.jobs = { details: null, flatlay: null }
           g.edited = DETAILS.filter((d) => (Array.isArray(g[d]) ? (g[d] as unknown[]).length > 0 : !!g[d]))
         }),
@@ -34,11 +37,17 @@ class WardrobeDB extends Dexie {
         delete g.archived
       }),
     )
-    // An item can have several photos. The one it had becomes its front view.
     this.version(5).upgrade((t) =>
-      t.table('garments').toCollection().modify((g: Garment & { original?: Picture }) => {
-        g.photos = g.original ? [{ ...g.original, kind: 'front' }] : []
+      t.table('garments').toCollection().modify((g) => {
+        g.photos ??= g.original ? [{ ...g.original, kind: 'front' }] : []
         delete g.original
+      }),
+    )
+    // Every photo has its own view and flat-lay, and all pictures are in one list that can be arranged.
+    this.version(6).upgrade((t) =>
+      t.table('garments').toCollection().modify((g) => {
+        Object.assign(g, fromOlder(g))
+        for (const old of ['photos', 'flatlay', 'jobs']) delete g[old]
       }),
     )
   }
@@ -58,13 +67,13 @@ async function save(p: Rendered): Promise<Picture> {
   return ids
 }
 
-const drop = (p: Picture | null) => (p ? db.images.bulkDelete([p.full, p.thumb]) : Promise.resolve())
+const drop = (p: Picture) => db.images.bulkDelete([p.full, p.thumb])
 
-const queued = (ask: JobKind[], kind: JobKind): Job | null => (ask.includes(kind) ? { state: 'queued' } : null)
+const photo = (p: Picture, job: Job | null, mine = false): ItemPicture => ({ ...p, flat: false, view: mine ? 'worn' : null, of: null, mine, job })
 
 /** Saves the photo first. Anything asked of the AI is done later, when there is a connection. */
-export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<string> {
-  const made = await inTime(makePicture(photo), 40_000, 'preparing the picture')
+export async function addGarment(file: Blob, kind: Job['kind'] | null = null): Promise<string> {
+  const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
   const now = Date.now()
   const id = crypto.randomUUID()
   await inBoth(async () => {
@@ -78,10 +87,9 @@ export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<stri
       warmth: null,
       occasions: [],
       rain: false,
-      photos: [{ ...(await save(made)), kind: 'front' }],
-      flatlay: null,
-      pending: null,
-      jobs: { details: queued(ask, 'details'), flatlay: queued(ask, 'flatlay') },
+      pictures: [photo(await save(made), kind && { kind, state: 'queued', fill: true })],
+      pending: [],
+      arranged: false,
       edited: [],
       favourite: false,
       created: now,
@@ -110,78 +118,101 @@ export const editGarment = (id: string, edit: Editable) =>
 export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
   change(id, (g) => {
     for (const d of DETAILS) if (d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
-    g.jobs.details = null
   })
 
-export const setJob = (id: string, kind: JobKind, job: Job | null) =>
+const changePhoto = (id: string, full: string, work: (p: ItemPicture, g: Garment) => void) =>
   change(id, (g) => {
-    g.jobs[kind] = job
+    const p = g.pictures.find((x) => x.full === full && !x.flat)
+    if (p) work(p, g)
   })
 
-/** Holds an imported flat-lay next to the photo until the owner decides. */
-export async function proposeFlatlay(id: string, file: Blob) {
+export const setJob = (id: string, full: string, job: Job | null) =>
+  changePhoto(id, full, (p) => {
+    p.job = job
+  })
+
+export const setView = (id: string, full: string, view: View) =>
+  changePhoto(id, full, (p, g) => {
+    p.view = view
+    for (const f of [...g.pictures, ...g.pending]) if (f.of === full) f.view = view
+    if (!g.arranged) g.pictures = inOrder(g.pictures)
+  })
+
+/** Holds a new flat-lay next to the photo it shows until the owner decides. */
+export async function proposeFlatlay(id: string, file: Blob, of: string | null) {
   const made = await inTime(evenMargins(file).then(makePicture), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That garment no longer exists.')
-    await drop(g.pending)
-    await db.garments.update(id, { pending: await save(made), 'jobs.flatlay': null, updated: Date.now() })
-  })
-}
-
-export const decideFlatlay = (id: string, accept: boolean) =>
-  inBoth(async () => {
-    const g = await db.garments.get(id)
-    if (!g?.pending) return
-    await drop(accept ? g.flatlay : g.pending)
+    const source = g.pictures.find((p) => p.full === of)
+    const older = g.pending.filter((p) => p.of === of)
+    await Promise.all(older.map(drop))
+    const fresh: Fresh = { ...(await save(made)), of: source ? of : null, view: source?.view ?? null }
     await db.garments.update(id, {
-      flatlay: accept ? g.pending : g.flatlay,
-      pending: null,
+      pending: [...g.pending.filter((p) => p.of !== of), fresh],
+      pictures: g.pictures.map((p) => (p === source ? { ...p, job: null } : p)),
       updated: Date.now(),
     })
   })
+}
 
-export const removeFlatlay = (id: string) =>
+export const decideFlatlay = (id: string, full: string, accept: boolean) =>
   inBoth(async () => {
     const g = await db.garments.get(id)
-    if (!g || pictureCount(g) === 1) return
-    await drop(g.flatlay)
-    await db.garments.update(id, { flatlay: null, updated: Date.now() })
+    const fresh = g?.pending.find((p) => p.full === full)
+    if (!g || !fresh) return
+    let pictures = g.pictures
+    if (!accept) await drop(fresh)
+    else {
+      const flat: ItemPicture = { ...fresh, flat: true, mine: false, job: null }
+      const old = pictures.findIndex((p) => p.flat && p.of === fresh.of)
+      if (old >= 0) {
+        await drop(pictures[old])
+        pictures = pictures.with(old, flat)
+      } else if (g.arranged) {
+        const source = pictures.findIndex((p) => p.full === fresh.of)
+        pictures = pictures.toSpliced(source < 0 ? 0 : source, 0, flat)
+      } else pictures = inOrder([...pictures, flat])
+    }
+    await db.garments.update(id, { pictures, pending: g.pending.filter((p) => p !== fresh), updated: Date.now() })
   })
 
-export async function addPhoto(id: string, file: Blob, kind: PhotoKind) {
+/** `mine` keeps the photo on this device: nothing is asked of the AI. */
+export async function addPhoto(id: string, file: Blob, kind: Job['kind'] | null, mine = false) {
   const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That garment no longer exists.')
-    if (g.photos.length >= MAX_PHOTOS) throw new Error(`An item can have ${MAX_PHOTOS} photos.`)
-    const order: PhotoKind[] = ['front', 'back', 'worn', 'other']
-    const photos = [...g.photos, { ...(await save(made)), kind }].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
-    await db.garments.update(id, { photos, updated: Date.now() })
+    if (photosOf(g).length >= MAX_PHOTOS) throw new Error(`An item can have ${MAX_PHOTOS} photos.`)
+    const next = [...g.pictures, photo(await save(made), kind && !mine ? { kind, state: 'queued', fill: false } : null, mine)]
+    await db.garments.update(id, { pictures: g.arranged ? next : inOrder(next), updated: Date.now() })
   })
 }
 
 /** Does nothing if it would leave the item without a picture. */
-export const removePhoto = (id: string, full: string) =>
+export const removePicture = (id: string, full: string) =>
   inBoth(async () => {
     const g = await db.garments.get(id)
-    const gone = g?.photos.find((p) => p.full === full)
-    if (!g || !gone || pictureCount(g) === 1) return
+    const gone = g?.pictures.find((p) => p.full === full)
+    if (!g || !gone || g.pictures.length === 1) return
     await drop(gone)
-    const jobs = { ...g.jobs }
-    // Work that has not started yet can no longer be done without the front view.
-    if (gone.kind === 'front') for (const k of ['details', 'flatlay'] as const) if (jobs[k]?.state !== 'working') jobs[k] = null
-    await db.garments.update(id, { photos: g.photos.filter((p) => p !== gone), jobs, updated: Date.now() })
+    await db.garments.update(id, { pictures: g.pictures.filter((p) => p !== gone), updated: Date.now() })
+  })
+
+export const arrange = (id: string, order: string[]) =>
+  change(id, (g) => {
+    const place = (p: ItemPicture) => (order.includes(p.full) ? order.indexOf(p.full) : order.length)
+    g.pictures = [...g.pictures].sort((a, b) => place(a) - place(b))
+    g.arranged = true
   })
 
 export const deleteGarment = (id: string) =>
   inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g) return
-    await Promise.all([...g.photos.map(drop), drop(g.flatlay), drop(g.pending)])
+    await Promise.all([...g.pictures, ...g.pending].map(drop))
     const now = Date.now()
-    const jobs = { details: null, flatlay: null }
-    await db.garments.update(id, { photos: [], flatlay: null, pending: null, jobs, deleted: now, updated: now })
+    await db.garments.update(id, { pictures: [], pending: [], deleted: now, updated: now })
   })
 
 export const liveGarments = () => db.garments.filter((g) => !g.deleted).toArray()

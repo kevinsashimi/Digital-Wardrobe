@@ -5,8 +5,8 @@
     python helper.py pair      show the link that connects a phone or iPad
     python helper.py newcode   change the connection code, which disconnects every device
 
-It accepts only two requests, "describe this garment" and "make its flat-lay", always with the prompts
-in shared/prompts.json. The key to Hermes stays on this PC. Photos and pictures are deleted once the
+It accepts only requests to describe a garment and to make its flat-lay, always with the prompts in
+shared/prompts.json. The key to Hermes stays on this PC. Photos and pictures are deleted once the
 app has collected them, or after a week. Needs nothing but Python.
 """
 import base64, hmac, json, logging, logging.handlers, os, re, secrets, subprocess, sys, threading, time
@@ -23,7 +23,8 @@ PORT = 8770                    # on this PC only; Tailscale passes requests on t
 PUBLIC_PORT = 8443             # the finance app already uses 443
 MAX_PHOTO = 8_000_000
 KEEP_SECONDS = 7 * 24 * 3600
-KINDS = ('details', 'flatlay')
+# photo: describe it, and if it shows the front or back of a garment, make the flat-lay too
+KINDS = ('details', 'flatlay', 'photo')
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
 log = logging.getLogger('helper')
@@ -103,7 +104,7 @@ class Jobs:
 
     def next(self):
         waiting = [j for j in self.all() if j['state'] == 'queued']
-        return min(waiting, key=lambda j: (j['kind'] != 'details', j['added']), default=None)
+        return min(waiting, key=lambda j: (j['kind'] == 'flatlay', j['added']), default=None)
 
     def clear_old(self):
         for job in self.all():
@@ -162,7 +163,7 @@ def ask(config, job, text, photo):
 
 def describe(config, job, photo):
     text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
-        '{"is_clothing": true, "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|accessories", ' \
+        '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|accessories", ' \
         '"colours": [{"colour": "black|white|grey|beige|brown|navy|blue|green|yellow|orange|red|pink|purple", "share": 90}], ' \
         '"pattern": "plain|stripes|checks|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|sport"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
@@ -257,12 +258,15 @@ class Worker(threading.Thread):
         photo = path.read_bytes()
         began = time.time()
         try:
-            if job['kind'] == 'details':
-                self.jobs.update(job['id'], state='done', result=describe(self.config, job, photo))
-            else:
-                picture = draw(self.config, job, photo, path)
-                self.jobs.picture(job['id']).write_bytes(picture)
-                self.jobs.update(job['id'], state='done')
+            result = job.get('result')
+            if job['kind'] != 'flatlay' and not result:
+                result = describe(self.config, job, photo)
+                self.jobs.update(job['id'], result=result)           # the app can already use it
+            wanted = job['kind'] == 'flatlay' or (
+                job['kind'] == 'photo' and result.get('is_clothing') is not False and result.get('view') in ('front', 'back'))
+            if wanted:
+                self.jobs.picture(job['id']).write_bytes(draw(self.config, job, photo, path))
+            self.jobs.update(job['id'], state='done', picture=wanted)
         except Away:
             self.jobs.update(job['id'], tries=job['tries'] - 1)      # not this photo's fault
             raise
@@ -317,7 +321,7 @@ def make_server(config, jobs, worker, port=PORT):
             if not self.allowed():
                 return
             if self.path == '/hello':
-                return self.reply(200, {'ok': True, 'problem': worker.problem})
+                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS})
             found = JOB.match(self.path)
             job = found and jobs.get(found.group(1))
             if not job:
@@ -328,6 +332,7 @@ def make_server(config, jobs, worker, port=PORT):
                 except FileNotFoundError:
                     return self.reply(404, {'error': 'no picture'})
             self.reply(200, {'state': job['state'], 'note': job.get('note'), 'result': job.get('result'),
+                             'picture': job.get('picture', False),
                              'problem': worker.problem if job['state'] == 'queued' else None})
 
         def do_PUT(self):

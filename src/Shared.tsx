@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
-import { newItemJobs } from './device'
+import { newPhotoJob } from './device'
 import { readInbox, removeFromInbox } from './inbox'
-import { cover, title } from './model'
+import { cover, mainPhoto, title } from './model'
 import { goInstead } from './router'
 import { Waiting } from './Trouble'
 import { Bar, Photo, explain } from './ui'
@@ -62,7 +62,7 @@ export function SharedScreen() {
 
   const single = items.length === 1
   // The garment being worked on is most likely one that has no flat-lay yet.
-  const choices = [...all].sort((a, b) => Number(!!a.flatlay) - Number(!!b.flatlay) || b.updated - a.updated)
+  const choices = [...all].sort((a, b) => Number(a.pictures[0].flat) - Number(b.pictures[0].flat) || b.updated - a.updated)
 
   return (
     <>
@@ -80,12 +80,12 @@ export function SharedScreen() {
           onClick={() =>
             run(async () => {
               navigator.storage?.persist?.().catch(() => {})
-              const jobs = await newItemJobs()
+              const job = await newPhotoJob()
               for (const i of items) {
-                await addGarment(i.blob, jobs)
+                await addGarment(i.blob, job)
                 await removeFromInbox([i.key])
               }
-              return jobs.length ? '' : 'sort'
+              return job ? '' : 'sort'
             })
           }
         >
@@ -98,11 +98,11 @@ export function SharedScreen() {
               {choices.map((g) => (
                 <li key={g.id}>
                   <button
-                    className={g.flatlay ? 'tile flat' : 'tile'}
+                    className={g.pictures[0].flat ? 'tile flat' : 'tile'}
                     disabled={busy}
                     onClick={() =>
                       run(async () => {
-                        await proposeFlatlay(g.id, items[0].blob)
+                        await proposeFlatlay(g.id, items[0].blob, mainPhoto(g)?.full ?? null)
                         return `garment/${g.id}`
                       })
                     }

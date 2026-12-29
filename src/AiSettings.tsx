@@ -9,7 +9,7 @@ import { explain } from './ui'
 const Auto = ({ device }: { device: Device }) => (
   <label className="check">
     <input type="checkbox" defaultChecked={device.autoFlatlay} onChange={(e) => setAutoFlatlay(e.target.checked)} />
-    Make a flat-lay for every new item
+    Make flat-lays of new front and back views
   </label>
 )
 

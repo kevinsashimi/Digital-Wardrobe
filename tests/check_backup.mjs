@@ -183,7 +183,7 @@ for n in a.namelist():
   if n=='data.json':
     d=json.loads(c)
     for g in d['garments']:
-      p=g.pop('photos')[0];g['original']={'full':p['full'],'thumb':p['thumb']};g['archived']=True;g.pop('favourite')
+      p=g.pop('pictures')[0];g['original']={'full':p['full'],'thumb':p['thumb']};g['flatlay']=None;g['pending']=None;g['archived']=True;g.pop('favourite')
     c=json.dumps(d)
   b.writestr(n,c)
 b.close()`, now, old)

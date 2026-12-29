@@ -1,7 +1,7 @@
 import { BrandField } from './BrandField'
 import type { Editable } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH,
+  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, isFilling,
   type Category, type Colour, type Garment, type Occasion, type Pattern, type Warmth,
 } from './model'
 import { Chips, toggle } from './ui'
@@ -43,7 +43,7 @@ export function Details({ g, save }: { g: Garment; save: (change: Editable) => v
         onToggle={(w) => save({ warmth: +w === g.warmth ? null : (+w as Warmth) })}
       />
       <label className="check">
-        <input key={g.jobs.details ? 'waiting' : 'filled'} type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
+        <input key={isFilling(g) ? 'waiting' : 'filled'} type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
         Good in the rain
       </label>
     </>

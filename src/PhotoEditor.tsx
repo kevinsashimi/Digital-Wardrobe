@@ -1,128 +1,248 @@
-import { useState } from 'react'
-import { ask } from './ask'
-import { addPhoto, removeFlatlay, removePhoto } from './db'
-import { MAX_PHOTOS, PHOTO_KINDS, front, pictureCount, type Garment, type OwnPhoto, type PhotoKind } from './model'
-import { Photo, PickPhotos, explain } from './ui'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { ask, choose, type Option } from './ask'
+import { addPhoto, arrange, removePicture, setJob } from './db'
+import { hasAi, newPhotoJob, useDevice } from './device'
+import { MAX_PHOTOS, flatOf, photosOf, title, type Garment, type ItemPicture } from './model'
+import { Photo, explain } from './ui'
 
-const onlyOne = () =>
-  ask({
-    title: 'This is the only picture',
-    text: 'An item needs at least one. Add another picture first, or delete the whole item at the bottom of this page.',
-    yes: 'OK',
-    only: true,
-  })
+type How = 'camera' | 'gallery' | 'mine'
 
-export async function askRemoveFlatlay(g: Garment) {
-  if (pictureCount(g) === 1) return onlyOne()
-  if (await ask({ title: 'Delete the flat-lay?', text: 'Your own photos stay.', yes: 'Delete', danger: true })) await removeFlatlay(g.id)
-}
-
-/** The owner's own photos of an item: what there is, and what could be added. */
+/** All pictures of an item: add with the one box, press and hold to move, tap for more. */
 export function PhotoEditor({ g }: { g: Garment }) {
-  const [adding, setAdding] = useState<PhotoKind | null>(null)
-  const [busy, setBusy] = useState(false)
+  const device = useDevice()
+  const ai = hasAi(device)
+  const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const has = (k: PhotoKind) => g.photos.some((p) => p.kind === k)
-  const room = MAX_PHOTOS - g.photos.length
-  // What is missing is offered by name. There can be any number of other photos.
-  const offers = (Object.keys(PHOTO_KINDS) as PhotoKind[]).filter((k) => k === 'other' || !has(k))
+  const input = useRef<HTMLInputElement>(null)
+  const how = useRef<How>('gallery')
+  const { order, held, tile } = useArranging(g)
+  const room = MAX_PHOTOS - photosOf(g).length
 
-  async function remove(p: OwnPhoto) {
-    if (pictureCount(g) === 1) return onlyOne()
-    const isFront = p === front(g)
+  async function pick() {
+    const options: Option<How>[] = [
+      { value: 'camera', label: 'Take photo' },
+      { value: 'gallery', label: 'Choose from gallery' },
+    ]
+    // Recognising a photo means sending it, which not everyone wants for a picture of themselves.
+    if (ai) options.push({ value: 'mine', label: 'Add a photo of me', text: 'Stays on this device. It is not sent to be recognised.' })
+    const chosen = await choose('Add photos', options)
+    if (!chosen || !input.current) return
+    how.current = chosen
+    input.current.multiple = chosen !== 'camera'
+    if (chosen === 'camera') input.current.setAttribute('capture', 'environment')
+    else input.current.removeAttribute('capture')
+    input.current.click()
+  }
+
+  async function add(files: File[]) {
+    setProblem(null)
+    const failed: string[] = []
+    const kind = await newPhotoJob()
+    for (const [i, f] of files.slice(0, room).entries()) {
+      setBusy(files.length > 1 ? `${i + 1}/${Math.min(files.length, room)}` : 'Adding')
+      try {
+        await addPhoto(g.id, f, kind, how.current === 'mine')
+      } catch (e) {
+        failed.push(`${f.name}: ${explain(e)}`)
+      }
+    }
+    if (files.length > room) failed.push(`An item can have ${MAX_PHOTOS} photos. The rest were not added.`)
+    if (failed.length) setProblem(failed.join('\n'))
+    setBusy(null)
+  }
+
+  async function remove(p: ItemPicture) {
+    if (g.pictures.length === 1)
+      return void ask({
+        title: 'This is the only picture',
+        text: 'An item needs at least one. Add another picture first, or delete the whole item at the bottom of this page.',
+        yes: 'OK',
+        only: true,
+      })
     const sure = await ask({
-      title: 'Delete this photo?',
-      text: isFront
-        ? 'New flat-lays and automatic details are made from this photo. To make them again later, you would have to add a new front view.'
-        : 'It is removed from this item. This cannot be undone.',
+      title: p.flat ? 'Delete this flat-lay?' : 'Delete this photo?',
+      text:
+        !p.flat && flatOf(g, p)
+          ? 'Its flat-lay stays, but it can no longer be made again from this photo.'
+          : 'It is removed from this item. This cannot be undone.',
       yes: 'Delete',
       danger: true,
     })
-    if (sure) await removePhoto(g.id, p.full)
+    if (sure) await removePicture(g.id, p.full)
   }
 
-  async function add(kind: PhotoKind, files: File[]) {
-    setBusy(true)
-    setProblem(null)
-    try {
-      for (const f of files.slice(0, kind === 'other' ? room : 1)) await addPhoto(g.id, f, kind)
-      if (kind === 'other' && files.length > room) setProblem(`An item can have ${MAX_PHOTOS} photos. The rest were not added.`)
-      setAdding(null)
-    } catch (e) {
-      setProblem(explain(e))
-    }
-    setBusy(false)
+  async function menu(p: ItemPicture, i: number) {
+    const source = p.flat ? g.pictures.find((x) => x.full === p.of) : p
+    const flat = source && flatOf(g, source)
+    const options: Option<'make' | 'first' | 'delete'>[] = []
+    if (ai && source && !source.mine && !source.job) options.push({ value: 'make', label: flat ? 'Make a new flat-lay' : 'Make a flat-lay' })
+    if (i > 0) options.push({ value: 'first', label: 'Show first' })
+    options.push({ value: 'delete', label: 'Delete', danger: true })
+    const chosen = await choose(undefined, options)
+    if (chosen === 'delete') return remove(p)
+    if (chosen === 'first') return arrange(g.id, [p.full, ...order.filter((id) => id !== p.full)])
+    if (chosen !== 'make' || !source) return
+    const sure =
+      !flat ||
+      (await ask({
+        title: 'Make a new flat-lay?',
+        text: 'It will replace the current one. You can compare them first, and still keep the one you have.',
+        yes: 'Make new',
+      }))
+    if (sure) await setJob(g.id, source.full, { kind: 'flatlay', fill: false, state: 'queued' })
   }
 
+  const byId = new Map(g.pictures.map((p) => [p.full, p]))
   return (
     <section className="photos" aria-label="Photos">
       <h2>Photos</h2>
       <ul>
-        {g.flatlay && (
+        {order.map((id, i) => {
+          const p = byId.get(id)
+          if (!p) return null
+          const name = `${title(g)}, picture ${i + 1}`
+          return (
+            <li key={id} data-picture={id} className={held === id ? 'held' : ''} {...tile(id)}>
+              <button className={p.flat ? 'photo flat' : 'photo'} aria-label={name} onClick={() => menu(p, i)}>
+                <Photo thumb id={p.thumb} alt="" />
+                {p.job && p.job.state !== 'failed' && <span className="photo-busy" aria-label="In progress" />}
+              </button>
+              <button className="photo-x" aria-label={`Delete picture ${i + 1}`} onClick={() => remove(p)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m7 7 10 10M17 7 7 17" />
+                </svg>
+              </button>
+            </li>
+          )
+        })}
+        {room > 0 && (
           <li>
-            <span className="photo flat">
-              <Photo thumb id={g.flatlay.thumb} alt="Flat-lay" />
-              <Remove what="flat-lay" onClick={() => askRemoveFlatlay(g)} />
-            </span>
-            Flat-lay
-          </li>
-        )}
-        {g.photos.map((p) => (
-          <li key={p.full}>
-            <span className="photo">
-              <Photo thumb id={p.thumb} alt={PHOTO_KINDS[p.kind].label} />
-              <Remove what={PHOTO_KINDS[p.kind].label.toLowerCase()} onClick={() => remove(p)} />
-            </span>
-            {PHOTO_KINDS[p.kind].label}
-          </li>
-        ))}
-        {room > 0 &&
-          offers.map((k) => (
-            <li key={k}>
-              <button className="photo more" aria-pressed={adding === k} aria-label={`Add: ${PHOTO_KINDS[k].add}`} onClick={() => setAdding(adding === k ? null : k)}>
+            <button className="photo more" aria-label="Add photos" disabled={!!busy} onClick={pick}>
+              {busy ?? (
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
-              </button>
-              {PHOTO_KINDS[k].add}
-            </li>
-          ))}
-      </ul>
-      {adding ? (
-        <div className="working">
-          <p>{PHOTO_KINDS[adding].hint}</p>
-          <div className="row">
-            <PickPhotos camera disabled={busy} onPick={(f) => add(adding, f)}>
-              Take photo
-            </PickPhotos>
-            <PickPhotos many={adding === 'other'} disabled={busy} className="btn main" onPick={(f) => add(adding, f)}>
-              {busy ? 'Adding' : 'Choose photo'}
-            </PickPhotos>
-            <button className="link" disabled={busy} onClick={() => setAdding(null)}>
-              Cancel
+              )}
             </button>
-          </div>
-        </div>
-      ) : (
-        room > 0 && (!has('back') || !has('worn')) && (
-          <p className="saved">
-            {!has('back') && !has('worn')
-              ? 'Try adding the back, or a photo of you wearing it, to see how it really looks.'
-              : has('back')
-                ? 'Try adding a photo of you wearing it, to see how it really looks.'
-                : 'Try adding the back too.'}
-          </p>
-        )
-      )}
+          </li>
+        )}
+      </ul>
+      <p className="saved">
+        {g.pictures.length > 1
+          ? 'Press and hold a picture to move it. The first one is shown in your wardrobe.'
+          : 'You can add the back, or a photo of you wearing it.'}
+      </p>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          if (files.length) add(files)
+        }}
+      />
       {problem && <p className="problem">{problem}</p>}
     </section>
   )
 }
 
-const Remove = ({ what, onClick }: { what: string; onClick: () => void }) => (
-  <button className="photo-x" aria-label={`Delete ${what}`} onClick={onClick}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m7 7 10 10M17 7 7 17" />
-    </svg>
-  </button>
-)
+const HOLD = 350
+
+/** Press and hold a tile, then drag it to another place. A shorter touch still taps, and a moving one scrolls. */
+function useArranging(g: Garment) {
+  const stored = g.pictures.map((p) => p.full)
+  const [moved, setMoved] = useState<string[] | null>(null) // the order while a tile is being dragged
+  const [held, setHeld] = useState<string | null>(null)
+  const drag = useRef<{ id: string; el: HTMLElement; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const active = useRef(false)
+  const order = moved ?? stored
+  const latest = useRef(order)
+  latest.current = order
+
+  // Once a tile is held, the page must not scroll under the finger.
+  useEffect(() => {
+    const still = (e: TouchEvent) => active.current && e.preventDefault()
+    document.addEventListener('touchmove', still, { passive: false })
+    return () => document.removeEventListener('touchmove', still)
+  }, [])
+  // The new order is shown until it has been stored
+  const storedKey = stored.join()
+  useEffect(() => {
+    if (!active.current) setMoved(null)
+  }, [storedKey])
+
+  function follow(x: number, y: number) {
+    const d = drag.current!
+    d.el.style.transform = ''
+    const r = d.el.getBoundingClientRect()
+    d.el.style.transform = `translate(${x - r.left - r.width / 2}px, ${y - r.top - r.height / 2}px) scale(1.06)`
+  }
+  function end(e: PointerEvent, keep: boolean) {
+    const d = drag.current
+    if (!d) return
+    clearTimeout(d.timer)
+    drag.current = null
+    if (!active.current) return
+    active.current = false
+    d.el.style.transform = ''
+    setHeld(null)
+    // The lifted finger would otherwise count as a tap
+    const swallow = (c: MouseEvent) => (c.preventDefault(), c.stopPropagation())
+    addEventListener('click', swallow, { capture: true, once: true })
+    setTimeout(() => removeEventListener('click', swallow, { capture: true }), 50)
+    if (keep && latest.current.join() !== stored.join()) arrange(g.id, latest.current)
+    else setMoved(null)
+    e.preventDefault()
+  }
+
+  const tile = (id: string) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || drag.current || (e.target as Element).closest('.photo-x')) return
+      const el = e.currentTarget
+      const { pointerId, clientX: x, clientY: y } = e
+      drag.current = {
+        id, el, x, y,
+        timer: setTimeout(() => {
+          active.current = true
+          setMoved(latest.current)
+          setHeld(id)
+          el.setPointerCapture(pointerId)
+          navigator.vibrate?.(15)
+          follow(x, y)
+        }, HOLD),
+      }
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const d = drag.current
+      if (!d) return
+      if (!active.current) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) {
+          clearTimeout(d.timer)
+          drag.current = null
+        }
+        return
+      }
+      const over = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .map((n) => n.closest<HTMLElement>('[data-picture]')?.dataset.picture)
+        .find((to) => to && to !== d.id)
+      const now = latest.current
+      if (over) {
+        const next = now.filter((x) => x !== d.id)
+        next.splice(now.indexOf(over), 0, d.id)
+        if (next.join() !== now.join()) {
+          latest.current = next
+          setMoved(next)
+        }
+      }
+      requestAnimationFrame(() => active.current && follow(e.clientX, e.clientY))
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => end(e, true),
+    onPointerCancel: (e: PointerEvent<HTMLElement>) => end(e, false),
+    // Holding a picture would otherwise open the browser's own menu
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+  })
+  return { order, held, tile }
+}

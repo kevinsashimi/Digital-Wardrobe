@@ -11,8 +11,18 @@ export interface Question {
   /** For things that cannot be undone */
   danger?: boolean
 }
+export interface Option<T extends string> {
+  value: T
+  label: string
+  text?: string
+  danger?: boolean
+}
+interface Choice {
+  title?: string
+  options: Option<string>[]
+}
 
-let open: { q: Question; answer: (yes: boolean) => void } | null = null
+let open: { q: Question | Choice; answer: (value: string | null) => void } | null = null
 const listeners = new Set<() => void>()
 const set = (next: typeof open) => {
   open = next
@@ -22,20 +32,25 @@ const subscribe = (f: () => void) => {
   listeners.add(f)
   return () => listeners.delete(f)
 }
-
-/** Asks in the app's own window. The browser's would show the address of the website. */
-export function ask(q: Question): Promise<boolean> {
-  open?.answer(false)
+const show = (q: Question | Choice): Promise<string | null> => {
+  open?.answer(null)
   return new Promise((done) =>
     set({
       q,
-      answer: (yes) => {
+      answer: (value) => {
         set(null)
-        done(yes)
+        done(value)
       },
     }),
   )
 }
+
+/** Asks in the app's own window. The browser's would show the address of the website. */
+export const ask = async (q: Question): Promise<boolean> => (await show(q)) === 'yes'
+
+/** Offers a few things to do. Answers with the one that was tapped, or null. */
+export const choose = <T extends string>(title: string | undefined, options: Option<T>[]) =>
+  show({ title, options }) as Promise<T | null>
 
 /** Belongs once in the app, above every screen. */
 export function AskWindow() {
@@ -46,35 +61,52 @@ export function AskWindow() {
   }, [now])
   if (!now) return null
   const { q, answer } = now
+  const choice = 'options' in q
   return (
     <dialog
       ref={box}
-      className="ask"
-      role="alertdialog"
-      aria-labelledby="ask-title"
-      aria-describedby={q.text ? 'ask-text' : undefined}
+      className={choice ? 'ask menu' : 'ask'}
+      role={choice ? 'dialog' : 'alertdialog'}
+      aria-labelledby={q.title ? 'ask-title' : undefined}
+      aria-label={q.title ? undefined : 'What to do'}
+      aria-describedby={!choice && q.text ? 'ask-text' : undefined}
       // The phone's Back button and Escape both mean no.
       onCancel={(e) => {
         e.preventDefault()
-        answer(false)
+        answer(null)
       }}
-      onClose={() => answer(false)}
-      onClick={(e) => e.target === e.currentTarget && answer(false)}
+      onClose={() => answer(null)}
+      onClick={(e) => e.target === e.currentTarget && answer(null)}
     >
-      <div>
-        <h2 id="ask-title">{q.title}</h2>
-        {q.text && <p id="ask-text">{q.text}</p>}
-        <div className={q.only ? 'ask-buttons one' : 'ask-buttons'}>
-          {!q.only && (
-            <button className="btn" autoFocus onClick={() => answer(false)}>
-              {q.no ?? 'Cancel'}
+      {choice ? (
+        <div>
+          {q.title && <h2 id="ask-title">{q.title}</h2>}
+          {q.options.map((o) => (
+            <button key={o.value} className={o.danger ? 'danger' : ''} onClick={() => answer(o.value)}>
+              {o.label}
+              {o.text && <small>{o.text}</small>}
             </button>
-          )}
-          <button className={q.danger ? 'btn stop' : 'btn main'} onClick={() => answer(true)}>
-            {q.yes}
+          ))}
+          <button className="menu-no" onClick={() => answer(null)}>
+            Cancel
           </button>
         </div>
-      </div>
+      ) : (
+        <div>
+          <h2 id="ask-title">{q.title}</h2>
+          {q.text && <p id="ask-text">{q.text}</p>}
+          <div className={q.only ? 'ask-buttons one' : 'ask-buttons'}>
+            {!q.only && (
+              <button className="btn" autoFocus onClick={() => answer(null)}>
+                {q.no ?? 'Cancel'}
+              </button>
+            )}
+            <button className={q.danger ? 'btn stop' : 'btn main'} onClick={() => answer('yes')}>
+              {q.yes}
+            </button>
+          </div>
+        </div>
+      )}
     </dialog>
   )
 }

@@ -106,17 +106,14 @@ export const useOnline = () => useSyncExternalStore(subscribeOnline, () => navig
 
 /** A few words on what the AI is doing for an item, or null when there is nothing to say. */
 export function progressOf(g: Garment, online: boolean, device?: Device, pcAway = false): string | null {
-  if (g.pending) return 'Check flat-lay'
-  const { details, flatlay } = g.jobs
-  if (!pcAway || !online) {
-    if (details?.state === 'working') return 'Filling in'
-    if (flatlay?.state === 'working') return 'Making flat-lay'
-  }
-  if (details?.state === 'failed' || flatlay?.state === 'failed') return 'Needs a look'
-  if (!details && !flatlay) return null
-  if ((details && device?.paused.details) || (flatlay && device?.paused.flatlay) || (device && !hasAi(device))) return 'On hold'
-  if (online && pcAway) return 'Waiting'
-  return online ? 'Waiting' : 'Waiting for internet'
+  if (g.pending.length) return 'Check flat-lay'
+  const jobs = g.pictures.flatMap((p) => p.job ?? [])
+  if (!jobs.length) return null
+  if (jobs.some((j) => j.state === 'failed')) return 'Needs a look'
+  if (device && (device.paused.details || device.paused.flatlay || !hasAi(device))) return 'On hold'
+  if (!online) return 'Waiting for internet'
+  if (pcAway || !jobs.some((j) => j.state === 'working')) return 'Waiting'
+  return jobs.some((j) => j.fill) ? 'Filling in' : 'Making flat-lay'
 }
 
 export const Heart = ({ full }: { full: boolean }) => (

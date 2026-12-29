@@ -1,7 +1,7 @@
 // The two requests the app makes to OpenAI, straight from this device with the owner's own key.
 import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS,
-  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Warmth,
+  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, VIEWS,
+  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type View, type Warmth,
 } from './model'
 import { DETAILS_PROMPT, FLATLAY_PROMPT } from './prompt'
 
@@ -77,9 +77,10 @@ const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[]
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['is_clothing', 'name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain'],
+  required: ['is_clothing', 'view', 'name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain'],
   properties: {
     is_clothing: { type: 'boolean' },
+    view: { type: 'string', enum: keys(VIEWS) },
     name: { type: 'string' },
     category: { type: 'string', enum: keys(CATEGORIES) },
     colours: {
@@ -100,6 +101,7 @@ const SCHEMA = {
 
 export interface Seen {
   isClothing: boolean
+  view: View
   details: Pick<Garment, Detail>
   dollars: number
 }
@@ -169,6 +171,7 @@ export function tidy(text: string): Omit<Seen, 'dollars'> | null {
     if (!keys(CATEGORIES).includes(a.category)) return null
     return {
       isClothing: a.is_clothing !== false,
+      view: a.is_clothing !== false && Object.hasOwn(VIEWS, a.view) ? (a.view as View) : 'other',
       details: {
         name: String(a.name ?? '').trim().slice(0, 80),
         category: a.category as Category,

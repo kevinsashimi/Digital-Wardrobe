@@ -1,6 +1,6 @@
 // Settings that belong to this device and never go into a backup.
 import { db } from './db'
-import type { JobKind } from './model'
+import type { Job, JobKind } from './model'
 import type { Pc } from './pc'
 import { useStored } from './store'
 
@@ -15,7 +15,7 @@ export interface Device {
   /** The PC that does the AI work. Used in place of OpenAI when there is one. */
   pc: Pc | null
   key: string | null
-  /** Make a flat-lay for every new item */
+  /** Make a flat-lay of every new front and back view */
   autoFlatlay: boolean
   /** Why each kind of work is on hold, until the owner says to go on */
   paused: Record<JobKind, string | null>
@@ -51,7 +51,7 @@ export const savePc = (pc: Pc | null) =>
   db.transaction('rw', db.device, db.garments, async () => {
     await (pc ? put('pc', pc) : db.device.delete('pc'))
     await db.garments.toCollection().modify((g) => {
-      for (const k of ['details', 'flatlay'] as const) if (g.jobs[k]?.remote) g.jobs[k] = { state: 'queued' }
+      for (const p of g.pictures) if (p.job?.remote) p.job = { kind: p.job.kind, fill: p.job.fill, state: 'queued' }
     })
     await resume()
   })
@@ -71,10 +71,10 @@ export const countSpend = (kind: JobKind, dollars: number) =>
     await put('spend', spend)
   })
 
-/** What to ask of the AI for a new item. Nothing until a PC or a key is set up. */
-export async function newItemJobs(): Promise<JobKind[]> {
+/** What to ask of the AI for a new photo. Nothing until a PC or a key is set up. */
+export async function newPhotoJob(): Promise<Job['kind'] | null> {
   const d = await readDevice()
-  return !hasAi(d) ? [] : d.autoFlatlay ? ['details', 'flatlay'] : ['details']
+  return !hasAi(d) ? null : d.autoFlatlay ? 'photo' : 'details'
 }
 
 export const useDevice = () => useStored(readDevice)

@@ -1,6 +1,6 @@
 // Talks to the helper on the owner's PC, which passes work to the Hermes image agent there.
 // See pc-helper/helper.py for the other side.
-import type { JobKind } from './model'
+import type { Job } from './model'
 
 export interface Pc {
   url: string
@@ -60,17 +60,32 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
   throw new PcError('other', 'Your PC did not accept this photo.')
 }
 
+const OLD = 'The helper on your PC needs an update. In its folder, run “git pull”, then setup.ps1 again.'
+
 /** Answers with what is wrong on the PC, or null when all is well. */
-export const hello = async (pc: Pc): Promise<string | null> => (await (await call(pc, '/hello')).json()).problem
+export async function hello(pc: Pc): Promise<string | null> {
+  const { problem, kinds } = await (await call(pc, '/hello')).json()
+  return kinds?.includes('photo') ? problem : OLD
+}
 
 /** Can be repeated: the PC does each id once. */
-export const send = (pc: Pc, id: string, kind: JobKind, photo: Blob) =>
-  call(pc, `/jobs/${id}?kind=${kind}`, { method: 'PUT', body: photo })
+export async function send(pc: Pc, id: string, kind: Job['kind'], photo: Blob) {
+  try {
+    await call(pc, `/jobs/${id}?kind=${kind}`, { method: 'PUT', body: photo })
+  } catch (e) {
+    // A helper from before photos could be recognised refuses them. They wait until it is updated.
+    if (e instanceof PcError && e.kind === 'other' && (await hello(pc)) === OLD) throw new PcError('away', OLD)
+    throw e
+  }
+}
 
 export interface Status {
   state: 'queued' | 'working' | 'done' | 'failed'
   note?: string
+  /** What the photo shows. There as soon as it is known, before the flat-lay is made. */
   result?: unknown
+  /** There is a flat-lay to collect */
+  picture?: boolean
   problem?: string
 }
 export const status = async (pc: Pc, id: string): Promise<Status> => (await call(pc, `/jobs/${id}`)).json()

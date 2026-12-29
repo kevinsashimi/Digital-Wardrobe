@@ -51,8 +51,8 @@ The finance app is not touched. Its Funnel stays on port 443.
 
 ## Safety
 
-- The helper accepts only two requests, "describe this garment" and "make its
-  flat-lay". The key to Hermes never leaves the PC.
+- The helper accepts only requests to describe a garment photo and to make its
+  flat-lay. The key to Hermes never leaves the PC.
 - The connection code is a password. Do not post it. `python pc-helper\helper.py newcode`
   replaces it and disconnects every device.
 - `setup.ps1 -Public` opens it through Tailscale Funnel, so the phone needs no
@@ -80,6 +80,7 @@ python pc-helper\helper.py check
 |---|---|
 | "Your PC did not answer" | Is the PC awake? Is Tailscale switched on, on the phone? |
 | It still does not answer | On the connect page, tap **Test the address**. "wrong code" means the PC is reachable and the browser is blocking the app: allow Local network access in its site settings |
+| Settings says the helper needs an update | `git pull`, then run `setup.ps1` again. Waiting items continue by themselves |
 | Another VPN or ad blocker is on | Android runs one VPN at a time, so it switches Tailscale off. Pause it, or use `setup.ps1 -Public` |
 | The picture is of a different garment | Update Hermes. Older versions ignored the photo |
 

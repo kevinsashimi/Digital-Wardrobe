@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Photo } from './ui'
 
 export interface Shot {
-  label: string
+  /** Shown when comparing. Otherwise the pictures are only counted. */
+  label?: string
   id: string
   /** The small copy */
   thumb: string
@@ -47,7 +48,7 @@ export function Viewer({ shots, start, onClose }: { shots: Shot[]; start: number
       className="viewer"
       role="dialog"
       aria-modal="true"
-      aria-label={shots[at]?.label}
+      aria-label={shots[at]?.label ?? `Picture ${at + 1} of ${shots.length}`}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape') onClose()
@@ -57,11 +58,17 @@ export function Viewer({ shots, start, onClose }: { shots: Shot[]; start: number
     >
       <div className="viewer-bar">
         <div className="viewer-tabs">
-          {shots.map((s, i) => (
-            <button key={s.id} aria-pressed={i === at} onClick={() => show(i)}>
-              {s.label}
-            </button>
-          ))}
+          {shots[0]?.label
+            ? shots.map((s, i) => (
+                <button key={s.id} aria-pressed={i === at} onClick={() => show(i)}>
+                  {s.label}
+                </button>
+              ))
+            : shots.length > 1 && (
+                <span aria-live="polite">
+                  {at + 1}/{shots.length}
+                </span>
+              )}
         </div>
         <button className="icon" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -193,7 +200,7 @@ function Zoom({
       onWheel={(e) => (e.ctrlKey || view.current.k > 1) && zoomAt(view.current.k * Math.exp(-e.deltaY / 300), e.clientX, e.clientY)}
     >
       <div>
-        <Photo id={shot.id} alt={shot.label} />
+        <Photo id={shot.id} alt={shot.label ?? ''} />
       </div>
     </div>
   )

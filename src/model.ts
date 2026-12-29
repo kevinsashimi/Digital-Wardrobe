@@ -54,14 +54,12 @@ export interface Garment {
   warmth: Warmth | null
   occasions: Occasion[]
   rain: boolean
-  /** The owner's own photos. Each picture is stored with a small copy for the grid. */
-  photos: OwnPhoto[]
-  /** The accepted flat-lay, if there is one */
-  flatlay: Picture | null
-  /** An imported flat-lay waiting to be accepted or rejected */
-  pending: Picture | null
-  /** Work waiting for, or being done by, the AI */
-  jobs: Record<JobKind, Job | null>
+  /** In the order they are shown. The first stands for the item in the wardrobe. */
+  pictures: ItemPicture[]
+  /** New flat-lays waiting to be accepted or rejected */
+  pending: Fresh[]
+  /** The owner has arranged the pictures, so new ones no longer sort themselves */
+  arranged: boolean
   /** What the owner has set. The AI never changes these. */
   edited: Detail[]
   /** Marked with a heart by the owner */
@@ -73,8 +71,14 @@ export interface Garment {
 }
 
 export type JobKind = 'details' | 'flatlay'
+
+/** Work the AI is to do with one photo */
 export interface Job {
+  /** photo: recognise it, and make a flat-lay if it shows the front or back. The others do one of the two. */
+  kind: 'photo' | JobKind
   state: 'queued' | 'working' | 'failed'
+  /** Fill in the item from this photo, and not only find out what the photo shows */
+  fill: boolean
   /** Why it failed, in words for the owner */
   note?: string
   /** The note is about the machinery, so it is shown only to those who look for it */
@@ -92,37 +96,81 @@ export interface Picture {
   thumb: string
 }
 
+/** What a photo shows. null until it is known. */
+export type View = 'front' | 'back' | 'worn' | 'other'
+export const VIEWS: Record<View, true> = { front: true, back: true, worn: true, other: true }
+
+export interface ItemPicture extends Picture {
+  /** A flat-lay, and not a photo of the owner's */
+  flat: boolean
+  view: View | null
+  /** For a flat-lay: the photo it was made from */
+  of: string | null
+  /** For a photo: never sent anywhere */
+  mine: boolean
+  job: Job | null
+}
+export interface Fresh extends Picture {
+  of: string | null
+  view: View | null
+}
+
 export interface StoredImage {
   id: string
   blob: Blob
 }
 
-/** What an own photo shows */
-export type PhotoKind = 'front' | 'back' | 'worn' | 'other'
-export interface OwnPhoto extends Picture {
-  kind: PhotoKind
-}
-export const PHOTO_KINDS: Record<PhotoKind, { label: string; add: string; hint: string }> = {
-  front: { label: 'Your photo', add: 'Front view', hint: 'The whole item from the front. New flat-lays and automatic details are made from it.' },
-  back: { label: 'Back view', add: 'Back view', hint: 'The whole item from behind.' },
-  worn: { label: 'Worn', add: 'Wearing it', hint: 'You wearing it. This photo stays on this device and is never sent to make a flat-lay.' },
-  other: { label: 'Photo', add: 'Another photo', hint: 'Anything else, such as the label or a close-up. You can choose several.' },
-}
 export const MAX_PHOTOS = 8
+export const photosOf = (g: Garment) => g.pictures.filter((p) => !p.flat)
+export const cover = (g: Garment): Picture => g.pictures[0] ?? g.pending[0]
 
-/** The photo that flat-lays and details are made from. The others are never sent anywhere. */
-export const front = (g: Garment) => g.photos.find((p) => p.kind === 'front')
-/** The picture that stands for the item in the wardrobe */
-export const cover = (g: Garment): Picture => g.flatlay ?? front(g) ?? g.photos[0] ?? g.pending!
-export const pictureCount = (g: Garment) => g.photos.length + (g.flatlay ? 1 : 0)
+/** The photo to describe the item from: its front, or else the first that may be sent */
+export const mainPhoto = (g: Garment) => {
+  const usable = photosOf(g).filter((p) => !p.mine)
+  return usable.find((p) => p.view === 'front') ?? usable.find((p) => p.view === null) ?? usable[0]
+}
+export const flatOf = (g: Garment, photo: ItemPicture) => g.pictures.find((p) => p.flat && p.of === photo.full)
+
+/** Flat-lays first, then photos, and in both the front before the back */
+const RANK: (View | null)[] = ['front', null, 'back', 'worn', 'other']
+export const inOrder = (list: ItemPicture[]) =>
+  [...list].sort((a, b) => Number(b.flat) - Number(a.flat) || RANK.indexOf(a.view) - RANK.indexOf(b.view))
+
+/** Items as they were stored before each photo could have its own flat-lay */
+export function fromOlder(x: any): Pick<Garment, 'pictures' | 'pending' | 'arranged'> {
+  const photos: any[] = x.photos ?? (x.original ? [{ ...x.original, kind: 'front' }] : [])
+  const first = photos.find((p) => p.kind === 'front')
+  const { details, flatlay } = x.jobs ?? {}
+  const open = (j: any) => j?.state === 'queued' || j?.state === 'working'
+  const kind = open(details) && open(flatlay) ? 'photo' : open(details) ? 'details' : open(flatlay) ? 'flatlay' : null
+  const pictures: ItemPicture[] = photos.map((p) => ({
+    full: p.full,
+    thumb: p.thumb,
+    flat: false,
+    view: p.kind in VIEWS ? p.kind : null,
+    of: null,
+    mine: p.kind === 'worn',
+    job: p === first && kind ? { kind, state: 'queued', fill: kind !== 'flatlay' } : null,
+  }))
+  if (x.flatlay)
+    pictures.push({ full: x.flatlay.full, thumb: x.flatlay.thumb, flat: true, view: 'front', of: first?.full ?? null, mine: false, job: null })
+  return {
+    pictures: inOrder(pictures),
+    pending: x.pending ? [{ full: x.pending.full, thumb: x.pending.thumb, of: first?.full ?? null, view: 'front' }] : [],
+    arranged: false,
+  }
+}
 
 /** The outfit picker will need these, so the app points out garments that lack them. */
 export const needsDetails = (g: Garment) =>
   !g.category || !g.colours.length || !g.occasions.length || !g.warmth
 
+/** The AI is about to fill in the item */
+export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')
+
 /** New, and not about to be filled in by the AI. */
 export const needsSorting = (g: Garment) =>
-  !g.category && (!g.jobs.details || g.jobs.details.state === 'failed')
+  !g.category && !isFilling(g)
 
 export interface Brand {
   /** How it is compared: capital letters do not matter */

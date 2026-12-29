@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ask } from './ask'
 import { deleteGarment, editGarment, liveGarments } from './db'
 import { Details } from './Details'
-import { CATEGORIES, cover, front, needsSorting, type Category } from './model'
+import { CATEGORIES, cover, needsSorting, type Category } from './model'
 import { goInstead } from './router'
 import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
@@ -48,7 +48,7 @@ export function SortScreen() {
       </Bar>
       <main className={g.category ? 'sort chosen' : 'sort'}>
         <div className="big">
-          <Photo key={g.id} id={(front(g) ?? cover(g)).full} alt="The new item" />
+          <Photo key={g.id} id={cover(g).full} alt="The new item" />
         </div>
         {g.category ? (
           <div className="details" key={g.id}>

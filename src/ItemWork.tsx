@@ -1,104 +1,72 @@
 import { setJob } from './db'
 import { hasAi, useDevice } from './device'
-import { front, needsDetails, type Garment, type Job } from './model'
+import { mainPhoto, needsDetails, type Garment } from './model'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
-// What is being done for an item, and what went wrong. Shown on its page and while editing it.
-
-/** Says what happened in plain words. The technical reason is there for whoever wants it. */
-const Why = ({ job, what }: { job: Job; what: string }) =>
-  !job.technical ? (
-    <p>{job.note ?? what}</p>
-  ) : (
-    <>
-      <p>{what}</p>
-      <details>
-        <summary>Why</summary>
-        <p>{job.note}</p>
-      </details>
-    </>
-  )
-
-export function FillIn({ g }: { g: Garment }) {
+/** What is being done for an item, and what went wrong. Shown on its page and while editing it. */
+export function ItemWork({ g }: { g: Garment }) {
   const device = useDevice()
   const online = useOnline()
   const pcProblem = usePcProblem()
-  const job = g.jobs.details
-  const fill = () => setJob(g.id, 'details', { state: 'queued' })
-  if (job && job.state !== 'failed')
-    return (
-      <div className="working" role="status">
-        <p>
-          {device?.paused.details
-            ? 'The details are on hold until something is put right in Settings.'
-            : job.remote && pcProblem
-              ? 'The details will be filled in later, automatically.'
-              : job.state === 'working'
-                ? 'Filling in the details.'
-                : online
-                  ? 'Waiting to fill in the details.'
-                  : 'The details fill in when there is internet.'}{' '}
-          Anything you set yourself is kept.
-        </p>
-      </div>
-    )
-  // A name can be missing on its own, on an item that was filled in by hand.
+  const busy = g.pictures.filter((p) => p.job && p.job.state !== 'failed')
+  const failed = g.pictures.filter((p) => p.job?.state === 'failed')
+  const filling = busy.some((p) => p.job!.fill)
+  const drawing = busy.some((p) => p.job!.kind !== 'details')
+  const held = device && (device.paused.details || device.paused.flatlay)
+  const what = filling && drawing ? 'details and flat-lay' : filling ? 'details' : 'flat-lay'
   const missing = needsDetails(g)
-  if (!hasAi(device) || (!job && !front(g)) || (!job && !missing && g.name.trim())) return null
-  return (
-    <div className="working">
-      {job && <Why job={job} what="The details could not be filled in." />}
-      <button className="btn" onClick={fill}>
-        {job ? 'Try again' : missing ? 'Fill in the missing details' : 'Suggest a name'}
-      </button>
-    </div>
-  )
-}
+  const source = mainPhoto(g)
 
-/** Progress of the flat-lay, or nothing when there is nothing to say. */
-export function FlatlayWork({ g }: { g: Garment }) {
-  const device = useDevice()
-  const online = useOnline()
-  const pcProblem = usePcProblem()
-  const job = g.jobs.flatlay
-  if (!job) return null
   return (
     <>
-      {job.state !== 'failed' && (
+      {busy.length > 0 && (
         <div className="working" role="status">
           <p>
-            {device?.paused.flatlay
-              ? 'Your flat-lay is on hold until something is put right in Settings.'
-              : job.remote && pcProblem
-                ? 'Your flat-lay will be made later, automatically.'
-                : job.state === 'working'
-                  ? job.remote
-                    ? 'Making your flat-lay. This can take a few minutes. You can close the app.'
-                    : 'Making your flat-lay. This can take a minute or two. Keep the app open.'
-                  : online
-                    ? 'Your flat-lay is waiting for its turn.'
-                    : 'Your flat-lay will be made when there is internet.'}
+            {held
+              ? 'On hold until something is put right in Settings.'
+              : !online
+                ? `The ${what} will be made when there is internet.`
+                : pcProblem
+                  ? `The ${what} will be made later, automatically.`
+                  : !busy.some((p) => p.job!.state === 'working')
+                    ? 'Waiting for its turn.'
+                    : filling && !drawing
+                      ? 'Filling in the details.'
+                      : `Making the ${what}. This can take a few minutes. ${device?.pc ? 'You can close the app.' : 'Keep the app open.'}`}
+            {filling && ' Anything you set yourself is kept.'}
           </p>
-          {job.state === 'queued' && (
-            <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
-              Cancel
-            </button>
-          )}
         </div>
       )}
-      {job.state === 'failed' && (
-        <div className="working">
-          <Why job={job} what="This flat-lay could not be made." />
-          <div className="row">
-            <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
-              Try again
-            </button>
-            <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
-              Dismiss
-            </button>
+      {failed.map((p) => {
+        const job = p.job!
+        const said = job.kind === 'flatlay' ? 'A flat-lay could not be made.' : 'A photo could not be recognised.'
+        return (
+          <div className="working" key={p.full}>
+            <p>{job.technical ? said : (job.note ?? said)}</p>
+            {/* The technical reason is there for whoever wants it */}
+            {job.technical && (
+              <details>
+                <summary>Why</summary>
+                <p>{job.note}</p>
+              </details>
+            )}
+            <div className="row">
+              <button className="btn" onClick={() => setJob(g.id, p.full, { kind: job.kind, fill: job.fill, state: 'queued' })}>
+                Try again
+              </button>
+              <button className="link" onClick={() => setJob(g.id, p.full, null)}>
+                Dismiss
+              </button>
+            </div>
           </div>
-        </div>
+        )
+      })}
+      {/* A name can be missing on its own, on an item that was filled in by hand. */}
+      {hasAi(device) && source && !source.job && (missing || !g.name.trim()) && (
+        <button className="btn" onClick={() => setJob(g.id, source.full, { kind: 'details', fill: true, state: 'queued' })}>
+          {missing ? 'Fill in the missing details' : 'Suggest a name'}
+        </button>
       )}
     </>
   )

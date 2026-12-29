@@ -6,7 +6,7 @@ import {
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
-import { hasAi, newItemJobs, useDevice } from './device'
+import { hasAi, newPhotoJob, useDevice } from './device'
 import { usePcProblem } from './queue'
 import { Bar, Chips, Heart, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
@@ -30,7 +30,7 @@ let lastScroll = 0
 function matches(g: Garment, v: View) {
   if (v.only === 'favourites' && !g.favourite) return false
   if (v.only === 'details' && !needsDetails(g)) return false
-  if (v.only === 'review' && !g.pending) return false
+  if (v.only === 'review' && !g.pending.length) return false
   if (v.category && g.category !== v.category) return false
   if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
   if (v.brands.length && !v.brands.includes(brandKey(g.brand))) return false
@@ -67,13 +67,13 @@ export function WardrobeScreen() {
     setProblem(null)
     // Ask before storing anything, so the browser is less likely to clear it when space is short.
     navigator.storage?.persist?.().catch(() => {})
-    const jobs = await newItemJobs()
+    const job = await newPhotoJob()
     const failed: string[] = []
     let added = 0
     for (const [i, f] of files.entries()) {
       setProgress(files.length > 1 ? `Adding ${i + 1} of ${files.length}` : 'Adding photo')
       try {
-        await addGarment(f, jobs)
+        await addGarment(f, job)
         added++
       } catch (e) {
         failed.push(`${f.name}: ${explain(e)}`)
@@ -82,7 +82,7 @@ export function WardrobeScreen() {
     setProgress(null)
     if (failed.length) setProblem(failed.join('\n'))
     // With a key the AI fills them in, so there is nothing to ask.
-    else if (added && !jobs.length) go('sort')
+    else if (added && !job) go('sort')
   }
 
   if (!all) return <Waiting title="Wardrobe" />
@@ -90,7 +90,7 @@ export function WardrobeScreen() {
   const unsorted = all.filter(needsSorting).length
   const incomplete = all.filter(needsDetails).length
   const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
-  const review = all.filter((g) => g.pending).length
+  const review = all.filter((g) => g.pending.length).length
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
@@ -236,10 +236,10 @@ function Tile({ g, progress }: { g: Garment; progress: string | null }) {
   const name = title(g)
   return (
     <li>
-      <a href={`#/garment/${g.id}`} onClick={(e) => (e.preventDefault(), go(`garment/${g.id}`))} className={g.flatlay ? 'tile flat' : 'tile'}>
+      <a href={`#/garment/${g.id}`} onClick={(e) => (e.preventDefault(), go(`garment/${g.id}`))} className={g.pictures[0]?.flat ? 'tile flat' : 'tile'}>
         <span className="pic">
           <Photo thumb id={cover(g).thumb} alt="" />
-          {progress && <em className={g.pending || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
+          {progress && <em className={g.pending.length || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
           {g.favourite && (
             <i className="love" role="img" aria-label="Favourite">
               <Heart full />

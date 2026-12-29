@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { add, check, finish, png, url } from './lib.mjs'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const tee = { is_clothing: true, name: 'Navy striped tee', category: 'tops', colours: [{ colour: 'white', share: 35 }, { colour: 'navy', share: 60 }, { colour: 'red', share: 5 }], pattern: 'stripes', warmth: 1, occasions: ['casual'], rain: false }
+const tee = { is_clothing: true, view: 'front', name: 'Navy striped tee', category: 'tops', colours: [{ colour: 'white', share: 35 }, { colour: 'navy', share: 60 }, { colour: 'red', share: 5 }], pattern: 'stripes', warmth: 1, occasions: ['casual'], rain: false }
 
 /** Answers in place of OpenAI. `calls` records what was asked. */
 function standIn(box, over = {}) {
@@ -47,9 +47,10 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo'] }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
+        if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
         assert.equal(req.postDataBuffer().subarray(0, 3).toString('hex'), 'ffd8ff', 'photos are sent as JPEG')
         pc.sent.push(id)
         pc.jobs.set(id, searchParams.get('kind'))
@@ -60,8 +61,11 @@ async function standInPc(box) {
       if (req.method() === 'DELETE') return pc.jobs.delete(id), send(200, {})
       if (picture) return route.fulfill({ status: 200, headers, contentType: 'application/octet-stream', body: png })
       if (!pc.finish) return send(200, { state: 'working' })
-      if (pc.finish === 'fail' && kind === 'flatlay') return send(200, { state: 'failed', note: 'Hermes made no picture. It said: no' })
-      return send(200, { state: 'done', result: kind === 'details' ? tee : null })
+      const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
+      const result = kind === 'flatlay' ? null : { ...tee, view }
+      const drawn = kind === 'flatlay' || (kind === 'photo' && (view === 'front' || view === 'back'))
+      if (pc.finish === 'fail' && drawn) return send(200, { state: 'failed', result, note: 'Hermes made no picture. It said: no' })
+      return send(200, { state: 'done', result, picture: drawn })
     })
   await box.restart()
   return pc
@@ -86,7 +90,7 @@ async function withKey(box, { auto = true } = {}) {
   await page.getByLabel('OpenAI key').fill('sk-good-1234')
   await page.getByRole('button', { name: 'Check and save key' }).click()
   await page.getByText('ends in 1234').waitFor()
-  if (!auto) await page.getByLabel('Make a flat-lay for every new item').uncheck()
+  if (!auto) await page.getByLabel('Make flat-lays of new front and back views').uncheck()
   await page.goto(`${url}#/`)
   await page.getByText('Start with a few clothes').waitFor()
   return page
@@ -141,14 +145,18 @@ const checks = [
     await page.locator('.grid a').click()
     await button(page, 'Use flat-lay').click()
     await button(page, 'Edit').click()
-    await button(page, 'Make a new flat-lay').click()
+    const menu = async () => {
+      await button(page, 'Navy striped tee, picture 1').click()
+      await button(page.locator('dialog.menu'), 'Make a new flat-lay').click()
+    }
+    await menu()
     const window = page.getByRole('alertdialog')
     await window.getByText('It will replace the current one').waitFor()
     await shot(page, 'replace')
     await button(window, 'Cancel').click()
     await wait(400)
     assert.equal(ai.calls.flatlay, 1, 'nothing is made without a yes')
-    await button(page, 'Make a new flat-lay').click()
+    await menu()
     await button(window, 'Make new').click()
     await button(page, 'Done').click()
     await button(page, 'Replace the current one').waitFor()
@@ -258,19 +266,65 @@ const checks = [
     await page.locator('.grid a').first().click()
     await page.getByText('You can close the app').waitFor()
     await shot(page, 'pc-working')
-    assert.equal(pc.sent.length, 4)
+    assert.equal(pc.sent.length, 2)
     page = await box.restart() // the app is closed while the PC works
     pc.finish = true
     await page.goto(url)
     await page.getByText('2 flat-lays to check').waitFor()
     await page.getByText('Navy striped tee', { exact: true }).nth(1).waitFor()
-    assert.equal(new Set(pc.sent).size, 4, 'nothing is sent twice')
+    assert.equal(new Set(pc.sent).size, 2, 'nothing is sent twice')
     await wait(300)
     assert.equal(pc.jobs.size, 0, 'the PC is told to delete its copies')
     await page.goto(`${url}#/settings`)
     await button(page, 'Check connection').click()
     await page.getByText('Connected', { exact: true }).waitFor()
     await shot(page, 'pc-settings')
+  }],
+  ['AI by PC: recognises front and back, makes a flat-lay of each, and leaves other photos alone', async (box) => {
+    const pc = await standInPc(box)
+    pc.views = ['back', 'front', 'worn', 'other']
+    pc.finish = true
+    const page = await paired(box)
+    await add(page) // the back happens to be photographed first
+    await page.getByText('1 flat-lay to check').waitFor()
+    await page.locator('.grid a').click()
+    await button(page, 'Use flat-lay').click()
+    await button(page, 'Edit').click()
+    const more = async (what, n) => {
+      await button(page, 'Add photos').click()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: what }).click()])
+      await chooser.setFiles(Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
+    }
+    await more('Choose from gallery', 3)
+    await page.waitForFunction(() => document.querySelectorAll('.photo-busy').length === 0 && document.querySelectorAll('[data-picture]').length === 5)
+    await more('Add a photo of me', 1)
+    await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 6)
+    await wait(500)
+    assert.equal(pc.sent.length, 4, 'a photo of the owner is not sent')
+    await button(page, 'Done').click()
+    await button(page, 'Use flat-lay').click()
+    await page.locator('.gallery-count').getByText('1/7').waitFor()
+    const saved = await page.evaluate(async () => {
+      const open = indexedDB.open('digital-wardrobe-test')
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const get = db.transaction('garments').objectStore('garments').getAll()
+      return new Promise((r) => (get.onsuccess = () => r(get.result[0].pictures.map((p) => `${p.flat ? 'flat ' : ''}${p.view}${p.mine ? ' mine' : ''}`))))
+    })
+    assert.deepEqual(saved, ['flat front', 'flat back', 'front', 'back', 'worn', 'worn mine', 'other'])
+  }],
+  ['AI by PC: waits for a helper that must be updated first', async (box) => {
+    const pc = await standInPc(box)
+    pc.finish = true
+    const page = await paired(box)
+    pc.old = true
+    await add(page)
+    await page.getByText('taking a break').waitFor()
+    await page.goto(`${url}#/settings`)
+    await page.getByText('needs an update').waitFor()
+    pc.old = false
+    await page.goto(`${url}#/`)
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await page.getByText('1 flat-lay to check').waitFor()
   }],
   ['AI by PC: waits while the PC is off, without sending twice', async (box) => {
     const pc = await standInPc(box)
@@ -289,7 +343,7 @@ const checks = [
     pc.off = false
     await page.evaluate(() => dispatchEvent(new Event('online')))
     await page.getByText('1 flat-lay to check').waitFor()
-    assert.equal(new Set(pc.sent).size, 2)
+    assert.equal(new Set(pc.sent).size, 1)
   }],
   ['AI by PC: helps find the fault when the PC cannot be reached', async (box) => {
     const pc = await standInPc(box)
@@ -312,7 +366,7 @@ const checks = [
     await add(page)
     await page.getByText('Needs a look').waitFor()
     await page.locator('.grid a').click()
-    await page.getByText('This flat-lay could not be made.').waitFor()
+    await page.getByText('A flat-lay could not be made.').waitFor()
     await page.getByText('Why', { exact: true }).click()
     await page.getByText('Hermes made no picture').waitFor()
     pc.finish = true
@@ -372,10 +426,10 @@ const checks = [
       return new Promise((r) => (get.onsuccess = () => r(get.result)))
     })
     assert.deepEqual(saved.edited.sort(), ['category', 'colours', 'name', 'occasions', 'warmth'])
-    assert.deepEqual(saved.jobs, { details: null, flatlay: null })
     assert.equal(saved.favourite, false)
-    assert(!('archived' in saved) && !('original' in saved))
-    assert.deepEqual(saved.photos, [{ full: 'full', thumb: 'thumb', kind: 'front' }])
+    for (const gone of ['archived', 'original', 'photos', 'flatlay', 'jobs']) assert(!(gone in saved), gone)
+    assert.deepEqual(saved.pictures, [{ full: 'full', thumb: 'thumb', flat: false, view: 'front', of: null, mine: false, job: null }])
+    assert.deepEqual(saved.pending, [])
   }],
 ]
 // A few browsers at a time: quick, without starving each other.

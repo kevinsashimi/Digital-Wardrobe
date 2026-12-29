@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { ask } from './ask'
-import { db, deleteGarment, editGarment, proposeFlatlay, setJob, type Editable } from './db'
+import { db, deleteGarment, editGarment, proposeFlatlay, type Editable } from './db'
 import { Details } from './Details'
 import { hasAi, useDevice } from './device'
-import { FillIn, FlatlayWork } from './ItemWork'
-import { front, title, type Garment } from './model'
+import { ItemWork } from './ItemWork'
+import { isFilling, mainPhoto, title, type Garment } from './model'
 import { PhotoEditor } from './PhotoEditor'
 import { FLATLAY_PROMPT } from './prompt'
 import { back } from './router'
@@ -27,7 +27,7 @@ export function EditScreen({ g }: { g: Garment }) {
           <FlatlayTools g={g} />
         </section>
         <section className="details">
-          <label className="field" key={g.jobs.details ? 'waiting' : 'filled'}>
+          <label className="field" key={isFilling(g) ? 'waiting' : 'filled'}>
             Name
             <input
               defaultValue={g.name}
@@ -37,7 +37,7 @@ export function EditScreen({ g }: { g: Garment }) {
               onChange={(e) => save({ name: e.target.value })}
             />
           </label>
-          <FillIn g={g} />
+          <ItemWork g={g} />
           <Details g={g} save={save} />
           <p className="saved">Changes are saved as you make them.</p>
           <button
@@ -68,14 +68,14 @@ function FlatlayTools({ g }: { g: Garment }) {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Loaded ahead of time: a phone only opens its share screen straight after a tap.
-  const mine = front(g)
-  const photo = useStored(() => db.images.get(mine?.full ?? ''), [mine?.full])
+  const source = mainPhoto(g)
+  const photo = useStored(() => db.images.get(source?.full ?? ''), [source?.full])
 
   async function bring([file]: File[]) {
     setBusy(true)
     setMessage(null)
     try {
-      await proposeFlatlay(g.id, file)
+      await proposeFlatlay(g.id, file, source?.full ?? null)
       back(`garment/${g.id}`) // where it is compared with the photo
     } catch (e) {
       setMessage(explain(e))
@@ -107,29 +107,8 @@ function FlatlayTools({ g }: { g: Garment }) {
 
   return (
     <div className="pictures">
-      <FlatlayWork g={g} />
-      {hasAi(device) && mine && !g.jobs.flatlay && !g.pending && (
-        <button
-          className="btn"
-          onClick={async () => {
-            if (
-              g.flatlay &&
-              !(await ask({
-                title: 'Make a new flat-lay?',
-                text: 'It will replace the current one. You can compare them first, and still keep the one you have.',
-                yes: 'Make new',
-              }))
-            )
-              return
-            await setJob(g.id, 'flatlay', { state: 'queued' })
-          }}
-        >
-          {g.flatlay ? 'Make a new flat-lay' : 'Make flat-lay'}
-        </button>
-      )}
-      {!mine && <p className="saved">Add a front view to make a flat-lay from it.</p>}
-      <details open={!g.flatlay && !!device && !hasAi(device)}>
-        <summary>{hasAi(device) ? 'Use ChatGPT or your own picture' : g.flatlay ? 'Change the flat-lay' : 'Make a flat-lay'}</summary>
+      <details open={!!device && !hasAi(device) && !g.pictures.some((p) => p.flat)}>
+        <summary>{hasAi(device) ? 'Use ChatGPT or your own picture as flat-lay' : 'Make a flat-lay'}</summary>
         <ol>
           <li>
             Send the photo to ChatGPT. The prompt is copied for you, so paste it into the message.

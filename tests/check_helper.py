@@ -34,7 +34,7 @@ class Hermes(BaseHTTPRequestHandler):
         if mode['is'] == 'words':
             say = 'Sorry, the image tool is not set up.'
         elif 'image_generate' not in text:
-            say = 'Here you are:\n```json\n{"is_clothing": true, "name": "Navy tee", "category": "tops"}\n```'
+            say = 'Here you are:\n```json\n{"is_clothing": true, "view": "%s", "name": "Navy tee", "category": "tops"}\n```' % mode.get('view', 'front')
         elif mode['is'] == 'large':
             say = f'MEDIA:{large}'
         elif mode['is'] == 'outside':
@@ -102,6 +102,13 @@ test('details go first', 'image_generate' not in asked[0][2]['messages'][0]['con
 test('gives Hermes the photo file, and its key', str(jobs.photo(a)) in flat[0][2]['messages'][0]['content'][0]['text'] and flat[0][0] == 'Bearer hermes-secret')
 call('DELETE', f'/jobs/{a}'); call('DELETE', f'/jobs/{b}')
 test('deletes photo and picture once collected', not list(jobs.folder.iterdir()))
+
+for view, drawn in (('front', True), ('back', True), ('worn', False), ('other', False)):
+    mode['view'] = view; before = len(asked); g = new(); call('PUT', f'/jobs/{g}?kind=photo', JPEG); job = until(g, 'done')
+    test(f'a photo seen as {view}: {"makes" if drawn else "makes no"} flat-lay', job['result']['view'] == view and job['picture'] == drawn
+         and len(asked) - before == (2 if drawn else 1) and (call('GET', f'/jobs/{g}/picture')[0] == 200) == drawn)
+    call('DELETE', f'/jobs/{g}')
+test('says what it can do', 'photo' in json.loads(call('GET', '/hello')[1])['kinds'])
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
 job = json.loads(call('GET', f'/jobs/{c}')[1])

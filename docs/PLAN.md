@@ -114,8 +114,10 @@ The app gives every flat-lay the same white margin, and makes its background pur
 white. Besides the main colour, a colour is recorded only when it covers more than
 30% of the item (`MIN_SHARE` in `src/openai.ts`). Brands are entered by the owner.
 
-Only the front view is ever sent to make details and flat-lays. An item always
-keeps at least one picture.
+Each new photo is recognised as front, back, worn or something else. Front and back
+views get a flat-lay each. Recognising a photo means sending it, so "Add a photo
+of me" keeps one on the device. Flat-lays come first, front before back, until the
+owner moves a picture by press and hold. An item always keeps at least one picture.
 
 AI pictures are redrawn, not retouched, so logos, patterns and colours can
 change. That is why step 5 is not optional.
@@ -151,7 +153,7 @@ change. That is why step 5 is not optional.
 
 | Record | Main fields |
 |---|---|
-| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, photos (front, back, worn, other; up to 8), flat-lay image, flat-lay status, favourite, created, updated, deleted |
+| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, pictures in the owner's order (photos, up to 8, and a flat-lay for each front or back view), new flat-lays to check, flat-lay status, favourite, created, updated, deleted |
 | Outfit | id, name, garment ids, occasion, created, updated, deleted |
 | Wear log | id, date, garment ids, outfit id if saved, updated, deleted |
 | Feedback | id, garment ids, like or dislike, date, updated, deleted |

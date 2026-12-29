@@ -2,17 +2,16 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, PHOTO_KINDS,
-  type Category, type Colour, type Detail, type Garment, type Occasion, type OwnPhoto, type Pattern, type PhotoKind, type Picture, type Warmth,
+  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, fromOlder,
+  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-const FORMAT = 2 // 2: several photos for each item
+const FORMAT = 3 // 2: several photos for each item. 3: one list of pictures, in the owner's order
 
-const pictures = (g: Garment) => [...g.photos, g.flatlay, g.pending].filter((p): p is Picture => !!p)
-const imageIds = (g: Garment) => (g.deleted ? [] : pictures(g).flatMap((p) => [p.full, p.thumb]))
+const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
 
 export const backupName = () => {
@@ -24,7 +23,7 @@ export const backupName = () => {
 
 /** Settings of this device, the connection to the PC and any key included, are deliberately left out. */
 export async function makeBackup(onProgress: (text: string) => void): Promise<Blob> {
-  const garments = (await db.garments.toArray()).map((g) => ({ ...g, jobs: { details: null, flatlay: null } }))
+  const garments = (await db.garments.toArray()).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
   const ids = garments.flatMap(imageIds)
   const json = (value: unknown) => async () => new Blob([JSON.stringify(value)])
   const zip = await makeZip(
@@ -89,16 +88,16 @@ function checked(x: any): Garment {
     return v
   }
   const picture = (p: any): Picture => ({ full: id(p?.full), thumb: id(p?.thumb) })
-  // The first format had a single photo
-  const photos = (x: any): OwnPhoto[] => {
-    if (x.deleted != null) return []
-    const list = x.photos ?? [{ ...x.original, kind: 'front' }]
-    if (!Array.isArray(list) || list.length > 50) throw new Error('This backup is damaged or incomplete.')
-    return list.map((p: any) => ({ ...picture(p), kind: one<PhotoKind>(p?.kind, PHOTO_KINDS) ?? 'other' }))
-  }
   const one = <K extends string>(v: unknown, known: Record<K, unknown>) => (typeof v === 'string' && Object.hasOwn(known, v) ? (v as K) : null)
   const many = <K extends string>(v: unknown, known: Record<K, unknown>) =>
     Array.isArray(v) ? [...new Set(v)].filter((k): k is K => one(k, known) !== null) : []
+  const list = (v: unknown): any[] => {
+    if (!Array.isArray(v) || v.length > 60) throw new Error('This backup is damaged or incomplete.')
+    return v
+  }
+  // Older formats had one photo, or one flat-lay for all photos
+  const shown = x?.deleted != null ? { pictures: [], pending: [], arranged: false } : x?.pictures ? x : fromOlder(x)
+  const from = (v: unknown) => (typeof v === 'string' ? id(v) : null)
   return {
     id: id(x?.id),
     name: String(x.name ?? '').slice(0, 80),
@@ -109,10 +108,16 @@ function checked(x: any): Garment {
     warmth: [1, 2, 3].includes(x.warmth) ? (x.warmth as Warmth) : null,
     occasions: many<Occasion>(x.occasions, OCCASIONS),
     rain: x.rain === true,
-    photos: photos(x),
-    flatlay: x.flatlay ? picture(x.flatlay) : null,
-    pending: x.pending ? picture(x.pending) : null,
-    jobs: { details: null, flatlay: null },
+    pictures: list(shown.pictures).map((p) => ({
+      ...picture(p),
+      flat: p.flat === true,
+      view: one<View>(p.view, VIEWS),
+      of: from(p.of),
+      mine: p.mine === true,
+      job: null,
+    })),
+    pending: list(shown.pending).map((p) => ({ ...picture(p), of: from(p.of), view: one<View>(p.view, VIEWS) })),
+    arranged: shown.arranged === true,
     edited: Array.isArray(x.edited) ? DETAILS.filter((d: Detail) => x.edited.includes(d)) : [],
     favourite: x.favourite === true,
     created: time(x.created),
