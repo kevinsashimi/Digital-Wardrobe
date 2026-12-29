@@ -3,13 +3,16 @@
 #   powershell -ExecutionPolicy Bypass -File pc-helper\setup.ps1            set up, or update after a download
 #   powershell -ExecutionPolicy Bypass -File pc-helper\setup.ps1 -Remove    undo it
 #
-# It asks before changing Hermes. It does not touch the finance app or its Tailscale Funnel on port 443.
+# pc-helper\update.cmd downloads the newest version and then runs this.
+#
+# It asks before changing Hermes, and remembers which agent makes the pictures. It does not touch the finance app or its Tailscale Funnel on port 443.
 #
 #   -Public   use Tailscale Funnel, so the phone needs no Tailscale app. The connection code is then the
 #             only protection. Remembered the next time this runs.
 #   -Private  go back to letting in only devices signed in to your own Tailscale.
+#   -Agent    use another Hermes agent from now on, such as -Agent image-studio
 
-param([switch]$Remove, [switch]$Public, [switch]$Private)
+param([switch]$Remove, [switch]$Public, [switch]$Private, [string]$Agent)
 $ErrorActionPreference = 'Stop'
 
 $helper    = Join-Path $PSScriptRoot 'helper.py'
@@ -47,7 +50,17 @@ $agentsDir = Join-Path $hermesDir 'profiles'
 $agents = @('default')
 if (Test-Path $agentsDir) { $agents += @(Get-ChildItem $agentsDir -Directory | ForEach-Object { $_.Name }) }
 Write-Host ('   Agents on this PC: ' + ($agents -join ', '))
-do { $agent = Read-Host '   Which one makes the pictures?' } until ($agents -contains $agent)
+# The agent of last time. Before it was stored by name, it was only part of the address.
+$settings = Join-Path $data 'config.json'
+$before = $null
+if (Test-Path $settings) {
+    $saved = Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($saved.agent) { $before = $saved.agent }
+    elseif ($saved.hermes_url -match '/p/([^/]+)/v1') { $before = $Matches[1] }
+}
+if ($Agent -and $agents -notcontains $Agent) { throw "There is no agent called '$Agent' on this PC." }
+if (-not $Agent -and $agents -contains $before) { $Agent = $before }
+while ($agents -notcontains $Agent) { $Agent = Read-Host '   Which one makes the pictures?' }
 $agentDir   = if ($agent -eq 'default') { $hermesDir } else { Join-Path $agentsDir $agent }
 $agentEnv   = Join-Path $agentDir '.env'
 $defaultEnv = Join-Path $hermesDir '.env'
@@ -74,13 +87,18 @@ $forAgent = @()
 if ($agent -ne 'default' -and -not (Read-Setting $agentEnv 'API_SERVER_KEY')) { $forAgent += "API_SERVER_KEY=$(New-Key)" }
 
 Write-Host ''
-Write-Host "   To let the helper use '$agent', this will:"
-if ($forDefault) { Write-Host "   - open Hermes's connection for programs on this PC, in $defaultEnv" }
-if ($forAgent)   { Write-Host "   - give '$agent' a key of its own, in $agentEnv" }
-Write-Host "   - allow only the image tool for '$agent' over that connection, so no commands and no files"
-Write-Host '   - restart the Hermes gateway, which briefly interrupts its chats, and start it with Windows if it is not yet'
-Write-Host '   A copy of each changed .env file is kept next to it.'
-if ((Read-Host '   Go ahead? (y/n)') -ne 'y') { Write-Host 'Nothing was changed.'; exit 0 }
+# With the same agent as before and nothing to add, there is nothing to ask and no need to interrupt Hermes.
+$known = $agent -eq $before -and -not $forDefault -and -not $forAgent
+if ($known) { Write-Host "   Using '$agent', as before. For another one, add -Agent and its name." }
+else {
+    Write-Host "   To let the helper use '$agent', this will:"
+    if ($forDefault) { Write-Host "   - open Hermes's connection for programs on this PC, in $defaultEnv" }
+    if ($forAgent)   { Write-Host "   - give '$agent' a key of its own, in $agentEnv" }
+    Write-Host "   - allow only the image tool for '$agent' over that connection, so no commands and no files"
+    Write-Host '   - restart the Hermes gateway, which briefly interrupts its chats, and start it with Windows if it is not yet'
+    Write-Host '   A copy of each changed .env file is kept next to it.'
+    if ((Read-Host '   Go ahead? (y/n)') -ne 'y') { Write-Host 'Nothing was changed.'; exit 0 }
+}
 
 Add-Settings $defaultEnv $forDefault
 Add-Settings $agentEnv $forAgent
@@ -91,10 +109,20 @@ $key      = Read-Setting $agentEnv 'API_SERVER_KEY'
 $ports    = @((Read-Setting $defaultEnv 'API_SERVER_PORT'), '8642', (Read-Setting $agentEnv 'API_SERVER_PORT')) | Where-Object { $_ }
 $env:WARDROBE_HERMES_KEY = $key      # passed this way so that it shows in no list of running programs
 
-Write-Host '   Restarting Hermes. This can take a minute.'
-& hermes -p default gateway restart
-python $helper find $agent @ports
-if ($LASTEXITCODE -ne 0) {
+$answers = $false
+if ($known) {
+    $env:WARDROBE_FIND_SECONDS = '5'
+    python $helper find $agent @ports
+    $answers = $LASTEXITCODE -eq 0
+    Remove-Item Env:\WARDROBE_FIND_SECONDS
+}
+if (-not $answers) {
+    Write-Host '   Restarting Hermes. This can take a minute.'
+    & hermes -p default gateway restart
+    python $helper find $agent @ports
+    $answers = $LASTEXITCODE -eq 0
+}
+if (-not $answers) {
     Write-Host '   It is not running yet, so installing it to start with Windows.'
     & hermes -p default gateway install --start-now --start-on-login
     python $helper find $agent @ports
@@ -137,10 +165,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Tailscale did not open the connection. Follow 
 
 # --- 4. Check, and connect the phone ----------------------------------------------------------------------
 
-python -m pip install --quiet --disable-pip-version-check segno
+if (-not $known) { python -m pip install --quiet --disable-pip-version-check segno }
 Start-Sleep -Seconds 8
 Write-Host ''
 Write-Host '4. Check'
 python $helper check
+if ($known) {
+    Write-Host ''
+    Write-Host 'Done. Devices that were connected still are. To connect another: python pc-helper\helper.py pair'
+    exit 0
+}
 python $helper pair
 if (-not $Public) { Write-Host 'The phone needs the Tailscale app, signed in to the same account and switched on.' }

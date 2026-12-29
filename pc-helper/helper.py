@@ -412,6 +412,7 @@ def find(config, agent, ports, seconds=int(os.environ.get("WARDROBE_FIND_SECONDS
                     hermes(config, '/models', timeout=5)
                 except (Away, Failed):
                     continue
+                config['agent'] = agent              # so that setup need not ask again
                 save_config(config)
                 print('   Hermes answers.')
                 return

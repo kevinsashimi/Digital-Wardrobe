@@ -126,6 +126,7 @@ test('picks up work cut off by a restart', h.Jobs(jobs.folder).get(d)['state'] =
 mode['is'] = 'ok'
 os.environ['WARDROBE_HERMES_KEY'] = 'studio'
 h.find(config, 'image-studio', ['1', str(fake.server_port)], seconds=5)
+test('remembers the agent, so that an update need not ask', h.load_config().get('agent') == 'image-studio')
 test('finds the agent behind the shared gateway', config['hermes_url'].endswith(f':{fake.server_port}/p/image-studio/v1')
      and h.load_config()['hermes_url'] == config['hermes_url'])
 test('sees tools that should be closed', h.open_tools(config) == ['image_gen', 'mobile_device'])

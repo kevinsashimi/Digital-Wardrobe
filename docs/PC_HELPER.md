@@ -80,8 +80,18 @@ python pc-helper\helper.py check
 |---|---|
 | "Your PC did not answer" | Is the PC awake? Is Tailscale switched on, on the phone? |
 | It still does not answer | On the connect page, tap **Test the address**. "wrong code" means the PC is reachable and the browser is blocking the app: allow Local network access in its site settings |
-| Settings says the helper needs an update | `git pull`, then run `setup.ps1` again. Waiting items continue by themselves |
+| Settings says the helper needs an update | Double-click `pc-helper\update.cmd` on the PC. Waiting items continue by themselves |
 | Another VPN or ad blocker is on | Android runs one VPN at a time, so it switches Tailscale off. Pause it, or use `setup.ps1 -Public` |
 | The picture is of a different garment | Update Hermes. Older versions ignored the photo |
 
-To update the helper: `git pull`, then run `setup.ps1` again.
+## Update it
+
+Double-click `pc-helper\update.cmd`, or run it in the folder:
+
+```powershell
+pc-helper\update.cmd
+```
+
+It downloads the newest version and sets it up again, with the same agent and
+without questions. Connected devices stay connected. To use another agent, run
+`pc-helper\update.cmd -Agent <name>`.

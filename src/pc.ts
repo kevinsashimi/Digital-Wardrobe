@@ -60,7 +60,7 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
   throw new PcError('other', 'Your PC did not accept this photo.')
 }
 
-const OLD = 'The helper on your PC needs an update. In its folder, run “git pull”, then setup.ps1 again.'
+const OLD = 'The helper on your PC needs an update. On the PC, open its pc-helper folder and double-click update.cmd.'
 
 /** Answers with what is wrong on the PC, or null when all is well. */
 export async function hello(pc: Pc): Promise<string | null> {
