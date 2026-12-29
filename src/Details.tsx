@@ -1,7 +1,7 @@
 import { BrandField } from './BrandField'
 import type { Editable } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, isFilling,
+  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, WARMTH, isFilling,
   type Category, type Colour, type Garment, type Occasion, type Pattern, type Warmth,
 } from './model'
 import { TagField } from './Tags'
@@ -18,6 +18,14 @@ export function Details({ g, save }: { g: Garment; save: (change: Editable) => v
         chosen={g.category ? [g.category] : []}
         onToggle={(category) => save({ category })}
       />
+      {g.category && (
+        <Chips
+          label="Type"
+          options={Object.entries(TYPES[g.category])}
+          chosen={g.type ? [g.type] : []}
+          onToggle={(t) => save({ type: t === g.type ? null : t })}
+        />
+      )}
       <Chips
         swatches
         label="Colours"

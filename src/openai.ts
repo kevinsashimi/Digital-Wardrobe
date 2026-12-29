@@ -1,6 +1,6 @@
 // The two requests the app makes to OpenAI, straight from this device with the owner's own key.
 import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, VIEWS, nameCase,
+  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
   type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
 } from './model'
 import { DETAILS_PROMPT, FLATLAY_PROMPT } from './prompt'
@@ -77,12 +77,13 @@ const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[]
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['is_clothing', 'view', 'name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain'],
+  required: ['is_clothing', 'view', 'name', 'category', 'type', 'colours', 'pattern', 'warmth', 'occasions', 'rain'],
   properties: {
     is_clothing: { type: 'boolean' },
     view: { type: 'string', enum: keys(VIEWS) },
     name: { type: 'string' },
     category: { type: 'string', enum: keys(CATEGORIES) },
+    type: { type: 'string', enum: [...new Set(Object.values(TYPES).flatMap(keys))] },
     colours: {
       type: 'array',
       items: {
@@ -181,6 +182,7 @@ export function tidy(text: string): Omit<Seen, 'dollars'> | null {
       details: {
         name: nameCase(String(a.name ?? '').trim().slice(0, 80)),
         category,
+        type: typeIn(category, a.type),
         colours: mainColours(a.colours),
         pattern: one(a.pattern, PATTERNS),
         warmth: [1, 2, 3].includes(a.warmth) ? (a.warmth as Warmth) : null,

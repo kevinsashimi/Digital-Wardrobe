@@ -65,6 +65,11 @@ class WardrobeDB extends Dexie {
           g.tags ??= []
         }),
       )
+    this.version(9).upgrade((t) =>
+      t.table('garments').toCollection().modify((g: Garment) => {
+        g.type ??= null
+      }),
+    )
   }
 }
 
@@ -97,6 +102,7 @@ export async function addGarment(file: Blob, kind: Job['kind'] | null = null): P
       name: '',
       brand: '',
       category: null,
+      type: null,
       colours: [],
       pattern: null,
       warmth: null,
@@ -126,14 +132,25 @@ const change = (id: string, work: (g: Garment) => void) =>
 
 export const editGarment = (id: string, edit: Editable) =>
   change(id, (g) => {
+    // A type belongs to its category: another category clears it, and choosing a type settles both.
+    if ('category' in edit && edit.category !== g.category) {
+      g.type = null
+      g.edited = g.edited.filter((d) => d !== 'type')
+    }
     Object.assign(g, edit)
-    g.edited = [...new Set([...g.edited, ...DETAILS.filter((d) => d in edit)])]
+    g.edited = [...new Set([...g.edited, ...DETAILS.filter((d) => d in edit || (d === 'category' && edit.type))])]
   })
 
 /** Fills in what the AI saw, except anything the owner has set. */
 export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
   change(id, (g) => {
-    for (const d of DETAILS) if (d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
+    const before = g.category
+    for (const d of DETAILS) if (d !== 'type' && d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
+    // The AI's type is of no use when the owner says it is something else altogether.
+    if (!g.edited.includes('type')) {
+      if (seen.type && seen.category === g.category) g.type = seen.type
+      else if (g.category !== before) g.type = null
+    }
     g.asked = true
   })
 

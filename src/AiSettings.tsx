@@ -30,7 +30,7 @@ function LookAgain({ device, look }: { device: Device; look: (pc: Pc) => Promise
     if (!ready) return
     const sure = await ask({
       title: count === 1 ? 'Look at 1 item again?' : `Look at ${count} items again?`,
-      text: `The category, colours, pattern and occasions may change. Names, pictures and anything you set yourself stay as they are. ${device.pc ? 'It uses some of your Hermes allowance.' : 'OpenAI charges a little for each item.'}`,
+      text: `The category, type, colours, pattern and occasions may change. Names, pictures and anything you set yourself stay as they are. ${device.pc ? 'It uses some of your Hermes allowance.' : 'OpenAI charges a little for each item.'}`,
       yes: 'Look again',
     })
     if (sure) await lookAgain()
@@ -43,7 +43,7 @@ function LookAgain({ device, look }: { device: Device; look: (pc: Pc) => Promise
     )
   return (
     <>
-      <p>There are new categories, colours, patterns and occasions. The AI can check the clothes you already have against them.</p>
+      <p>There are more choices now, such as a type for each item. The AI can check the clothes you already have against them.</p>
       <button className="btn" disabled={busy || !count} onClick={start}>
         {busy ? 'Checking' : 'Look at my clothes again'}
       </button>

@@ -62,8 +62,8 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
 
 const OLD = 'The helper on your PC needs an update. On the PC, open its pc-helper folder and double-click update.cmd.'
 
-/** Raise this, here and in helper.py, when the AI on the PC must know more categories, colours, patterns or occasions. */
-const LISTS = 2
+/** Raise this, here and in helper.py, when the AI on the PC must know more categories, types, colours, patterns or occasions. */
+const LISTS = 3
 
 /** Answers with what is wrong on the PC, or null when all is well. */
 export async function hello(pc: Pc): Promise<string | null> {

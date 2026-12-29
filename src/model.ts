@@ -11,6 +11,22 @@ export const CATEGORIES = {
 } as const
 export type Category = keyof typeof CATEGORIES
 
+/** More exact than the category. The outfit picker needs these, so the owner's own words are tags instead. */
+export const TYPES: Record<Category, Record<string, string>> = {
+  tops: { tshirt: 'T-shirt', polo: 'Polo', shirt: 'Shirt', blouse: 'Blouse', sweater: 'Sweater', hoodie: 'Hoodie', tanktop: 'Tank top', other: 'Other' },
+  bottoms: { jeans: 'Jeans', trousers: 'Trousers', chinos: 'Chinos', casualpants: 'Casual pants', joggers: 'Joggers', leggings: 'Leggings', shorts: 'Shorts', skirt: 'Skirt', other: 'Other' },
+  onepieces: { dress: 'Dress', jumpsuit: 'Jumpsuit', swimsuit: 'Swimsuit', other: 'Other' },
+  outerwear: { blazer: 'Blazer', jacket: 'Jacket', coat: 'Coat', cardigan: 'Cardigan', gilet: 'Gilet', other: 'Other' },
+  shoes: { trainers: 'Trainers', dressshoes: 'Dress shoes', loafers: 'Loafers', boots: 'Boots', heels: 'Heels', sandals: 'Sandals', slippers: 'Slippers', other: 'Other' },
+  bags: { backpack: 'Backpack', tote: 'Tote', handbag: 'Handbag', crossbody: 'Crossbody', briefcase: 'Briefcase', travelbag: 'Travel bag', other: 'Other' },
+  accessories: { belt: 'Belt', hat: 'Hat', scarf: 'Scarf', gloves: 'Gloves', tie: 'Tie', watch: 'Watch', sunglasses: 'Sunglasses', jewellery: 'Jewellery', wallet: 'Wallet', other: 'Other' },
+}
+/** Written as in the lists above, or as the AI may put it: "T-shirt", "casual pants" */
+export function typeIn(category: Category | null, found: unknown): string | null {
+  const key = String(found ?? '').toLowerCase().replace(/[^a-z]/g, '')
+  return category && Object.hasOwn(TYPES[category], key) ? key : null
+}
+
 export const COLOURS = {
   black: ['Black', '#1b1b1d'],
   white: ['White', '#ffffff'],
@@ -69,6 +85,8 @@ export interface Garment {
   brand: string
   /** null until the owner has sorted it */
   category: Category | null
+  /** One of the TYPES of its category. Nice to have, so it never counts as missing. */
+  type: string | null
   colours: Colour[]
   pattern: Pattern | null
   warmth: Warmth | null
@@ -116,7 +134,7 @@ export interface Job {
   remote?: string
 }
 
-export const DETAILS = ['name', 'category', 'colours', 'pattern', 'warmth', 'occasions', 'rain'] as const
+export const DETAILS = ['name', 'category', 'type', 'colours', 'pattern', 'warmth', 'occasions', 'rain'] as const
 export type Detail = (typeof DETAILS)[number]
 
 /** Ids of rows in the images table */
@@ -209,7 +227,7 @@ export function toFillIn(g: Garment): ItemPicture | undefined {
 }
 
 /** What is picked from a list, and so may have a better answer once a list has grown */
-export const LISTED = ['category', 'colours', 'pattern', 'occasions'] as const
+export const LISTED = ['category', 'type', 'colours', 'pattern', 'occasions'] as const
 /** The photo to look at again, unless the owner has set all of it or something is still being done */
 export const toRenew = (g: Garment): ItemPicture | undefined =>
   g.deleted || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
@@ -281,7 +299,8 @@ export const nameCase = (name: string) =>
 /** The name if there is one, else a plain description such as "Navy Top". */
 export function title(g: Garment): string {
   if (g.name.trim()) return g.name.trim()
-  const kind = g.category ? SINGULAR[g.category] : 'garment'
+  const type = g.type && g.type !== 'other' && g.category ? TYPES[g.category][g.type]?.toLowerCase() : null
+  const kind = type ?? (g.category ? SINGULAR[g.category] : 'garment')
   const words = g.colours.length ? `${COLOURS[g.colours[0]][0]} ${kind}` : g.category ? kind : 'new garment'
   return nameCase(words)
 }

@@ -28,7 +28,7 @@ KEEP_SECONDS = 7 * 24 * 3600
 VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' / 'prompts.json').read_bytes()).hexdigest()[:12]
 KINDS = ('details', 'flatlay', 'photo')
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
-LISTS = 2
+LISTS = 3
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
 log = logging.getLogger('helper')
@@ -167,7 +167,7 @@ def ask(config, job, text, photo):
 
 def describe(config, job, photo):
     text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
-        '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|bags|accessories", ' \
+        '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|bags|accessories", "type": "tshirt", ' \
         '"colours": [{"colour": "black|white|cream|grey|beige|brown|navy|blue|lightblue|green|olive|yellow|orange|red|burgundy|pink|purple|metallic", "share": 90}], ' \
         '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'

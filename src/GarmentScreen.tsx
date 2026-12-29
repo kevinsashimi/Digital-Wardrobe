@@ -3,7 +3,7 @@ import { db, decideFlatlay, editGarment, setJob } from './db'
 import { hasAi, useDevice } from './device'
 import { EditScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
-import { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
+import { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
 import { back, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
@@ -192,6 +192,8 @@ function Facts({ g }: { g: Garment }) {
     <dl className="facts">
       <dt>Category</dt>
       <dd>{g.category ? CATEGORIES[g.category] : none}</dd>
+      <dt>Type</dt>
+      <dd>{(g.category && g.type && TYPES[g.category][g.type]) || none}</dd>
       <dt>{g.colours.length > 1 ? 'Colours' : 'Colour'}</dt>
       <dd>
         {g.colours.length

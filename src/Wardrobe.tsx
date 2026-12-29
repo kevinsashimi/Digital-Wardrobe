@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import { backupDue } from './backup'
 import { addGarment, liveGarments } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
+  CATEGORIES, COLOURS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
@@ -16,6 +16,8 @@ import { useTags } from './Tags'
 
 interface View {
   category: Category | null
+  /** Types within that category */
+  types: string[]
   colours: Colour[]
   occasions: Occasion[]
   /** Brand keys. An empty one means no brand. */
@@ -24,7 +26,7 @@ interface View {
   tags: string[]
   only: 'all' | 'favourites' | 'details' | 'review'
 }
-const everything: View = { category: null, colours: [], occasions: [], brands: [], tags: [], only: 'all' }
+const everything: View = { category: null, types: [], colours: [], occasions: [], brands: [], tags: [], only: 'all' }
 
 // Kept outside the screen, so coming back from a garment returns to the same place.
 let lastView = everything
@@ -35,6 +37,7 @@ function matches(g: Garment, v: View) {
   if (v.only === 'details' && !needsDetails(g)) return false
   if (v.only === 'review' && !g.pending.length) return false
   if (v.category && g.category !== v.category) return false
+  if (v.types.length && !(g.type && v.types.includes(g.type))) return false
   if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
   if (v.brands.length && !v.brands.includes(brandKey(g.brand))) return false
   if (v.tags.length && !g.tags.some((t) => v.tags.includes(tagKey(t)))) return false
@@ -49,11 +52,15 @@ export function WardrobeScreen() {
   const due = useStored(backupDue)
   const tags = useTags()?.filter((t) => t.count > 0)
   const [picked, setView] = useState(lastView)
-  // A tag that was deleted or renamed meanwhile no longer filters.
-  const view = useMemo(
-    () => (!tags || picked.tags.every((k) => tags.some((t) => t.key === k)) ? picked : { ...picked, tags: picked.tags.filter((k) => tags.some((t) => t.key === k)) }),
-    [picked, tags],
-  )
+  const types = picked.category
+    ? Object.entries(TYPES[picked.category]).filter(([k]) => all?.some((g) => g.category === picked.category && g.type === k))
+    : []
+  // A tag or type that no item has any more no longer filters.
+  const view = !all || !tags ? picked : {
+    ...picked,
+    tags: picked.tags.filter((k) => tags.some((t) => t.key === k)),
+    types: picked.types.filter((k) => types.some(([t]) => t === k)),
+  }
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -61,7 +68,7 @@ export function WardrobeScreen() {
   const change = (part: Partial<View>) => setView((lastView = { ...view, ...part }))
   const shown = useMemo(
     () => (all ?? []).filter((g) => matches(g, view)).sort((a, b) => b.created - a.created),
-    [all, view],
+    [all, JSON.stringify(view)],
   )
 
   const loaded = !!all
@@ -104,7 +111,7 @@ export function WardrobeScreen() {
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
-  const filters = view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
+  const filters = view.types.length + view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
 
   const addButtons = (
     <div className="add">
@@ -143,7 +150,7 @@ export function WardrobeScreen() {
         <main className="wardrobe">
           <nav className="tabs" aria-label="Category">
             {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (
-              <button key={text} aria-pressed={view.category === k} onClick={() => change({ category: k })}>
+              <button key={text} aria-pressed={view.category === k} onClick={() => change({ category: k, types: [] })}>
                 {text}
               </button>
             ))}
@@ -161,6 +168,14 @@ export function WardrobeScreen() {
           </div>
           {open && (
             <section className="filters">
+              {types.length > 0 && (
+                <Chips
+                  label="Type"
+                  options={types}
+                  chosen={view.types}
+                  onToggle={(t) => change({ types: toggle(view.types, t) })}
+                />
+              )}
               {colours.length > 0 && (
                 <Chips
                   swatches

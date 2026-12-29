@@ -2,15 +2,15 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey,
+  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey, typeIn,
   type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags
-const FORMAT = 5
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types
+const FORMAT = 6
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
@@ -115,6 +115,7 @@ function checked(x: any): Garment {
     name: (Array.isArray(x.edited) && x.edited.includes('name') ? String : nameCase)(String(x.name ?? '').slice(0, 80)),
     brand: String(x.brand ?? '').slice(0, 60),
     category: one<Category>(x.category, CATEGORIES),
+    type: typeIn(one<Category>(x.category, CATEGORIES), x.type),
     colours: many<Colour>(x.colours, COLOURS),
     pattern: one<Pattern>(x.pattern, PATTERNS),
     warmth: [1, 2, 3].includes(x.warmth) ? (x.warmth as Warmth) : null,

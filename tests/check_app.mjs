@@ -398,6 +398,47 @@ try {
     await page.locator('.tabs').waitFor()
   })
 
+  await step('gives items a type within their category, and filters by it', async () => {
+    const chips = (label) => page.locator('.chips', { has: page.locator('legend', { hasText: new RegExp(`^${label}$`) }) })
+    const type = (name) => chips('Type').getByRole('button', { name, exact: true })
+    const on = (name) => page.waitForFunction((n) => [...document.querySelectorAll('.chips [aria-pressed=true]')].some((b) => b.textContent === n), name)
+    await edit('Bottoms')
+    await type('Chinos').click()
+    await on('Chinos')
+    await shot('type')
+    await button('Done').click()
+    await page.getByRole('heading', { name: 'Chinos', exact: true }).waitFor() // no name yet, so the type describes it
+    await button('Edit').click()
+    await chips('Category').getByRole('button', { name: 'Shoes' }).click()
+    await type('Slippers').waitFor()
+    assert.equal(await chips('Type').locator('[aria-pressed=true]').count(), 0, 'another category clears the type')
+    await chips('Category').getByRole('button', { name: 'Bottoms' }).click()
+    await type('Shorts').click()
+    await on('Shorts')
+    await leave()
+    await edit('Navy tee')
+    await type('T-shirt').click()
+    await on('T-shirt')
+    await leave()
+    await button('Filter').click()
+    assert.equal(await chips('Type').count(), 0, 'types need a category')
+    await button('Bottoms').click()
+    assert.deepEqual(await chips('Type').getByRole('button').allTextContents(), ['Shorts'], 'only types that are there')
+    await type('Shorts').click()
+    await page.getByText('1 item', { exact: true }).waitFor()
+    await button('Filter (1)').waitFor()
+    await shot('type-filter')
+    await page.locator('.tabs').getByRole('button', { name: 'Tops' }).click()
+    await button('Filter').waitFor() // another category starts afresh
+    await type('T-shirt').waitFor()
+    await button('All').click()
+    await page.getByText('3 items', { exact: true }).waitFor()
+    await edit('Shorts')
+    await type('Shorts').click() // off again
+    await leave()
+    await page.getByRole('link', { name: 'Bottoms', exact: true }).waitFor()
+  })
+
   await step('switches between day, night and automatic, and remembers it', async () => {
     const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
     const [day, night] = ['rgb(255, 255, 255)', 'rgb(17, 21, 28)']
