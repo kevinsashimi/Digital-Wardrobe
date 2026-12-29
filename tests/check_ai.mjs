@@ -501,7 +501,7 @@ const checks = [
     const on = async (...want) => {
       for (const b of want) await page.waitForFunction((n) => [...document.querySelectorAll('.chips [aria-pressed=true]')].some((x) => x.textContent === n), b)
     }
-    const ai = button(page, 'Fill details with AI')
+    const ai = button(page, 'Fill in details with AI')
     await shot(page, 'fill-in')
     await ai.click()
     await shot(page, 'fill-in-ask')
