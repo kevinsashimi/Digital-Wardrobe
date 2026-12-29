@@ -387,7 +387,7 @@ try {
     await button('Rename Too tight').waitFor({ state: 'detached' })
     await shot('tags-settings')
     await button('Delete Needs ironing').click()
-    await window.getByText('It is removed from 1 item. The items themselves stay.').waitFor()
+    await window.getByText('It will be removed from 1 item. The items themselves will stay.').waitFor()
     await window.getByRole('button', { name: 'Delete' }).click()
     await button('Delete Needs ironing').waitFor({ state: 'detached' })
     await button('Back').click()
