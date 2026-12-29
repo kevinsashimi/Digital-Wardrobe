@@ -4,7 +4,7 @@ import { hasAi, useDevice } from './device'
 import { EditScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
 import { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
-import { back, go } from './router'
+import { back, go, leaveItem } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Heart, Photo, Swatch, Turn } from './ui'
@@ -17,11 +17,11 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
   useEffect(() => {
     scrollTo(0, 0) // braces matter: newer browsers return a promise here, which React would try to call
   }, [editing])
-  if (g === undefined) return <Waiting title="" onBack={() => back('')} />
+  if (g === undefined) return <Waiting title="" onBack={() => leaveItem()} />
   if (!g || g.deleted)
     return (
       <>
-        <Bar title="Not found" onBack={() => back('')} />
+        <Bar title="Not found" onBack={() => leaveItem()} />
         <main className="done">
           <p>This item is no longer in your wardrobe.</p>
         </main>
@@ -64,7 +64,7 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
   return (
     <main className="item">
       <div className="item-top">
-        <button className="round" onClick={() => back('')} aria-label="Back">
+        <button className="round" onClick={() => leaveItem()} aria-label="Back">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m14.5 5-7 7 7 7" />
           </svg>

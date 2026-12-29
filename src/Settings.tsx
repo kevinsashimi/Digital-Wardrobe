@@ -4,6 +4,7 @@ import { AiSettings } from './AiSettings'
 import { BackupSettings } from './BackupSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
+import { ItemsSettings } from './Items'
 import { back } from './router'
 import { Bar, Chips } from './ui'
 import { TagSettings } from './Tags'
@@ -52,6 +53,7 @@ export function SettingsScreen() {
           <p>Automatic follows your device.</p>
         </section>
         <AiSettings />
+        <ItemsSettings />
         <TagSettings />
         <BackupSettings />
         <section>

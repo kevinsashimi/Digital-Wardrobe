@@ -684,6 +684,66 @@ try {
     }
   })
 
+  await step('finds duplicates by photo and by details, and goes on after deleting one', async () => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+    const page = await other.newPage()
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const look = async () => {
+      await page.goto(`${site}/test/#/settings`)
+      await button('Find duplicates').click()
+    }
+    await page.goto(`${site}/test/#/`)
+    const [c] = await Promise.all([page.waitForEvent('filechooser'), button('Add photos').click()])
+    // The first photo twice, once compressed again as a chat app would, and two different grey pairs
+    const again = await page.evaluate(async (b) => {
+      const p = await createImageBitmap(new Blob([Uint8Array.from(atob(b), (x) => x.charCodeAt(0))]))
+      const k = new OffscreenCanvas(p.width * 0.7, p.height * 0.7)
+      k.getContext('2d').drawImage(p, 0, 0, k.width, k.height)
+      const out = new Uint8Array(await (await k.convertToBlob({ type: 'image/jpeg', quality: 0.5 })).arrayBuffer())
+      return btoa(String.fromCharCode(...out))
+    }, photos[0].buffer.toString('base64'))
+    await c.setFiles([photos[0], { name: 'again.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(again, 'base64') }, await picture('x.png', '#777a80', '#d9d2c4'), await picture('y.png', '#686b73', '#5e7f6f')])
+    for (const [kind, ...more] of [['Tops'], ['Tops'], ['Bottoms', 'Jeans', 'Grey', 'Plain'], ['Bottoms', 'Jeans', 'Grey', 'Plain']]) {
+      await page.getByText('What is this?').waitFor()
+      await button(kind).click()
+      for (const m of more) await button(m).click()
+      await page.getByRole('button', { name: /^(Next item|Done)$/ }).click()
+    }
+    await page.locator('.grid').waitFor()
+    await look()
+    await page.getByText('Same photo', { exact: true }).waitFor()
+    assert.deepEqual(await page.locator('.alike h2').allTextContents(), ['Same photo', 'Same type, colours and pattern'])
+    assert.deepEqual(await page.locator('.alike .name').allTextContents(), ['Top', 'Top', 'Grey Jeans', 'Grey Jeans'])
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/duplicates.png` })
+    await page.locator('.alike .tile').nth(3).click()
+    await button('Edit').click()
+    await page.getByLabel('Brand', { exact: true }).fill('Uniqlo')
+    await page.waitForTimeout(150)
+    await button('Done').click()
+    await button('Back').click() // to the duplicates, not to the wardrobe
+    await page.locator('.alike small').getByText('Uniqlo').waitFor()
+    assert.equal(await page.locator('.alike').count(), 2, 'a brand on one of them only settles nothing')
+    await page.locator('.alike .tile').nth(1).click()
+    await button('Edit').click()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByText('Same photo', { exact: true }).waitFor({ state: 'detached' })
+    await page.locator('.alike').waitFor()
+    await page.locator('.alike .tile').nth(0).click()
+    await button('Edit').click()
+    await page.getByLabel('Brand', { exact: true }).fill('Levis')
+    await page.waitForTimeout(150)
+    await button('Done').click()
+    await button('Back').click()
+    await page.getByText('No duplicates found.').waitFor()
+    await button('Back').click()
+    await button('Find duplicates').waitFor()
+    if (process.env.SHOTS) await button('Find duplicates').scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${process.env.SHOTS}/items.png` }))
+    await other.close()
+  })
+
   await step('keeps the buttons well inside the photo on every screen, below the clock of an installed app', async () => {
     const cdp = await context.newCDPSession(page)
     for (const [w, h, clock] of [[390, 844, 0], [390, 844, 47], [744, 1133, 24], [820, 1180, 0], [820, 1180, 24], [1180, 820, 24], [1440, 900, 0]]) {

@@ -129,7 +129,7 @@ export function BackupSettings() {
       )}
       <p>
         One file with every item and picture. A backup kept only on this device is lost with it, so keep a copy somewhere
-        else. The connection to your PC and any key are not included.
+        else. The connection to the Host PC and any key are not included.
       </p>
     </section>
   )

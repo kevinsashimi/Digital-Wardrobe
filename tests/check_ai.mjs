@@ -346,7 +346,7 @@ const checks = [
     assert(!/PC|Tailscale|Hermes/.test(await page.evaluate(() => document.body.innerText)), 'no technical words in the wardrobe')
     await shot(page, 'break')
     await page.goto(`${url}#/settings`)
-    await page.getByText('Your PC did not answer').waitFor()
+    await page.getByText('The Host PC did not answer').waitFor()
     await page.goto(`${url}#/`)
     await page.getByText('taking a break').waitFor()
     pc.off = false
@@ -361,7 +361,7 @@ const checks = [
     const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code: CODE })).toString('base64url')
     await page.goto(`${url}#/pair/${text}`)
     await button(page, 'Connect').click()
-    await page.getByText('Your PC did not answer').waitFor()
+    await page.getByText('The Host PC did not answer').waitFor()
     assert.equal(await page.getByRole('link', { name: 'Test the address' }).getAttribute('href'), 'https://home-pc.example.ts.net:8443/hello')
     await shot(page, 'pair-failed')
     pc.off = false
@@ -377,7 +377,8 @@ const checks = [
     await page.locator('.grid a').click()
     await page.getByText('A flat-lay could not be made.').waitFor()
     await page.getByText('Why', { exact: true }).click()
-    await page.getByText('Hermes made no picture').waitFor()
+    assert(!/Hermes/.test(await page.evaluate(() => document.body.innerText)), 'no names of parts')
+    await page.getByText('The AI on the Host PC made no picture').waitFor()
     pc.finish = true
     await button(page, 'Try again').first().click()
     await page.getByText('Is it the same item?').waitFor()

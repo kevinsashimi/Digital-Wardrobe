@@ -7,7 +7,7 @@ import { ItemWork } from './ItemWork'
 import { isFilling, mainPhoto, title, type Garment } from './model'
 import { PhotoEditor } from './PhotoEditor'
 import { FLATLAY_PROMPT } from './prompt'
-import { back } from './router'
+import { back, leaveItem } from './router'
 import { useStored } from './store'
 import { Bar, PickPhotos, explain } from './ui'
 
@@ -51,7 +51,7 @@ export function EditScreen({ g }: { g: Garment }) {
               })
               if (!sure) return
               await deleteGarment(g.id)
-              back('')
+              leaveItem()
             }}
           >
             Delete

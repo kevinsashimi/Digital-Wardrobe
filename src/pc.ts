@@ -34,12 +34,12 @@ async function whyNoAnswer(): Promise<string> {
     try {
       const { state } = await navigator.permissions.query({ name: name as PermissionName })
       if (state === 'denied')
-        return 'Your browser is blocking the way to your PC. In the browser’s site settings for this app, allow Local network access, then try again.'
+        return 'Your browser is blocking the way to the Host PC. In the browser’s site settings for this app, allow Local network access, then try again.'
     } catch {
       // This browser does not know the permission, so it does not block either.
     }
   }
-  return 'Your PC did not answer. Check that it is on, and that Tailscale is on here too.'
+  return 'The Host PC did not answer. Check that it is on, and that Tailscale is on here too.'
 }
 
 async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Response> {
@@ -54,13 +54,23 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
     throw new PcError('away', await whyNoAnswer())
   }
   if (res.ok) return res
-  if (res.status === 401) throw new PcError('code', 'Your PC did not accept the connection code. Connect it again in Settings.')
-  if (res.status === 404) throw new PcError('gone', 'Your PC no longer has this item.')
-  if (res.status >= 500) throw new PcError('away', 'The helper on your PC is not running.')
-  throw new PcError('other', 'Your PC did not accept this photo.')
+  if (res.status === 401) throw new PcError('code', 'The Host PC did not accept the connection code. Connect it again in Settings.')
+  if (res.status === 404) throw new PcError('gone', 'The Host PC no longer has this item.')
+  if (res.status >= 500) throw new PcError('away', 'The Host PC is on, but its helper is not running.')
+  throw new PcError('other', 'The Host PC did not accept this photo.')
 }
 
-const OLD = 'The helper on your PC needs an update. On the PC, open its pc-helper folder and double-click update.cmd.'
+const OLD = 'The Host PC needs an update. On that PC, open the pc-helper folder and double-click update.cmd.'
+
+/** What the helper says is written for its own log. Here it is said without the names of its parts. */
+export const inPlainWords = (note: string) =>
+  /did not accept the key/.test(note)
+    ? 'The Host PC has to be set up again. On that PC, open the pc-helper folder and double-click update.cmd.'
+    : note
+        .replace(/(refused the request \(\d+\)):.*/s, '$1.')
+        .replace('The helper on the PC', 'The Host PC')
+        .replace(/ on the PC\b/g, '')
+        .replace(/\bHermes\b/g, 'The AI on the Host PC')
 
 /** Raise this, here and in helper.py, when the AI on the PC must know more categories, types, colours, patterns or occasions. */
 const LISTS = 3
@@ -68,7 +78,7 @@ const LISTS = 3
 /** Answers with what is wrong on the PC, or null when all is well. */
 export async function hello(pc: Pc): Promise<string | null> {
   const { problem, kinds, lists } = await (await call(pc, '/hello')).json()
-  return kinds?.includes('photo') && lists >= LISTS ? problem : OLD
+  return kinds?.includes('photo') && lists >= LISTS ? problem && inPlainWords(problem) : OLD
 }
 
 /** Can be repeated: the PC does each id once. */
@@ -91,6 +101,9 @@ export interface Status {
   picture?: boolean
   problem?: string
 }
-export const status = async (pc: Pc, id: string): Promise<Status> => (await call(pc, `/jobs/${id}`)).json()
+export async function status(pc: Pc, id: string): Promise<Status> {
+  const now: Status = await (await call(pc, `/jobs/${id}`)).json()
+  return { ...now, note: now.note && inPlainWords(now.note), problem: now.problem && inPlainWords(now.problem) }
+}
 export const picture = async (pc: Pc, id: string): Promise<Blob> => (await call(pc, `/jobs/${id}/picture`)).blob()
 export const forget = (pc: Pc, id: string) => call(pc, `/jobs/${id}`, { method: 'DELETE' }).catch(() => {})

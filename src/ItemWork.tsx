@@ -2,6 +2,7 @@ import { choose } from './ask'
 import { askAi, dismissJob, setJob } from './db'
 import { hasAi, useDevice } from './device'
 import { anew, mainPhoto, needsDetails, willRetry, type Garment } from './model'
+import { inPlainWords } from './pc'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
@@ -69,7 +70,8 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
             {(job.technical || again) && (
               <details>
                 <summary>Why</summary>
-                <p>{job.note}</p>
+                {/* Notes from before were stored as the PC wrote them. */}
+                <p>{job.note && inPlainWords(job.note)}</p>
               </details>
             )}
             <div className="row">

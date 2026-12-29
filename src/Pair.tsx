@@ -31,7 +31,7 @@ export function PairScreen({ code }: { code: string }) {
 
   return (
     <>
-      <Bar title="Connect your PC" onBack={() => goInstead('')} />
+      <Bar title="Connect Host PC" onBack={() => goInstead('')} />
       <main className="done">
         {!pc ? (
           <p>This link is not complete. Copy all of it, or scan the square code again.</p>
@@ -62,16 +62,16 @@ export function PairScreen({ code }: { code: string }) {
         {message && <p role="status">{message}</p>}
         {pc && failed && (
           <div className="working">
-            <p>To see where it stops, open your PC’s address on its own:</p>
+            <p>To see where it stops, open the Host PC’s address on its own:</p>
             <a className="btn" href={`${pc.url}/hello`} target="_blank" rel="noreferrer">
               Test the address
             </a>
             <ul className="bullets">
               <li>
-                <b>“wrong code”</b> appears: the way to the PC works, and the browser is blocking this app.
+                <b>“wrong code”</b> appears: the way to the Host PC works, and the browser is blocking this app.
               </li>
               <li>
-                <b>The page does not load</b>: Tailscale is off on this device, or the PC is not reachable.
+                <b>The page does not load</b>: Tailscale is off on this device, or the Host PC cannot be reached.
               </li>
             </ul>
           </div>

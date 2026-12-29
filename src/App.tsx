@@ -7,6 +7,7 @@ import { go, useRoute } from './router'
 import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
+import { DuplicatesScreen } from './Items'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
 import { SettingsScreen } from './Settings'
@@ -50,6 +51,8 @@ function Screen() {
         <SharedScreen />
       ) : screen === 'pair' && id ? (
         <PairScreen code={id} />
+      ) : screen === 'duplicates' ? (
+        <DuplicatesScreen />
       ) : screen === 'settings' ? (
         <SettingsScreen />
       ) : (

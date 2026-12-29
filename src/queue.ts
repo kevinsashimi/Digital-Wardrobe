@@ -269,7 +269,7 @@ async function advance(pc: Pc, t: Task): Promise<string | null> {
     }
     // What is known already is not asked again.
     if (now.state === 'failed')
-      return fail(now.note ?? 'Your PC could not do this.', true, now.result ? { ...plain, kind: 'flatlay', fill: false } : plain)
+      return fail(now.note ?? 'The Host PC could not do this.', true, now.result ? { ...plain, kind: 'flatlay', fill: false } : plain)
     if (now.state !== 'done') return now.problem ?? null
     if (job.kind === 'flatlay' || now.picture) {
       await useFlatlay(t, await picture(pc, id))

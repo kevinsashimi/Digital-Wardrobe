@@ -335,3 +335,8 @@ figcaption { margin-top: 6px; color: var(--mute); }
 
 .btn.ai { gap: 9px; border-color: var(--denim); color: var(--denim); }
 .btn.ai svg { width: 23px; fill: currentColor; }
+
+/* Items that may be duplicates */
+.alike { display: grid; gap: 14px; padding-top: 10px; }
+.alike .grid.small { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-width: 760px; }
+.alike small { color: var(--mute); font-size: 14px; }
