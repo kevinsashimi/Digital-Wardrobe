@@ -85,7 +85,7 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M10 4l1.900 5.100L17 11l-5.100 1.900L10 18l-1.900-5.100L3 11l5.100-1.900ZM18.500 14.500l.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9Z" />
           </svg>
-          Fill in with AI
+          Fill details with AI
         </button>
       ) : (missing || !g.name.trim()) && (
         // A name can be missing on its own, on an item that was filled in by hand.
