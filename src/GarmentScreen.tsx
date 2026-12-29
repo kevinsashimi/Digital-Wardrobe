@@ -7,7 +7,7 @@ import { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, flatOf, title, type F
 import { back, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Heart, Photo, Swatch } from './ui'
+import { Bar, Heart, Photo, Swatch, Turn } from './ui'
 import { Viewer, type Shot } from './Viewer'
 
 /** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
@@ -119,6 +119,7 @@ function Gallery({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: 
             </button>
           ))}
         </div>
+        <Turn at={now} count={shots.length} show={show} />
         {shots.length > 1 && (
           <span className="gallery-count" aria-live="polite">
             {now + 1}/{shots.length}

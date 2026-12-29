@@ -3,7 +3,7 @@ import { ask, choose, type Option } from './ask'
 import { addPhoto, arrange, removePicture, setJob } from './db'
 import { hasAi, newPhotoJob, useDevice } from './device'
 import { MAX_PHOTOS, flatOf, photosOf, title, type Garment, type ItemPicture } from './model'
-import { Photo, explain } from './ui'
+import { Photo, canTakePhotos, explain } from './ui'
 
 type How = 'camera' | 'gallery' | 'mine'
 
@@ -19,13 +19,11 @@ export function PhotoEditor({ g }: { g: Garment }) {
   const room = MAX_PHOTOS - photosOf(g).length
 
   async function pick() {
-    const options: Option<How>[] = [
-      { value: 'camera', label: 'Take photo' },
-      { value: 'gallery', label: 'Choose from gallery' },
-    ]
+    const options: Option<How>[] = [{ value: 'gallery', label: canTakePhotos() ? 'Choose from gallery' : 'Choose photos' }]
+    if (canTakePhotos()) options.unshift({ value: 'camera', label: 'Take photo' })
     // Recognising a photo means sending it, which not everyone wants for a picture of themselves.
     if (ai) options.push({ value: 'mine', label: 'Add a photo of me', text: 'Stays on this device. It is not sent to be recognised.' })
-    const chosen = await choose('Add photos', options)
+    const chosen = options.length > 1 ? await choose('Add photos', options) : options[0].value
     if (!chosen || !input.current) return
     how.current = chosen
     input.current.multiple = chosen !== 'camera'
@@ -129,7 +127,7 @@ export function PhotoEditor({ g }: { g: Garment }) {
       </ul>
       <p className="saved">
         {g.pictures.length > 1
-          ? 'Press and hold a picture to move it. The first one is shown in your wardrobe.'
+          ? `${canTakePhotos() ? 'Press and hold a picture to move it.' : 'Drag a picture to move it.'} The first one is shown in your wardrobe.`
           : 'You can add the back, or a photo of you wearing it.'}
       </p>
       <input
@@ -150,7 +148,10 @@ export function PhotoEditor({ g }: { g: Garment }) {
 
 const HOLD = 350
 
-/** Press and hold a tile, then drag it to another place. A shorter touch still taps, and a moving one scrolls. */
+/**
+ * Press and hold a tile, then drag it to another place. A shorter touch still taps, and a moving one scrolls.
+ * A mouse does not scroll by dragging, so it need not hold first.
+ */
 function useArranging(g: Garment) {
   const stored = g.pictures.map((p) => p.full)
   const [moved, setMoved] = useState<string[] | null>(null) // the order while a tile is being dragged
@@ -197,6 +198,15 @@ function useArranging(g: Garment) {
     e.preventDefault()
   }
 
+  function begin(id: string, el: HTMLElement, pointerId: number, x: number, y: number) {
+    active.current = true
+    setMoved(latest.current)
+    setHeld(id)
+    el.setPointerCapture(pointerId)
+    navigator.vibrate?.(15)
+    follow(x, y)
+  }
+
   const tile = (id: string) => ({
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || drag.current || (e.target as Element).closest('.photo-x')) return
@@ -204,14 +214,7 @@ function useArranging(g: Garment) {
       const { pointerId, clientX: x, clientY: y } = e
       drag.current = {
         id, el, x, y,
-        timer: setTimeout(() => {
-          active.current = true
-          setMoved(latest.current)
-          setHeld(id)
-          el.setPointerCapture(pointerId)
-          navigator.vibrate?.(15)
-          follow(x, y)
-        }, HOLD),
+        timer: setTimeout(() => begin(id, el, pointerId, x, y), HOLD),
       }
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
@@ -220,7 +223,8 @@ function useArranging(g: Garment) {
       if (!active.current) {
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) {
           clearTimeout(d.timer)
-          drag.current = null
+          if (e.pointerType === 'mouse') begin(d.id, d.el, e.pointerId, e.clientX, e.clientY)
+          else drag.current = null
         }
         return
       }

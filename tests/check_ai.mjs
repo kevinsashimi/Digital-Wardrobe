@@ -62,7 +62,8 @@ async function standInPc(box) {
       if (picture) return route.fulfill({ status: 200, headers, contentType: 'application/octet-stream', body: png })
       if (!pc.finish) return send(200, { state: 'working' })
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
-      const result = kind === 'flatlay' ? null : { ...tee, view }
+      const result = kind === 'flatlay' ? null : { ...tee, view, ...pc.seen }
+      if (pc.finish === 'broken') return send(200, { state: 'failed', result: null, note: 'Hermes did not answer' })
       const drawn = kind === 'flatlay' || (kind === 'photo' && (view === 'front' || view === 'back'))
       if (pc.finish === 'fail' && drawn) return send(200, { state: 'failed', result, note: 'Hermes made no picture. It said: no' })
       return send(200, { state: 'done', result, picture: drawn })
@@ -72,13 +73,16 @@ async function standInPc(box) {
 }
 const CODE = 'a-code-that-is-long-enough'
 
-async function paired(box) {
-  const page = await box.page()
+async function connect(page) {
   const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code: CODE })).toString('base64url')
   await page.goto(`${url}#/pair/${text}`)
   await button(page, 'Connect').click()
   await page.getByText('Done by').waitFor()
   await page.goto(`${url}#/`)
+}
+async function paired(box) {
+  const page = await box.page()
+  await connect(page)
   await page.getByText('Start with a few clothes').waitFor()
   return page
 }
@@ -372,6 +376,61 @@ const checks = [
     pc.finish = true
     await button(page, 'Try again').first().click()
     await page.getByText('Is it the same garment?').waitFor()
+  }],
+  ['AI by PC: fills in what was added before there was a PC, once, unless the owner began', async (box) => {
+    const pc = await standInPc(box)
+    const page = await box.page()
+    await page.goto(url)
+    await add(page, 2)
+    await page.getByText('What is this?').waitFor()
+    await button(page, 'Bottoms').click()
+    await button(page, 'Next item').click()
+    await page.getByText('What is this?').waitFor()
+    await button(page, 'Skip for now').click()
+    await page.getByText('1 new item to finish').waitFor()
+    pc.finish = true
+    pc.seen = { name: 'Brown belt', category: 'accessories', occasions: [] } // still incomplete afterwards
+    await connect(page)
+    await page.getByRole('link', { name: 'Brown belt' }).waitFor()
+    await button(page, 'Accessories').click()
+    await page.getByText('1 item', { exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Brown belt' }).waitFor()
+    for (let i = 0; i < 3; i++) await page.evaluate(() => dispatchEvent(new Event('online'))).then(() => wait(200))
+    assert.equal(pc.sent.length, 1, 'not repeated, and the item the owner began is left alone')
+    await button(page, 'Bottoms').click()
+    await page.getByText('1 item', { exact: true }).waitFor()
+  }],
+  ['AI by PC: tries again by itself after a fault, but not at once', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    pc.finish = 'broken'
+    await add(page)
+    await page.getByText('Waiting', { exact: true }).waitFor()
+    await page.locator('.grid a').click()
+    await page.getByText('will try again by itself').waitFor()
+    await shot(page, 'later')
+    pc.finish = true
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await wait(500)
+    assert.equal(pc.sent.length, 1, 'gives it some time first')
+    const due = await page.evaluate(async () => {
+      const open = indexedDB.open('digital-wardrobe-test')
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const t = db.transaction('garments', 'readwrite')
+      const get = t.objectStore('garments').getAll()
+      const g = await new Promise((r) => (get.onsuccess = () => r(get.result[0])))
+      const { again, tries } = g.pictures[0].job
+      g.pictures[0].job.again = 1
+      t.objectStore('garments').put(g)
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+      return [Math.round((again - Date.now()) / 60_000), tries]
+    })
+    assert.deepEqual(due, [5, 1])
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await page.getByText('Is it the same garment?').waitFor()
+    await page.getByRole('heading', { name: 'Navy striped tee' }).waitFor()
+    assert.equal(pc.sent.length, 2)
   }],
   ['AI: suggests a name for an item that was filled in by hand', async (box) => {
     await standIn(box)

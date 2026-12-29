@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { db } from './db'
 import { hasAi, type Device } from './device'
-import { COLOURS, type Colour, type Garment } from './model'
+import { COLOURS, willRetry, type Colour, type Garment } from './model'
 
 // Thumbnails never change once stored, so their addresses are kept for smooth scrolling.
 const thumbs = new Map<string, string>()
@@ -94,6 +94,31 @@ export function Chips<K extends string>({
   )
 }
 
+/** A computer has no camera to point at clothes. There "Take photo" would only open the same file window. */
+export const canTakePhotos = () => matchMedia('(any-pointer: coarse)').matches
+
+/** Arrows over pictures, for those who have a mouse and cannot swipe */
+export function Turn({ at, count, show }: { at: number; count: number; show: (i: number) => void }) {
+  return (
+    <>
+      {at > 0 && (
+        <button className="round turn" aria-label="Previous picture" onClick={() => show(at - 1)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m14.5 5-7 7 7 7" />
+          </svg>
+        </button>
+      )}
+      {at < count - 1 && (
+        <button className="round turn next" aria-label="Next picture" onClick={() => show(at + 1)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m9.5 5 7 7-7 7" />
+          </svg>
+        </button>
+      )}
+    </>
+  )
+}
+
 const subscribeOnline = (f: () => void) => {
   addEventListener('online', f)
   addEventListener('offline', f)
@@ -109,7 +134,7 @@ export function progressOf(g: Garment, online: boolean, device?: Device, pcAway 
   if (g.pending.length) return 'Check flat-lay'
   const jobs = g.pictures.flatMap((p) => p.job ?? [])
   if (!jobs.length) return null
-  if (jobs.some((j) => j.state === 'failed')) return 'Needs a look'
+  if (jobs.some((j) => j.state === 'failed' && !willRetry(g, j))) return 'Needs a look'
   if (device && (device.paused.details || device.paused.flatlay || !hasAi(device))) return 'On hold'
   if (!online) return 'Waiting for internet'
   if (pcAway || !jobs.some((j) => j.state === 'working')) return 'Waiting'

@@ -1,9 +1,9 @@
 // Does the AI work that is waiting, while the app is open and online: with the owner's PC, or else with OpenAI.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { db, fillIn, proposeFlatlay, setJob, setView } from './db'
-import { countSpend, pause, readDevice } from './device'
-import { title, type Garment, type ItemPicture, type Job } from './model'
+import { askForMissing, db, fillIn, proposeFlatlay, setJob, setView } from './db'
+import { countSpend, hasAi, pause, readDevice } from './device'
+import { title, toFillIn, type Garment, type ItemPicture, type Job } from './model'
 import { tell } from './notice'
 import { AiError, drawFlatlay, seeDetails, tidy, type Seen } from './openai'
 import { PcError, forget, picture, send, status, type Pc } from './pc'
@@ -30,7 +30,8 @@ export function watchQueue(): () => void {
   // The PC may come back at any time, and cannot tell us.
   const timer = setInterval(() => document.visibilityState === 'visible' && run(), 20_000)
   // Any change to waiting work or to the settings wakes the queue, from any screen.
-  const sub = liveQuery(async () => [(await tasks(['queued'])).map((t) => t.p.full), await db.device.toArray()]).subscribe({
+  const empty = () => db.garments.filter((g) => !!toFillIn(g)).primaryKeys()
+  const sub = liveQuery(async () => [(await tasks(['queued'])).map((t) => t.p.full), await empty(), await db.device.toArray()]).subscribe({
     next: () => run(),
     error: () => {},
   })
@@ -52,7 +53,11 @@ async function run() {
   running = true
   try {
     // Only one window of the app may do the work, or an item could be paid for twice.
-    const work = async () => ((await readDevice()).pc ? workWithPc() : workWithKey())
+    const work = async () => {
+      const device = await readDevice()
+      if (hasAi(device) && !device.paused.details) await askForMissing()
+      await (device.pc ? workWithPc() : workWithKey())
+    }
     if (navigator.locks) await navigator.locks.request(`wardrobe-${__CHANNEL__}-work`, { ifAvailable: true }, (lock) => lock && work())
     else await work()
   } catch {
@@ -63,6 +68,13 @@ async function run() {
     again = false
     run()
   }
+}
+
+/** For an item that is still empty: when to try again without being asked. Three times, each after a longer while. */
+function later(job: Job): Pick<Job, 'tries' | 'again'> {
+  const tries = job.tries ?? 0
+  const minutes = [5, 30, 120][tries]
+  return job.fill && minutes ? { tries: tries + 1, again: Date.now() + minutes * 60_000 } : {}
 }
 
 /** Stores what a photo was found to show, and fills in the item if that was asked for. */
@@ -148,7 +160,13 @@ async function doOne(t: Task, key: string): Promise<boolean> {
           await wait(attempt * (known.kind === 'busy' ? 10_000 : 2000))
           continue
         }
-        await put({ ...job, state: 'failed', note: known.kind === 'network' && !safe ? MAY_BE_CHARGED : known.message })
+        await put({
+          ...job,
+          state: 'failed',
+          note: known.kind === 'network' && !safe ? MAY_BE_CHARGED : known.message,
+          // Only what costs nothing to repeat
+          ...(known.kind === 'network' || known.kind === 'busy' ? later(job) : {}),
+        })
         return true
       }
     }
@@ -213,9 +231,9 @@ async function advance(pc: Pc, t: Task): Promise<string | null> {
   // The id is stored before the photo is sent. If the answer gets lost, the same id is sent again.
   const id = job.remote ?? crypto.randomUUID()
   const put = (next: Job | null) => setJob(g.id, p.full, next)
-  const { remote: _, note: __, technical: ___, ...plain } = job
+  const { remote: _, note: __, technical: ___, again: ____, ...plain } = job
   const fail = async (note: string, technical = true, left = plain) => {
-    await put({ ...left, state: 'failed', note, technical })
+    await put({ ...left, state: 'failed', note, technical, ...(technical ? later(left) : {}) })
     await forget(pc, id)
     return null
   }

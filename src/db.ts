@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, fromOlder, inOrder, photosOf,
+  DETAILS, MAX_PHOTOS, fromOlder, inOrder, photosOf, toFillIn,
   type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -118,6 +118,7 @@ export const editGarment = (id: string, edit: Editable) =>
 export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
   change(id, (g) => {
     for (const d of DETAILS) if (d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
+    g.asked = true
   })
 
 const changePhoto = (id: string, full: string, work: (p: ItemPicture, g: Garment) => void) =>
@@ -130,6 +131,23 @@ export const setJob = (id: string, full: string, job: Job | null) =>
   changePhoto(id, full, (p) => {
     p.job = job
   })
+
+/** The owner has seen that it did not work, and does not want another try. */
+export const dismissJob = (id: string, full: string) =>
+  changePhoto(id, full, (p, g) => {
+    if (p.job?.fill) g.asked = true
+    p.job = null
+  })
+
+/** Queues every item that is still empty: from before there was a PC, or because something went wrong. */
+export async function askForMissing() {
+  const ids = (await db.garments.filter((g) => !!toFillIn(g)).toArray()).map((g) => g.id)
+  if (!ids.length) return
+  await db.garments.where('id').anyOf(ids).modify((g) => {
+    const p = toFillIn(g)
+    if (p) p.job = { kind: p.job?.kind ?? 'details', fill: true, state: 'queued', tries: p.job?.tries ?? 0 }
+  })
+}
 
 export const setView = (id: string, full: string, view: View) =>
   changePhoto(id, full, (p, g) => {

@@ -60,6 +60,8 @@ export interface Garment {
   pending: Fresh[]
   /** The owner has arranged the pictures, so new ones no longer sort themselves */
   arranged: boolean
+  /** The AI has had its turn at the details, or the owner did not want it. From then on only the owner asks for it. */
+  asked?: boolean
   /** What the owner has set. The AI never changes these. */
   edited: Detail[]
   /** Marked with a heart by the owner */
@@ -83,6 +85,9 @@ export interface Job {
   note?: string
   /** The note is about the machinery, so it is shown only to those who look for it */
   technical?: boolean
+  /** How often the app tried again by itself, and when it may do so next */
+  tries?: number
+  again?: number
   /** The id under which the PC knows this work. Set when it is given to the PC instead of OpenAI. */
   remote?: string
 }
@@ -165,12 +170,26 @@ export function fromOlder(x: any): Pick<Garment, 'pictures' | 'pending' | 'arran
 export const needsDetails = (g: Garment) =>
   !g.category || !g.colours.length || !g.occasions.length || !g.warmth
 
+/** Details are missing, and the owner has not set any */
+const untouched = (g: Garment) => needsDetails(g) && !g.edited.length
+
+/** It went wrong, but the app will try again by itself */
+export const willRetry = (g: Garment, job: Job | null) => job?.state === 'failed' && !!job.again && job.fill && untouched(g)
+
+/** The photo to fill the item in from now, without being asked: never tried yet, or due for another try */
+export function toFillIn(g: Garment): ItemPicture | undefined {
+  if (g.deleted || !untouched(g) || isFilling(g)) return
+  const due = g.pictures.find((p) => willRetry(g, p.job) && p.job!.again! <= Date.now())
+  const first = g.asked ? undefined : mainPhoto(g)
+  return due ?? (first?.job ? undefined : first)
+}
+
 /** The AI is about to fill in the item */
 export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')
 
 /** New, and not about to be filled in by the AI. */
 export const needsSorting = (g: Garment) =>
-  !g.category && !isFilling(g)
+  !g.category && !isFilling(g) && !g.pictures.some((p) => willRetry(g, p.job))
 
 export interface Brand {
   /** How it is compared: capital letters do not matter */

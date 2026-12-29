@@ -118,6 +118,7 @@ function checked(x: any): Garment {
     })),
     pending: list(shown.pending).map((p) => ({ ...picture(p), of: from(p.of), view: one<View>(p.view, VIEWS) })),
     arranged: shown.arranged === true,
+    asked: x.asked === true,
     edited: Array.isArray(x.edited) ? DETAILS.filter((d: Detail) => x.edited.includes(d)) : [],
     favourite: x.favourite === true,
     created: time(x.created),

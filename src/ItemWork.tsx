@@ -1,6 +1,6 @@
-import { setJob } from './db'
+import { dismissJob, setJob } from './db'
 import { hasAi, useDevice } from './device'
-import { mainPhoto, needsDetails, type Garment } from './model'
+import { mainPhoto, needsDetails, willRetry, type Garment } from './model'
 import { usePcProblem } from './queue'
 import { useOnline } from './ui'
 
@@ -40,12 +40,17 @@ export function ItemWork({ g }: { g: Garment }) {
       )}
       {failed.map((p) => {
         const job = p.job!
-        const said = job.kind === 'flatlay' ? 'A flat-lay could not be made.' : 'A photo could not be recognised.'
+        const again = willRetry(g, job)
+        const said = again
+          ? 'The details could not be filled in yet. The app will try again by itself.'
+          : job.kind === 'flatlay'
+            ? 'A flat-lay could not be made.'
+            : 'A photo could not be recognised.'
         return (
           <div className="working" key={p.full}>
-            <p>{job.technical ? said : (job.note ?? said)}</p>
+            <p>{job.technical || again ? said : (job.note ?? said)}</p>
             {/* The technical reason is there for whoever wants it */}
-            {job.technical && (
+            {(job.technical || again) && (
               <details>
                 <summary>Why</summary>
                 <p>{job.note}</p>
@@ -53,9 +58,9 @@ export function ItemWork({ g }: { g: Garment }) {
             )}
             <div className="row">
               <button className="btn" onClick={() => setJob(g.id, p.full, { kind: job.kind, fill: job.fill, state: 'queued' })}>
-                Try again
+                {again ? 'Try now' : 'Try again'}
               </button>
-              <button className="link" onClick={() => setJob(g.id, p.full, null)}>
+              <button className="link" onClick={() => dismissJob(g.id, p.full)}>
                 Dismiss
               </button>
             </div>

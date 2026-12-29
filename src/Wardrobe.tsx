@@ -8,7 +8,7 @@ import {
 import { go } from './router'
 import { hasAi, newPhotoJob, useDevice } from './device'
 import { usePcProblem } from './queue'
-import { Bar, Chips, Heart, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
+import { Bar, canTakePhotos, Chips, Heart, Photo, PickPhotos, Swatch, explain, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { useStored } from './store'
@@ -98,9 +98,11 @@ export function WardrobeScreen() {
 
   const addButtons = (
     <div className="add">
-      <PickPhotos camera onPick={add} disabled={!!progress}>
-        Take photo
-      </PickPhotos>
+      {canTakePhotos() && (
+        <PickPhotos camera onPick={add} disabled={!!progress}>
+          Take photo
+        </PickPhotos>
+      )}
       <PickPhotos many onPick={add} disabled={!!progress} className="btn main">
         {progress ?? 'Add photos'}
       </PickPhotos>
@@ -138,6 +140,11 @@ export function WardrobeScreen() {
           </nav>
           <div className="tools">
             <span>{shown.length === 1 ? '1 item' : `${shown.length} items`}</span>
+            {filters > 0 && (
+              <button className="link clear" onClick={() => change({ ...everything, category: view.category })}>
+                Clear filters
+              </button>
+            )}
             <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
               {filters ? `Filter (${filters})` : 'Filter'}
             </button>
@@ -177,11 +184,6 @@ export function WardrobeScreen() {
                 chosen={[view.only as Exclude<View['only'], 'all'>]}
                 onToggle={(o) => change({ only: view.only === o ? 'all' : o })}
               />
-              {filters > 0 && (
-                <button className="link" onClick={() => change({ ...everything, category: view.category })}>
-                  Clear filters
-                </button>
-              )}
             </section>
           )}
           {paused && (
@@ -223,7 +225,12 @@ export function WardrobeScreen() {
               ))}
             </ul>
           ) : (
-            <p className="none">Nothing here yet. Try another category or clear the filters.</p>
+            <div className="none">
+              <p>{filters ? 'Nothing matches these filters.' : 'Nothing here yet.'}</p>
+              <button className="btn" onClick={() => change(everything)}>
+                Show everything
+              </button>
+            </div>
           )}
           {addButtons}
         </main>

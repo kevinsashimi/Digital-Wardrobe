@@ -119,6 +119,10 @@ views get a flat-lay each. Recognising a photo means sending it, so "Add a photo
 of me" keeps one on the device. Flat-lays come first, front before back, until the
 owner moves a picture by press and hold. An item always keeps at least one picture.
 
+An item the owner has not touched is filled in by itself: when it is added, when a
+PC is first connected, and again after a fault (three tries, 5 minutes to 2 hours
+apart). Once the owner has set any detail, only the button asks for more.
+
 AI pictures are redrawn, not retouched, so logos, patterns and colours can
 change. That is why step 5 is not optional.
 

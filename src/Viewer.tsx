@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Photo } from './ui'
+import { Photo, Turn } from './ui'
 
 export interface Shot {
   /** Shown when comparing. Otherwise the pictures are only counted. */
@@ -89,6 +89,7 @@ export function Viewer({ shots, start, onClose }: { shots: Shot[]; start: number
           <Zoom key={s.id} shot={s} active={i === at} onZoom={setZoomed} onPastEdge={(way) => show(i + way)} />
         ))}
       </div>
+      <Turn at={at} count={shots.length} show={show} />
     </div>
   )
 }
