@@ -74,6 +74,8 @@ export interface Garment {
   warmth: Warmth | null
   occasions: Occasion[]
   rain: boolean
+  /** The owner's own words, as written. The AI never touches them. */
+  tags: string[]
   /** In the order they are shown. The first stands for the item in the wardrobe. */
   pictures: ItemPicture[]
   /** New flat-lays waiting to be accepted or rejected */
@@ -238,6 +240,28 @@ export function brandsOf(garments: Garment[]): Brand[] {
     else found.set(key, { key, name: g.brand.trim().replace(/\s+/g, ' '), count: 1 })
   }
   return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+
+export interface Tag {
+  key: string
+  name: string
+  count: number
+}
+export const TAG_LENGTH = 30
+export const cleanTag = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, TAG_LENGTH).trim()
+/** Two spellings with the same key are the same tag. */
+export const tagKey = (name: string) => cleanTag(name).toLocaleLowerCase()
+
+/** All tags by name: those that were made, and any that only the clothes know of. */
+export function tagsOf(garments: Garment[], made: { key: string; name: string }[]): Tag[] {
+  const found = new Map<string, Tag>(made.map((t) => [t.key, { ...t, count: 0 }]))
+  for (const name of garments.flatMap((g) => g.tags)) {
+    const key = tagKey(name)
+    const t = found.get(key)
+    if (t) t.count++
+    else found.set(key, { key, name, count: 1 })
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 const SINGULAR: Record<Category, string> = {

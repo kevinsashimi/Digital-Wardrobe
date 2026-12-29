@@ -538,6 +538,7 @@ const checks = [
     for (const gone of ['archived', 'original', 'photos', 'flatlay', 'jobs']) assert(!(gone in saved), gone)
     assert.deepEqual(saved.pictures, [{ full: 'full', thumb: 'thumb', flat: false, view: 'front', of: null, mine: false, job: null }])
     assert.deepEqual(saved.pending, [])
+    assert.deepEqual(saved.tags, [])
   }],
   ['names from before get a capital for each word, except those the owner typed', async (box) => {
     const page = await box.page()

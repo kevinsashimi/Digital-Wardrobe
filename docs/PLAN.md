@@ -119,6 +119,9 @@ views get a flat-lay each. Recognising a photo means sending it, so "Add a photo
 of me" keeps one on the device. Flat-lays come first, front before back, until the
 owner moves a picture by press and hold. An item always keeps at least one picture.
 
+Tags are the owner's own words, for filtering and later for outfits. The other lists
+are fixed, because the AI and the outfit picker have to know what each entry means.
+
 An item the owner has not touched is filled in by itself: when it is added, when a
 PC is first connected, and again after a fault (three tries, 5 minutes to 2 hours
 apart). Once the owner has set any detail, only the button asks for more.

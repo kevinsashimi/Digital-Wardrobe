@@ -2,15 +2,15 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, fromOlder, nameCase,
+  CATEGORIES, COLOURS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey,
   type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type Picture, type View, type Warmth,
 } from './model'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such
-const FORMAT = 4
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags
+const FORMAT = 5
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
@@ -33,7 +33,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
         name: 'manifest.json',
         read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted).length }),
       },
-      { name: 'data.json', read: json({ garments }) },
+      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray() }) },
       ...ids.map((id) => ({
         name: imageName(id),
         read: async () => {
@@ -52,6 +52,7 @@ export interface Opened {
   made: number
   items: number
   garments: Garment[]
+  tags: { key: string; name: string }[]
   files: Map<string, ZipFile>
 }
 
@@ -75,7 +76,16 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
     const bytes = await files.get(imageName(id))?.read()
     if (!bytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('This backup is damaged or incomplete.')
   }
-  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, files }
+  // Backups from before there were tags have none.
+  const tags = names(data.tags?.map?.((t: any) => t?.name)).map((name) => ({ key: tagKey(name), name }))
+  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, tags, files }
+}
+
+/** Tags, each once and as the app would have written them */
+function names(found: unknown): string[] {
+  if (!Array.isArray(found)) return []
+  const all = found.filter((t) => typeof t === 'string').map(cleanTag).filter(Boolean)
+  return [...new Map(all.map((t) => [tagKey(t), t])).values()]
 }
 
 /** Accepts a stored garment, and nothing the app would not understand. */
@@ -110,6 +120,7 @@ function checked(x: any): Garment {
     warmth: [1, 2, 3].includes(x.warmth) ? (x.warmth as Warmth) : null,
     occasions: many<Occasion>(x.occasions, OCCASIONS),
     rain: x.rain === true,
+    tags: names(x.tags).slice(0, 50),
     pictures: list(shown.pictures).map((p) => ({
       ...picture(p),
       flat: p.flat === true,
@@ -163,7 +174,7 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       )
       await db.images.bulkPut(rows)
     }
-    return await db.transaction('rw', db.garments, db.images, async () => {
+    return await db.transaction('rw', db.garments, db.images, db.tags, async () => {
       const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0 }
       const alive = (g?: Garment) => !!g && !g.deleted
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
@@ -181,7 +192,9 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
         else out.kept++
       }
       for (const [id, g] of now) if (!next.has(id) && alive(g)) out.removed++
-      if (how === 'replace') await db.garments.clear()
+      if (how === 'replace') await Promise.all([db.garments.clear(), db.tags.clear()])
+      const known = new Set(await db.tags.toCollection().primaryKeys())
+      await db.tags.bulkPut(b.tags.filter((t) => !known.has(t.key)))
       await db.garments.bulkPut([...next.values()])
       await sweep()
       return out

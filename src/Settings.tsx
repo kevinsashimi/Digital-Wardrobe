@@ -6,6 +6,7 @@ import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { back } from './router'
 import { Bar, Chips } from './ui'
+import { TagSettings } from './Tags'
 import { InstallHint } from './Wardrobe'
 import { useStored } from './store'
 
@@ -51,6 +52,7 @@ export function SettingsScreen() {
           <p>Automatic follows your device.</p>
         </section>
         <AiSettings />
+        <TagSettings />
         <BackupSettings />
         <section>
           <h2>Storage</h2>

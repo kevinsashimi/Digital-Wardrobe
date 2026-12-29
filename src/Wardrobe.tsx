@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import { backupDue } from './backup'
 import { addGarment, liveGarments } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, cover, needsDetails, needsSorting, brandKey, brandsOf, title,
+  CATEGORIES, COLOURS, OCCASIONS, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
@@ -12,6 +12,7 @@ import { Bar, canTakePhotos, Chips, Heart, Photo, PickPhotos, Swatch, explain, p
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { useStored } from './store'
+import { useTags } from './Tags'
 
 interface View {
   category: Category | null
@@ -19,9 +20,11 @@ interface View {
   occasions: Occasion[]
   /** Brand keys. An empty one means no brand. */
   brands: string[]
+  /** Tag keys */
+  tags: string[]
   only: 'all' | 'favourites' | 'details' | 'review'
 }
-const everything: View = { category: null, colours: [], occasions: [], brands: [], only: 'all' }
+const everything: View = { category: null, colours: [], occasions: [], brands: [], tags: [], only: 'all' }
 
 // Kept outside the screen, so coming back from a garment returns to the same place.
 let lastView = everything
@@ -34,6 +37,7 @@ function matches(g: Garment, v: View) {
   if (v.category && g.category !== v.category) return false
   if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
   if (v.brands.length && !v.brands.includes(brandKey(g.brand))) return false
+  if (v.tags.length && !g.tags.some((t) => v.tags.includes(tagKey(t)))) return false
   return !v.occasions.length || v.occasions.some((o) => g.occasions.includes(o))
 }
 
@@ -43,7 +47,13 @@ export function WardrobeScreen() {
   const online = useOnline()
   const pcProblem = usePcProblem()
   const due = useStored(backupDue)
-  const [view, setView] = useState(lastView)
+  const tags = useTags()?.filter((t) => t.count > 0)
+  const [picked, setView] = useState(lastView)
+  // A tag that was deleted or renamed meanwhile no longer filters.
+  const view = useMemo(
+    () => (!tags || picked.tags.every((k) => tags.some((t) => t.key === k)) ? picked : { ...picked, tags: picked.tags.filter((k) => tags.some((t) => t.key === k)) }),
+    [picked, tags],
+  )
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -94,7 +104,7 @@ export function WardrobeScreen() {
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
-  const filters = view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
+  const filters = view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
 
   const addButtons = (
     <div className="add">
@@ -172,6 +182,14 @@ export function WardrobeScreen() {
                   options={[...brands.map((b): [string, string] => [b.key, b.name]), ['', 'No brand']]}
                   chosen={view.brands}
                   onToggle={(b) => change({ brands: toggle(view.brands, b) })}
+                />
+              )}
+              {!!tags?.length && (
+                <Chips
+                  label="Tags"
+                  options={tags.map((t) => [t.key, t.name])}
+                  chosen={view.tags}
+                  onToggle={(t) => change({ tags: toggle(view.tags, t) })}
                 />
               )}
               <Chips

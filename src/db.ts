@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, fromOlder, inOrder, nameCase, photosOf, toFillIn, toRenew,
+  DETAILS, MAX_PHOTOS, cleanTag, fromOlder, inOrder, nameCase, photosOf, tagKey, toFillIn, toRenew,
   type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -10,6 +10,8 @@ import { inTime } from './time'
 class WardrobeDB extends Dexie {
   garments!: Table<Garment, string>
   images!: Table<StoredImage, string>
+  /** Tags the owner has made. Kept apart from the clothes, so that one nobody wears yet is not lost. */
+  tags!: Table<{ key: string; name: string }, string>
   /** Settings for this device only, the AI key included. Never part of a backup. */
   device!: Table<{ id: string; value: unknown }, string>
 
@@ -56,6 +58,13 @@ class WardrobeDB extends Dexie {
         if (!g.edited.includes('name')) g.name = nameCase(g.name)
       }),
     )
+    this.version(8)
+      .stores({ tags: 'key' })
+      .upgrade((t) =>
+        t.table('garments').toCollection().modify((g: Garment) => {
+          g.tags ??= []
+        }),
+      )
   }
 }
 
@@ -93,6 +102,7 @@ export async function addGarment(file: Blob, kind: Job['kind'] | null = null): P
       warmth: null,
       occasions: [],
       rain: false,
+      tags: [],
       pictures: [photo(await save(made), kind && { kind, state: 'queued', fill: true })],
       pending: [],
       arranged: false,
@@ -125,6 +135,61 @@ export const fillIn = (id: string, seen: Partial<Pick<Garment, Detail>>) =>
   change(id, (g) => {
     for (const d of DETAILS) if (d in seen && !g.edited.includes(d)) Object.assign(g, { [d]: seen[d] })
     g.asked = true
+  })
+
+// --- Tags ---
+
+const withTags = <T>(work: () => Promise<T>) => inTime(Promise.resolve(db.transaction('rw', db.garments, db.tags, work)), 20_000, 'saving')
+const nameOf = async (key: string) => (await db.tags.get(key))?.name ?? key
+
+/** Makes the tag if it is new, and gives it to the item. */
+export async function addTag(id: string, typed: string) {
+  const name = cleanTag(typed)
+  const key = tagKey(name)
+  if (!key) return
+  await withTags(async () => {
+    if (!(await db.tags.get(key))) await db.tags.put({ key, name })
+    const written = await nameOf(key)
+    await change(id, (g) => {
+      if (!g.tags.some((t) => tagKey(t) === key)) g.tags = [...g.tags, written].slice(0, 50)
+    })
+  })
+}
+
+export const setTags = (id: string, keys: string[]) =>
+  withTags(async () => {
+    const g = await db.garments.get(id)
+    // A tag that came with an item, without having been made here, must not vanish when it is taken off.
+    for (const name of g?.tags ?? []) if (!(await db.tags.get(tagKey(name)))) await db.tags.put({ key: tagKey(name), name })
+    const names = await Promise.all(keys.map(nameOf))
+    await change(id, (x) => {
+      x.tags = names
+    })
+  })
+
+const replaceTag = (key: string, by: string[]) =>
+  db.garments
+    .filter((g) => !g.deleted && g.tags.some((t) => tagKey(t) === key))
+    .modify((g) => {
+      const others = g.tags.filter((t) => tagKey(t) !== key && !by.some((b) => tagKey(b) === tagKey(t)))
+      g.tags = [...others, ...by]
+      g.updated = Date.now()
+    })
+
+export const deleteTag = (key: string) =>
+  withTags(async () => {
+    await replaceTag(key, [])
+    await db.tags.delete(key)
+  })
+
+/** To a name that exists already, this combines the two. */
+export const renameTag = (key: string, typed: string) =>
+  withTags(async () => {
+    const name = cleanTag(typed)
+    if (!name) return
+    await replaceTag(key, [name])
+    await db.tags.delete(key)
+    await db.tags.put({ key: tagKey(name), name })
   })
 
 const changePhoto = (id: string, full: string, work: (p: ItemPicture, g: Garment) => void) =>

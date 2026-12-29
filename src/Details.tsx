@@ -4,6 +4,7 @@ import {
   CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH, isFilling,
   type Category, type Colour, type Garment, type Occasion, type Pattern, type Warmth,
 } from './model'
+import { TagField } from './Tags'
 import { Chips, toggle } from './ui'
 
 /** Everything the outfit picker needs to know. Used when adding a garment and when editing one. */
@@ -42,6 +43,7 @@ export function Details({ g, save }: { g: Garment; save: (change: Editable) => v
         chosen={g.warmth ? [`${g.warmth}`] : []}
         onToggle={(w) => save({ warmth: +w === g.warmth ? null : (+w as Warmth) })}
       />
+      <TagField g={g} />
       <label className="check">
         <input key={isFilling(g) ? 'waiting' : 'filled'} type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
         Good in the rain

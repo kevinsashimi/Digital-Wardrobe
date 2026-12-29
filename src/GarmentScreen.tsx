@@ -211,6 +211,12 @@ function Facts({ g }: { g: Garment }) {
       <dd>{g.warmth ? WARMTH[g.warmth] : none}</dd>
       <dt>Good in the rain</dt>
       <dd>{g.rain ? 'Yes' : 'No'}</dd>
+      {g.tags.length > 0 && (
+        <>
+          <dt>{g.tags.length > 1 ? 'Tags' : 'Tag'}</dt>
+          <dd>{g.tags.join(', ')}</dd>
+        </>
+      )}
       <dt>Brand</dt>
       <dd>{g.brand.trim() || none}</dd>
       <dt>Added</dt>

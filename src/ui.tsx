@@ -72,12 +72,15 @@ export function Chips<K extends string>({
   chosen,
   onToggle,
   swatches = false,
+  more,
 }: {
   label: string
   options: [K, string][]
   chosen: readonly K[]
   onToggle: (k: K) => void
   swatches?: boolean
+  /** Shown after the choices */
+  more?: ReactNode
 }) {
   return (
     <fieldset className="chips">
@@ -89,6 +92,7 @@ export function Chips<K extends string>({
             {text}
           </button>
         ))}
+        {more}
       </div>
     </fieldset>
   )

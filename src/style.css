@@ -317,3 +317,18 @@ figcaption { margin-top: 6px; color: var(--mute); }
   .gallery-frame:hover .turn, .turn:focus-visible { opacity: 1; }
   .viewer .turn { background: #2a303b; }
 }
+
+/* Tags */
+.chips .tag-plus { width: 48px; justify-content: center; padding: 0; border-style: dashed; border-color: var(--mute); color: var(--mute); }
+.tag-plus svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.tag-new { display: flex; gap: 8px; flex: 1 1 220px; max-width: 340px; }
+.tag-new input, .tag-list input { flex: 1; width: 100%; min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--denim); border-radius: 8px; background: var(--bg); }
+.chips .tag-new button { color: var(--denim); font-weight: 600; }
+.chips button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.tag-list { width: 100%; }
+.tag-list li { border-bottom: 1px solid var(--line); }
+.tag-list li, .tag-list form { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 58px; }
+.tag-list li > span { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
+.tag-list small { display: block; font-size: 14px; font-weight: 400; color: var(--mute); }
+.tag-list .link { flex: none; }
+.tag-list .link.danger { color: var(--bad); }
