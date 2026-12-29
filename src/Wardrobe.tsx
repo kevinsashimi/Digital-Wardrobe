@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import { backupDue } from './backup'
 import { addGarment, liveGarments } from './db'
 import {
-  CATEGORIES, COLOURS, OCCASIONS, needsDetails, needsSorting, title,
+  CATEGORIES, COLOURS, OCCASIONS, needsDetails, needsSorting, brandKey, brandsOf, title,
   type Category, type Colour, type Garment, type Occasion,
 } from './model'
 import { go } from './router'
@@ -17,9 +17,11 @@ interface View {
   category: Category | null
   colours: Colour[]
   occasions: Occasion[]
+  /** Brand keys. An empty one means no brand. */
+  brands: string[]
   only: 'all' | 'details' | 'review' | 'archived'
 }
-const everything: View = { category: null, colours: [], occasions: [], only: 'all' }
+const everything: View = { category: null, colours: [], occasions: [], brands: [], only: 'all' }
 
 // Kept outside the screen, so coming back from a garment returns to the same place.
 let lastView = everything
@@ -31,6 +33,7 @@ function matches(g: Garment, v: View) {
   if (v.only === 'review' && !g.pending) return false
   if (v.category && g.category !== v.category) return false
   if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
+  if (v.brands.length && !v.brands.includes(brandKey(g.brand))) return false
   return !v.occasions.length || v.occasions.some((o) => g.occasions.includes(o))
 }
 
@@ -91,7 +94,8 @@ export function WardrobeScreen() {
   const review = current.filter((g) => g.pending).length
   const archived = all.length - current.length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
-  const filters = view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
+  const brands = brandsOf(all)
+  const filters = view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
 
   const addButtons = (
     <div className="add">
@@ -156,6 +160,14 @@ export function WardrobeScreen() {
                 chosen={view.occasions}
                 onToggle={(o) => change({ occasions: toggle(view.occasions, o) })}
               />
+              {brands.length > 0 && (
+                <Chips
+                  label="Brand"
+                  options={[...brands.map((b): [string, string] => [b.key, b.name]), ['', 'No brand']]}
+                  chosen={view.brands}
+                  onToggle={(b) => change({ brands: toggle(view.brands, b) })}
+                />
+              )}
               <Chips
                 label="Show only"
                 options={[
@@ -175,15 +187,16 @@ export function WardrobeScreen() {
           )}
           {paused && (
             <button className="notice" onClick={() => go('settings')}>
-              <span>Automatic work is on hold. {paused}</span>
+              <span>Your new items are saved. Details and flat-lays are on hold until something is put right.</span>
               <b>Settings</b>
             </button>
           )}
           {pcProblem && !paused && (
-            <button className="notice" onClick={() => go('settings')}>
-              <span>New items are waiting. {pcProblem}</span>
-              <b>Settings</b>
-            </button>
+            <p className="notice" role="status">
+              <span>
+                <b>Your new items are saved.</b> Details and flat-lays are taking a break, and will continue automatically.
+              </span>
+            </p>
           )}
           {review > 0 && view.only !== 'review' && (
             <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>

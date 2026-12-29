@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, setJob, type Editable } from './db'
 import { Details } from './Details'
-import { needsDetails, title, type Garment } from './model'
+import { needsDetails, title, type Garment, type Job } from './model'
+import { Viewer, type Shot } from './Viewer'
 import { hasAi, useDevice } from './device'
 import { usePcProblem } from './queue'
 import { FLATLAY_PROMPT } from './prompt'
@@ -10,7 +11,7 @@ import { Waiting } from './Trouble'
 import { Bar, Photo, PickPhotos, explain, useOnline } from './ui'
 import { useStored } from './store'
 
-export function GarmentScreen({ id }: { id: string }) {
+export function GarmentScreen({ id, view }: { id: string; view?: string }) {
   const g = useStored(async () => (await db.garments.get(id)) ?? null, [id])
   const back = () => go('')
   useEffect(() => {
@@ -28,8 +29,17 @@ export function GarmentScreen({ id }: { id: string }) {
     )
 
   const save = (change: Editable) => editGarment(id, change)
+  const shots = shotsOf(g)
   return (
     <>
+      {view && (
+        <Viewer
+          shots={shots}
+          start={Math.max(0, shots.findIndex((s) => s.id === view))}
+          // The phone's Back button closes it too, since opening it was a step forward.
+          onClose={() => (openedHere ? history.back() : goInstead(`garment/${id}`))}
+        />
+      )}
       <Bar title={title(g)} onBack={back} />
       <main className="garment">
         <Pictures g={g} />
@@ -68,36 +78,82 @@ export function GarmentScreen({ id }: { id: string }) {
   )
 }
 
+const shotsOf = (g: Garment): Shot[] => [
+  { label: 'Your photo', id: g.original.full },
+  ...(g.flatlay ? [{ label: g.pending ? 'Current flat-lay' : 'Flat-lay', id: g.flatlay.full }] : []),
+  ...(g.pending ? [{ label: 'New flat-lay', id: g.pending.full }] : []),
+]
+
+/** Whether the viewer was opened by a tap, and not by reloading the page while it was open. */
+let openedHere = false
+
+/** A picture that opens full screen when tapped. */
+function Openable({ g, picture, alt, flat }: { g: Garment; picture: string; alt: string; flat?: boolean }) {
+  return (
+    <button
+      className="open"
+      aria-label={`Enlarge: ${alt}`}
+      onClick={() => {
+        openedHere = true
+        go(`garment/${g.id}/${picture}`)
+      }}
+    >
+      <span className={flat ? 'big flat' : 'big'}>
+        <Photo id={picture} alt={alt} />
+      </span>
+    </button>
+  )
+}
+
 function FillIn({ g }: { g: Garment }) {
   const device = useDevice()
   const online = useOnline()
+  const pcProblem = usePcProblem()
   const job = g.jobs.details
   const ask = () => setJob(g.id, 'details', { state: 'queued' })
   if (job && job.state !== 'failed')
     return (
       <div className="working" role="status">
         <p>
-          {job.state === 'working'
-            ? 'Filling in the details.'
-            : device?.paused.details
-              ? `On hold. ${device.paused.details}`
-              : online
-                ? 'Waiting to fill in the details.'
-                : 'The details fill in when there is internet.'}{' '}
+          {device?.paused.details
+            ? 'The details are on hold until something is put right in Settings.'
+            : job.remote && pcProblem
+              ? 'The details will be filled in later, automatically.'
+              : job.state === 'working'
+                ? 'Filling in the details.'
+                : online
+                  ? 'Waiting to fill in the details.'
+                  : 'The details fill in when there is internet.'}{' '}
           Anything you set yourself is kept.
         </p>
       </div>
     )
-  if (!hasAi(device) || (!job && !needsDetails(g))) return null
+  // A name can be missing on its own, on an item that was filled in by hand.
+  const missing = needsDetails(g)
+  if (!hasAi(device) || (!job && !missing && g.name.trim())) return null
   return (
     <div className="working">
-      {job?.note && <p>{job.note}</p>}
+      {job && <Why job={job} what="The details could not be filled in." />}
       <button className="btn" onClick={ask}>
-        {job ? 'Try again' : 'Fill in the missing details'}
+        {job ? 'Try again' : missing ? 'Fill in the missing details' : 'Suggest a name'}
       </button>
     </div>
   )
 }
+
+/** Says what happened in plain words. The technical reason is there for whoever wants it. */
+const Why = ({ job, what }: { job: Job; what: string }) =>
+  !job.technical ? (
+    <p>{job.note ?? what}</p>
+  ) : (
+    <>
+      <p>{what}</p>
+      <details>
+        <summary>Why</summary>
+        <p>{job.note}</p>
+      </details>
+    </>
+  )
 
 function Pictures({ g }: { g: Garment }) {
   const device = useDevice()
@@ -152,20 +208,16 @@ function Pictures({ g }: { g: Garment }) {
       <section className="pictures">
         <div className="compare">
           <figure>
-            <div className="big">
-              <Photo id={g.original.full} alt="Your photo" />
-            </div>
+            <Openable g={g} picture={g.original.full} alt="Your photo" />
             <figcaption>Your photo</figcaption>
           </figure>
           <figure>
-            <div className="big flat">
-              <Photo id={g.pending.full} alt="New flat-lay" />
-            </div>
+            <Openable g={g} picture={g.pending.full} alt="New flat-lay" flat />
             <figcaption>New flat-lay</figcaption>
           </figure>
         </div>
         <h2>Is it the same garment?</h2>
-        <p>Compare the colour, pattern, logos, text and shape. AI pictures can change small details.</p>
+        <p>Tap a picture to enlarge it, then swipe to compare. AI pictures can change small details such as logos and text.</p>
         <div className="row">
           <button className="btn main" onClick={() => decideFlatlay(g.id, true)}>
             Use flat-lay
@@ -186,20 +238,14 @@ function Pictures({ g }: { g: Garment }) {
     <section className="pictures">
       {g.flatlay ? (
         <>
-          <div className="big flat">
-            <Photo id={g.flatlay.full} alt={title(g)} />
-          </div>
+          <Openable g={g} picture={g.flatlay.full} alt={title(g)} flat />
           <details>
             <summary>See your photo</summary>
-            <div className="big">
-              <Photo id={g.original.full} alt="Your photo" />
-            </div>
+            <Openable g={g} picture={g.original.full} alt="Your photo" />
           </details>
         </>
       ) : (
-        <div className="big">
-          <Photo id={g.original.full} alt={title(g)} />
-        </div>
+        <Openable g={g} picture={g.original.full} alt={title(g)} />
       )}
       {hasAi(device) && !g.flatlay && !job && (
         <button className="btn main" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
@@ -209,17 +255,17 @@ function Pictures({ g }: { g: Garment }) {
       {job && job.state !== 'failed' && (
         <div className="working" role="status">
           <p>
-            {job.remote && pcProblem
-              ? `Waiting. ${pcProblem}`
-              : job.state === 'working' && job.remote
-              ? 'Your PC is making the flat-lay. This can take a few minutes, and you can close the app.'
-              : job.state === 'working'
-              ? 'Making the flat-lay. This can take a minute or two. Keep the app open.'
-              : device?.paused.flatlay
-                ? `On hold. ${device.paused.flatlay}`
-                : online
-                  ? 'Waiting for its turn.'
-                  : 'Waiting for internet.'}
+            {device?.paused.flatlay
+              ? 'Your flat-lay is on hold until something is put right in Settings.'
+              : job.remote && pcProblem
+                ? 'Your flat-lay will be made later, automatically.'
+                : job.state === 'working'
+                  ? job.remote
+                    ? 'Making your flat-lay. This can take a few minutes. You can close the app.'
+                    : 'Making your flat-lay. This can take a minute or two. Keep the app open.'
+                  : online
+                    ? 'Your flat-lay is waiting for its turn.'
+                    : 'Your flat-lay will be made when there is internet.'}
           </p>
           {job.state === 'queued' && (
             <button className="link" onClick={() => setJob(g.id, 'flatlay', null)}>
@@ -230,7 +276,7 @@ function Pictures({ g }: { g: Garment }) {
       )}
       {job?.state === 'failed' && (
         <div className="working">
-          <p>{job.note}</p>
+          <Why job={job} what="This flat-lay could not be made." />
           <div className="row">
             <button className="btn" onClick={() => setJob(g.id, 'flatlay', { state: 'queued' })}>
               Try again

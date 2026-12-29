@@ -163,7 +163,7 @@ def ask(config, job, text, photo):
 def describe(config, job, photo):
     text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
         '{"is_clothing": true, "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|accessories", ' \
-        '"colours": ["black|white|grey|beige|brown|navy|blue|green|yellow|orange|red|pink|purple"], ' \
+        '"colours": [{"colour": "black|white|grey|beige|brown|navy|blue|green|yellow|orange|red|pink|purple", "share": 90}], ' \
         '"pattern": "plain|stripes|checks|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|sport"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'

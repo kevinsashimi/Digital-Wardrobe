@@ -1,3 +1,4 @@
+import { BrandField } from './BrandField'
 import type { Editable } from './db'
 import {
   CATEGORIES, COLOURS, OCCASIONS, PATTERNS, WARMTH,
@@ -9,6 +10,7 @@ import { Chips, toggle } from './ui'
 export function Details({ g, save }: { g: Garment; save: (change: Editable) => void }) {
   return (
     <>
+      <BrandField g={g} save={(brand) => save({ brand })} />
       <Chips
         label="Category"
         options={Object.entries(CATEGORIES) as [Category, string][]}

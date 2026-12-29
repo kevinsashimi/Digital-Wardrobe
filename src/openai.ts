@@ -82,7 +82,15 @@ const SCHEMA = {
     is_clothing: { type: 'boolean' },
     name: { type: 'string' },
     category: { type: 'string', enum: keys(CATEGORIES) },
-    colours: { type: 'array', items: { type: 'string', enum: keys(COLOURS) } },
+    colours: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['colour', 'share'],
+        properties: { colour: { type: 'string', enum: keys(COLOURS) }, share: { type: 'number' } },
+      },
+    },
     pattern: { type: 'string', enum: keys(PATTERNS) },
     warmth: { type: 'integer', enum: [1, 2, 3] },
     occasions: { type: 'array', items: { type: 'string', enum: keys(OCCASIONS) } },
@@ -132,6 +140,26 @@ export async function seeDetails(photo: Blob, key: string): Promise<Seen> {
   throw new AiError('other', 'OpenAI could not describe this photo.')
 }
 
+/** Besides the largest colour, only those that cover more than this percentage of the item count. */
+const MIN_SHARE = 30
+
+function mainColours(found: unknown): Colour[] {
+  if (!Array.isArray(found)) return []
+  const shares = new Map<Colour, number>()
+  for (const f of found) {
+    // A helper on the PC that has not been updated yet sends names without shares.
+    const colour = typeof f === 'string' ? f : f?.colour
+    const share = typeof f === 'string' ? 100 - shares.size : Number(f?.share)
+    if (Object.hasOwn(COLOURS, colour) && share > 0) shares.set(colour, (shares.get(colour) ?? 0) + share)
+  }
+  // Some answers give fractions of one.
+  const whole = Math.max(0, ...shares.values()) <= 1 ? 100 : 1
+  return [...shares]
+    .sort((a, b) => b[1] - a[1])
+    .filter(([, share], i) => i === 0 || share * whole > MIN_SHARE)
+    .map(([colour]) => colour)
+}
+
 /** Keeps only values the app knows, whatever came back. Also used for answers from the PC. */
 export function tidy(text: string): Omit<Seen, 'dollars'> | null {
   try {
@@ -144,7 +172,7 @@ export function tidy(text: string): Omit<Seen, 'dollars'> | null {
       details: {
         name: String(a.name ?? '').trim().slice(0, 80),
         category: a.category as Category,
-        colours: list<Colour>(a.colours, keys(COLOURS)).slice(0, 3),
+        colours: mainColours(a.colours),
         pattern: keys(PATTERNS).includes(a.pattern) ? (a.pattern as Pattern) : null,
         warmth: [1, 2, 3].includes(a.warmth) ? (a.warmth as Warmth) : null,
         occasions: list<Occasion>(a.occasions, keys(OCCASIONS)),

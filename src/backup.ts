@@ -95,6 +95,7 @@ function checked(x: any): Garment {
   return {
     id: id(x?.id),
     name: String(x.name ?? '').slice(0, 80),
+    brand: String(x.brand ?? '').slice(0, 60),
     category: one<Category>(x.category, CATEGORIES),
     colours: many<Colour>(x.colours, COLOURS),
     pattern: one<Pattern>(x.pattern, PATTERNS),

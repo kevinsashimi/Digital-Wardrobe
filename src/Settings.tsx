@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
+import { APPEARANCES, setAppearance, useAppearance } from './appearance'
 import { AiSettings } from './AiSettings'
 import { BackupSettings } from './BackupSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { go } from './router'
-import { Bar } from './ui'
+import { Bar, Chips } from './ui'
 import { InstallHint } from './Wardrobe'
 import { useStored } from './store'
 
 const size = (n: number) => (n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(1)} GB`)
 
 export function SettingsScreen() {
+  const appearance = useAppearance()
   const all = useStored(liveGarments)
   const [space, setSpace] = useState<StorageEstimate>()
   const [kept, setKept] = useState<boolean>()
@@ -38,6 +40,16 @@ export function SettingsScreen() {
       <Bar title="Settings" onBack={() => go('')} />
       <main className="settings">
         {!isInstalled() && <InstallHint />}
+        <section>
+          <h2>Appearance</h2>
+          <Chips
+            label="Show the app in"
+            options={(['light', 'dark', 'auto'] as const).map((a) => [a, APPEARANCES[a]])}
+            chosen={[appearance]}
+            onToggle={setAppearance}
+          />
+          <p>Automatic follows your device.</p>
+        </section>
         <AiSettings />
         <BackupSettings />
         <section>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { resume, saveKey, savePc, setAutoFlatlay, useDevice, type Device } from './device'
 import { hello, readConnection, type Pc } from './pc'
+import { usePcProblem } from './queue'
 import { testKey } from './openai'
 import { explain } from './ui'
 
@@ -12,6 +13,7 @@ const Auto = ({ device }: { device: Device }) => (
 )
 
 export function AiSettings() {
+  const pcProblem = usePcProblem()
   const [code, setCode] = useState('')
   const [reach, setReach] = useState<string>()
   const look = (pc: Pc) => {
@@ -62,7 +64,7 @@ export function AiSettings() {
             <dt>Done by</dt>
             <dd>{new URL(device.pc.url).hostname.split('.')[0]}</dd>
             <dt>Now</dt>
-            <dd>{reach ?? 'Not checked'}</dd>
+            <dd>{reach ?? pcProblem ?? 'Not checked'}</dd>
             <dt>Items described this month</dt>
             <dd>{device.spend.details}</dd>
             <dt>Flat-lays made this month</dt>

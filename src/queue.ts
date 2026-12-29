@@ -208,8 +208,8 @@ async function advance(pc: Pc, g: Garment, kind: JobKind): Promise<string | null
   const job = g.jobs[kind]!
   // The id is stored before the photo is sent. If the answer gets lost, the same id is sent again.
   const id = job.remote ?? crypto.randomUUID()
-  const fail = async (note: string) => {
-    await setJob(g.id, kind, { state: 'failed', note })
+  const fail = async (note: string, technical = true) => {
+    await setJob(g.id, kind, { state: 'failed', note, technical })
     await forget(pc, id)
     return null
   }
@@ -244,6 +244,6 @@ async function advance(pc: Pc, g: Garment, kind: JobKind): Promise<string | null
       return null
     }
     if (e instanceof PcError) throw e
-    return fail(e instanceof Error ? e.message : 'Something went wrong.')
+    return fail(e instanceof Error ? e.message : 'Something went wrong.', !(e instanceof AiError))
   }
 }

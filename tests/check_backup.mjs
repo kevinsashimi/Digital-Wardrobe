@@ -63,6 +63,9 @@ const checks = [
     const phone = await start(box)
     await dress(phone, 'Tops', 'Bottoms', 'Shoes')
     await rename(phone, 'Top', 'Navy tee')
+    await phone.getByRole('link', { name: 'Navy tee' }).click()
+    await phone.getByLabel('Brand', { exact: true }).fill('Uniqlo')
+    await phone.waitForTimeout(150)
     await phone.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
@@ -86,6 +89,8 @@ const checks = [
       await home(ipad, 3)
       assert.deepEqual(await names(ipad), ['Bottoms', 'Navy tee', 'Shoes'])
       await ipad.waitForFunction(() => [...document.querySelectorAll('.pic img')].filter((i) => i.naturalWidth).length === 3)
+      await ipad.getByRole('link', { name: 'Navy tee' }).click()
+      assert.equal(await ipad.getByLabel('Brand', { exact: true }).inputValue(), 'Uniqlo')
       await open(ipad, file)
       await button(ipad, 'Merge').click()
       await ipad.getByText('already here').waitFor()

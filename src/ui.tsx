@@ -115,7 +115,7 @@ export function progressOf(g: Garment, online: boolean, device?: Device, pcAway 
   if (details?.state === 'failed' || flatlay?.state === 'failed') return 'Needs a look'
   if (!details && !flatlay) return null
   if ((details && device?.paused.details) || (flatlay && device?.paused.flatlay) || (device && !hasAi(device))) return 'On hold'
-  if (online && pcAway) return 'Waiting for your PC'
+  if (online && pcAway) return 'Waiting'
   return online ? 'Waiting' : 'Waiting for internet'
 }
 

@@ -17,7 +17,7 @@ const hermes = createServer(async (req, res) => {
   seen.push({ path, same: path && ask[1].image_url.url.endsWith((await readFile(path)).toString('base64')) })
   const content = path
     ? `![image](data:image/png;base64,${png.toString('base64')})`
-    : '{"is_clothing":true,"name":"Navy sports shirt","category":"tops","colours":["navy","white"],"pattern":"plain","warmth":1,"occasions":["sport","casual"],"rain":false}'
+    : '{"is_clothing":true,"name":"Navy sports shirt","category":"tops","colours":[{"colour":"navy","share":93},{"colour":"white","share":7}],"pattern":"plain","warmth":1,"occasions":["sport","casual"],"rain":false}'
   res.writeHead(200).end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }))
 }).listen(0)
 const data = await mkdtemp(join(tmpdir(), 'helper-'))
@@ -47,6 +47,7 @@ await check('AI joined: from photo to flat-lay through the real helper', async (
   await page.getByText('Navy sports shirt', { exact: true }).waitFor()
   await page.getByText('1 flat-lay to check').waitFor()
   assert.equal(seen.length, 2)
+  assert.equal(await page.locator('.grid .swatch').count(), 1, 'white stripes on 7% of the shirt do not count')
   assert(seen.some((s) => s.same), 'Hermes was given the same photo as a file and as an attachment')
   await page.waitForTimeout(300)
   assert.deepEqual(await readdir(join(data, 'jobs')), [], 'the PC kept nothing')

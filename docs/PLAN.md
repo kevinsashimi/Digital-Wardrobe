@@ -1,7 +1,7 @@
 # Digital Wardrobe: version 1 plan
 
-Status: steps 1, 2 and 4 are built. Step 4 works with the owner's PC and Hermes.
-Step 2 is being tested. The outfit picker (step 3) is next.
+Status: steps 1, 2 and 4 are built, and work on the owner's phone and PC. The
+outfit picker (step 3) is next.
 
 ## Goal
 
@@ -110,6 +110,10 @@ plans can include monthly API credits that cover this.
 5. The owner compares it with the original and accepts or rejects it. The
    original is always kept.
 
+The app gives every flat-lay the same white margin, and makes its background pure
+white. Besides the main colour, a colour is recorded only when it covers more than
+30% of the item (`MIN_SHARE` in `src/openai.ts`). Brands are entered by the owner.
+
 AI pictures are redrawn, not retouched, so logos, patterns and colours can
 change. That is why step 5 is not optional.
 
@@ -127,7 +131,8 @@ change. That is why step 5 is not optional.
 
 1. **Today**: choose occasion and weather, then see up to 3 outfits. Swap one
    item, like or dislike, save the outfit, or tap "Wear this".
-2. **Wardrobe**: grid of garments with filters for category, colour and occasion.
+2. **Wardrobe**: grid of garments with filters for category, colour, occasion and
+   brand.
 3. **Add**: take a photo or select several from the gallery.
 4. **Garment**: original and flat-lay side by side. Accept, retry, import a
    picture, edit tags, "Build around this", archive or delete.
@@ -135,13 +140,13 @@ change. That is why step 5 is not optional.
 6. **Trips**: trip details, outfits per day, packing checklist.
 7. **My style**: what is worn most, favourite colours and pairings, and clothes
    that are rarely worn.
-8. **Settings**: backup, restore, AI key, storage used, app version.
+8. **Settings**: day or night, backup, restore, connection to the PC, storage used, app version.
 
 ## Data
 
 | Record | Main fields |
 |---|---|
-| Garment | id, name, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, archived, created, updated, deleted |
+| Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, original image, flat-lay image, flat-lay status, archived, created, updated, deleted |
 | Outfit | id, name, garment ids, occasion, created, updated, deleted |
 | Wear log | id, date, garment ids, outfit id if saved, updated, deleted |
 | Feedback | id, garment ids, like or dislike, date, updated, deleted |

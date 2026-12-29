@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { DETAILS, type Detail, type Garment, type Job, type JobKind, type Picture, type StoredImage } from './model'
-import { makePicture, type Rendered } from './images'
+import { evenMargins, makePicture, type Rendered } from './images'
 import { inTime } from './time'
 
 // The test and real versions share one web address, so each needs its own database name.
@@ -22,6 +22,11 @@ class WardrobeDB extends Dexie {
           g.edited = DETAILS.filter((d) => (Array.isArray(g[d]) ? (g[d] as unknown[]).length > 0 : !!g[d]))
         }),
       )
+    this.version(3).upgrade((t) =>
+      t.table('garments').toCollection().modify((g: Garment) => {
+        g.brand ??= ''
+      }),
+    )
   }
 }
 
@@ -52,6 +57,7 @@ export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<stri
     await db.garments.add({
       id,
       name: '',
+      brand: '',
       category: null,
       colours: [],
       pattern: null,
@@ -72,7 +78,7 @@ export async function addGarment(photo: Blob, ask: JobKind[] = []): Promise<stri
   return id
 }
 
-export type Editable = Partial<Pick<Garment, Detail | 'archived'>>
+export type Editable = Partial<Pick<Garment, Detail | 'brand' | 'archived'>>
 const change = (id: string, work: (g: Garment) => void) =>
   db.garments.where('id').equals(id).modify((g) => {
     if (g.deleted) return
@@ -100,7 +106,7 @@ export const setJob = (id: string, kind: JobKind, job: Job | null) =>
 
 /** Holds an imported flat-lay next to the original until the owner decides. */
 export async function proposeFlatlay(id: string, file: Blob) {
-  const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
+  const made = await inTime(evenMargins(file).then(makePicture), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That garment no longer exists.')

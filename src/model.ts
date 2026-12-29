@@ -45,6 +45,8 @@ export type Occasion = keyof typeof OCCASIONS
 export interface Garment {
   id: string
   name: string
+  /** Entered by the owner. Empty when not known. */
+  brand: string
   /** null until the owner has sorted it */
   category: Category | null
   colours: Colour[]
@@ -74,6 +76,8 @@ export interface Job {
   state: 'queued' | 'working' | 'failed'
   /** Why it failed, in words for the owner */
   note?: string
+  /** The note is about the machinery, so it is shown only to those who look for it */
+  technical?: boolean
   /** The id under which the PC knows this work. Set when it is given to the PC instead of OpenAI. */
   remote?: string
 }
@@ -99,6 +103,27 @@ export const needsDetails = (g: Garment) =>
 /** New, and not about to be filled in by the AI. */
 export const needsSorting = (g: Garment) =>
   !g.category && !g.archived && (!g.jobs.details || g.jobs.details.state === 'failed')
+
+export interface Brand {
+  /** How it is compared: capital letters do not matter */
+  key: string
+  name: string
+  count: number
+}
+export const brandKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+
+/** The brands in use, most used first. Each is shown as it was first written. */
+export function brandsOf(garments: Garment[]): Brand[] {
+  const found = new Map<string, Brand>()
+  for (const g of [...garments].sort((a, b) => a.created - b.created)) {
+    const key = brandKey(g.brand)
+    if (!key) continue
+    const b = found.get(key)
+    if (b) b.count++
+    else found.set(key, { key, name: g.brand.trim().replace(/\s+/g, ' '), count: 1 })
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
 
 const SINGULAR: Record<Category, string> = {
   tops: 'top',

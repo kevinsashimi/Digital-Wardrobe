@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { add, check, finish, png, url } from './lib.mjs'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const tee = { is_clothing: true, name: 'Navy striped tee', category: 'tops', colours: ['navy', 'white'], pattern: 'stripes', warmth: 1, occasions: ['casual'], rain: false }
+const tee = { is_clothing: true, name: 'Navy striped tee', category: 'tops', colours: [{ colour: 'white', share: 35 }, { colour: 'navy', share: 60 }, { colour: 'red', share: 5 }], pattern: 'stripes', warmth: 1, occasions: ['casual'], rain: false }
 
 /** Answers in place of OpenAI. `calls` records what was asked. */
 function standIn(box, over = {}) {
@@ -121,6 +121,7 @@ const checks = [
     await page.getByText('Is it the same garment?').waitFor()
     for (const b of ['Tops', 'Navy', 'White', 'Stripes', 'Light', 'Casual'])
       assert.equal(await button(page, b).getAttribute('aria-pressed'), 'true', b)
+    assert.equal(await button(page, 'Red').getAttribute('aria-pressed'), 'false', 'a colour on 5% of the item is left out')
     await button(page, 'Use flat-lay').click()
     await page.getByText('See your photo').waitFor()
     assert.deepEqual(ai.calls, { models: 1, details: 1, flatlay: 1 })
@@ -167,12 +168,13 @@ const checks = [
     const ai = await standIn(box, { details: none, flatlay: none })
     const page = await withKey(box)
     await add(page, 3)
-    await page.getByText('Your OpenAI account has no credit left').waitFor()
+    await page.getByText('on hold until something is put right').waitFor()
     await wait(500)
     assert(ai.calls.details <= 1 && ai.calls.flatlay <= 1, 'does not keep asking')
     await shot(page, 'ai-hold')
     empty = false
     await page.getByRole('button', { name: /on hold/ }).click()
+    await page.getByText('Your OpenAI account has no credit left').waitFor()
     await button(page, 'Try again').click()
     await page.goto(`${url}#/`)
     await page.getByText('3 flat-lays to check').waitFor()
@@ -181,8 +183,10 @@ const checks = [
     await standIn(box, { flatlay: () => [403, { error: { message: 'Your organization must be verified to use the model' } }] })
     const page = await withKey(box)
     await add(page)
-    await page.getByText('OpenAI wants you to verify your organisation').waitFor()
+    await page.getByText('on hold until something is put right').waitFor()
     await page.getByText('Navy striped tee', { exact: true }).waitFor()
+    await page.goto(`${url}#/settings`)
+    await page.getByText('OpenAI wants you to verify your organisation').waitFor()
   }],
   ['AI: never pays twice by itself when closed half-way', async (box) => {
     const ai = await standIn(box, { flatlay: (n) => (n === 1 ? new Promise(() => {}) : null) })
@@ -226,7 +230,7 @@ const checks = [
     await add(page, 2)
     await page.getByText('Filling in').first().waitFor()
     await page.locator('.grid a').first().click()
-    await page.getByText('you can close the app').waitFor()
+    await page.getByText('You can close the app').waitFor()
     await shot(page, 'pc-working')
     assert.equal(pc.sent.length, 4)
     page = await box.restart() // the app is closed while the PC works
@@ -248,8 +252,14 @@ const checks = [
     pc.finish = true
     pc.off = true
     await add(page)
-    await page.getByText('Waiting for your PC').waitFor()
+    await page.getByText('taking a break').waitFor()
+    await page.getByText('Waiting', { exact: true }).waitFor()
+    assert(!/PC|Tailscale|Hermes/.test(await page.evaluate(() => document.body.innerText)), 'no technical words in the wardrobe')
+    await shot(page, 'break')
+    await page.goto(`${url}#/settings`)
     await page.getByText('Your PC did not answer').waitFor()
+    await page.goto(`${url}#/`)
+    await page.getByText('taking a break').waitFor()
     pc.off = false
     await page.evaluate(() => dispatchEvent(new Event('online')))
     await page.getByText('1 flat-lay to check').waitFor()
@@ -276,10 +286,32 @@ const checks = [
     await add(page)
     await page.getByText('Needs a look').waitFor()
     await page.locator('.grid a').click()
+    await page.getByText('This flat-lay could not be made.').waitFor()
+    await page.getByText('Why', { exact: true }).click()
     await page.getByText('Hermes made no picture').waitFor()
     pc.finish = true
     await button(page, 'Try again').first().click()
     await page.getByText('Is it the same garment?').waitFor()
+  }],
+  ['AI: suggests a name for an item that was filled in by hand', async (box) => {
+    await standIn(box)
+    const page = await box.page()
+    await page.goto(url)
+    await add(page)
+    await page.getByText('What is this?').waitFor()
+    for (const b of ['Bottoms', 'Grey', 'Work', 'Light', 'Done']) await button(page, b).click()
+    await page.goto(`${url}#/settings`)
+    await page.getByText('Use an OpenAI key instead').click()
+    await page.getByLabel('OpenAI key').fill('sk-good-1234')
+    await button(page, 'Check and save key').click()
+    await page.getByText('ends in 1234').waitFor()
+    await page.goto(`${url}#/`)
+    await page.getByRole('link', { name: 'Grey bottoms' }).click()
+    await button(page, 'Suggest a name').click()
+    await page.getByRole('heading', { name: 'Navy striped tee' }).waitFor()
+    for (const [b, on] of [['Bottoms', 'true'], ['Grey', 'true'], ['Navy', 'false']])
+      assert.equal(await button(page, b).getAttribute('aria-pressed'), on, `${b} is as the owner set it`)
+    assert.equal(await page.getByLabel('Name').inputValue(), 'Navy striped tee')
   }],
   ['clothes from the first version survive the upgrade', async (box) => {
     const page = await box.page()

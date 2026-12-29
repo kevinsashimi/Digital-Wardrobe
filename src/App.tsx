@@ -37,11 +37,11 @@ export function App() {
 }
 
 function Screen() {
-  const [screen, id] = useRoute()
+  const [screen, id, view] = useRoute()
   return (
     <>
       {screen === 'garment' && id ? (
-        <GarmentScreen key={id} id={id} />
+        <GarmentScreen key={id} id={id} view={view} />
       ) : screen === 'sort' ? (
         <SortScreen />
       ) : screen === 'shared' ? (
