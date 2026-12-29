@@ -70,7 +70,6 @@ const CODE = 'a-code-that-is-long-enough'
 
 async function paired(box) {
   const page = await box.page()
-  page.on('dialog', (d) => d.accept())
   const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code: CODE })).toString('base64url')
   await page.goto(`${url}#/pair/${text}`)
   await button(page, 'Connect').click()
@@ -82,7 +81,6 @@ async function paired(box) {
 
 async function withKey(box, { auto = true } = {}) {
   const page = await box.page()
-  page.on('dialog', (d) => d.accept())
   await page.goto(`${url}#/settings`)
   await page.getByText('Use an OpenAI key instead').click()
   await page.getByLabel('OpenAI key').fill('sk-good-1234')

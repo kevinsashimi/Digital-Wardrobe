@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { AskWindow } from './ask'
 import { tell, useNotice } from './notice'
 import { watchQueue } from './queue'
 import { go, useRoute } from './router'
@@ -32,6 +33,7 @@ export function App() {
       </Catch>
       <NoticeBar />
       <UpdateBar />
+      <AskWindow />
     </>
   )
 }

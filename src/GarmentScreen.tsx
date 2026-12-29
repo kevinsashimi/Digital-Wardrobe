@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ask } from './ask'
 import { db, decideFlatlay, deleteGarment, editGarment, proposeFlatlay, removeFlatlay, setJob, type Editable } from './db'
 import { Details } from './Details'
 import { needsDetails, title, type Garment, type Job } from './model'
@@ -64,7 +65,13 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
             <button
               className="btn danger"
               onClick={async () => {
-                if (!confirm(`Delete “${title(g)}” and its pictures? This cannot be undone.`)) return
+                const sure = await ask({
+                  title: `Delete “${title(g)}”?`,
+                  text: 'Its pictures and details are deleted too. This cannot be undone. To only hide it, use Archive.',
+                  yes: 'Delete',
+                  danger: true,
+                })
+                if (!sure) return
                 goInstead('')
                 await deleteGarment(id)
               }}
@@ -110,7 +117,7 @@ function FillIn({ g }: { g: Garment }) {
   const online = useOnline()
   const pcProblem = usePcProblem()
   const job = g.jobs.details
-  const ask = () => setJob(g.id, 'details', { state: 'queued' })
+  const fill = () => setJob(g.id, 'details', { state: 'queued' })
   if (job && job.state !== 'failed')
     return (
       <div className="working" role="status">
@@ -134,7 +141,7 @@ function FillIn({ g }: { g: Garment }) {
   return (
     <div className="working">
       {job && <Why job={job} what="The details could not be filled in." />}
-      <button className="btn" onClick={ask}>
+      <button className="btn" onClick={fill}>
         {job ? 'Try again' : missing ? 'Fill in the missing details' : 'Suggest a name'}
       </button>
     </div>
@@ -315,7 +322,10 @@ function Pictures({ g }: { g: Garment }) {
         {g.flatlay && (
           <button
             className="link danger"
-            onClick={() => confirm('Remove this flat-lay? Your photo stays.') && removeFlatlay(g.id)}
+            onClick={async () =>
+              (await ask({ title: 'Remove this flat-lay?', text: 'Your own photo stays.', yes: 'Remove', danger: true })) &&
+              removeFlatlay(g.id)
+            }
           >
             Remove flat-lay
           </button>

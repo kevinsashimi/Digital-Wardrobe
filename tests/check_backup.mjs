@@ -21,7 +21,6 @@ const home = async (page, count) => {
 }
 async function start(box) {
   const page = await noPicker(box)
-  page.on('dialog', (d) => d.accept())
   await page.goto(url)
   await page.getByText('Start with a few clothes').waitFor()
   return page
@@ -104,6 +103,7 @@ const checks = [
     await rename(page, 'Top', 'Changed here')
     await page.getByRole('link', { name: 'Shoes', exact: true }).click()
     await button(page, 'Delete').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await page.getByText('2 items', { exact: true }).waitFor()
     const after = await save(page)
     await open(page, before) // older: must bring nothing back
@@ -113,6 +113,7 @@ const checks = [
     assert.deepEqual(await names(page), ['Bottoms', 'Changed here'])
     await open(page, before)
     await button(page, 'Replace everything').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
     await page.getByText(/^Done:/).waitFor()
     await home(page, 3)
     assert.deepEqual(await names(page), ['Bottoms', 'Shoes', 'Top'])

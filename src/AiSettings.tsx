@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ask } from './ask'
 import { resume, saveKey, savePc, setAutoFlatlay, useDevice, type Device } from './device'
 import { hello, readConnection, type Pc } from './pc'
 import { usePcProblem } from './queue'
@@ -81,7 +82,10 @@ export function AiSettings() {
             </button>
             <button
               className="btn danger"
-              onClick={() => confirm('Disconnect this device from your PC? Waiting items stay as they are.') && savePc(null)}
+              onClick={async () =>
+                (await ask({ title: 'Disconnect this device?', text: 'Items that are waiting stay in your wardrobe.', yes: 'Disconnect', danger: true })) &&
+                savePc(null)
+              }
             >
               Disconnect
             </button>
@@ -141,7 +145,10 @@ export function AiSettings() {
           </p>
           <button
             className="btn danger"
-            onClick={() => confirm('Remove the key from this device? Waiting items stay as they are.') && saveKey(null)}
+            onClick={async () =>
+              (await ask({ title: 'Remove the key?', text: 'Items that are waiting stay in your wardrobe.', yes: 'Remove', danger: true })) &&
+              saveKey(null)
+            }
           >
             Remove key
           </button>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { ask } from './ask'
 import { exportBackup, handOver, openBackup, restore, type Opened, type Outcome } from './backup'
 import { countForBackup } from './device'
 import { useStored } from './store'
@@ -51,7 +52,12 @@ export function BackupSettings() {
       if (
         how === 'replace' &&
         now?.items &&
-        !confirm(`Replace the ${items(now.items)} on this device with the ${items(opened.items)} in the backup? This cannot be undone.`)
+        !(await ask({
+          title: 'Replace everything?',
+          text: `The ${items(now.items)} on this device will be replaced by the ${items(opened.items)} in the backup. This cannot be undone.`,
+          yes: 'Replace',
+          danger: true,
+        }))
       )
         return
       setBusy('Copying')

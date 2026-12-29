@@ -202,3 +202,12 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .held .slide { touch-action: none; }
 .slide > div { width: 100%; height: 100%; display: grid; place-items: center; padding: 6px 10px calc(14px + env(safe-area-inset-bottom)); }
 .slide img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 4px; -webkit-user-drag: none; }
+
+/* Questions the app asks before doing something */
+.ask { width: min(420px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 14px; background: var(--bg); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 24px 60px #0006; }
+.ask::backdrop { background: #0a0e15b3; }
+.ask > div { display: grid; gap: 12px; padding: 24px; }
+.ask h2 { overflow-wrap: anywhere; }
+.ask p { color: var(--mute); }
+.ask-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.btn.stop { background: var(--bad); border-color: var(--bad); color: light-dark(#fff, #2b0906); }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ask } from './ask'
 import { deleteGarment, editGarment, liveGarments } from './db'
 import { Details } from './Details'
 import { CATEGORIES, needsSorting, type Category } from './model'
@@ -75,7 +76,10 @@ export function SortScreen() {
               </button>
               <button
                 className="link danger"
-                onClick={() => confirm('Delete this photo from the wardrobe?') && deleteGarment(g.id)}
+                onClick={async () =>
+                  (await ask({ title: 'Delete this photo?', text: 'It is removed from your wardrobe.', yes: 'Delete', danger: true })) &&
+                  deleteGarment(g.id)
+                }
               >
                 Delete
               </button>
