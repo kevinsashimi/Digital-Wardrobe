@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { add, check, finish, png, url } from './lib.mjs'
 
 const seen = []
+let asked
 const keys = new Map()
 const hermes = createServer(async (req, res) => {
   let body = ''
@@ -18,6 +19,11 @@ const hermes = createServer(async (req, res) => {
   if (keys.has(key) && keys.get(key) !== body) return res.writeHead(409).end('{"error":{"message":"admission_conflict"}}')
   keys.set(key, body)
   const ask = JSON.parse(body).messages[0].content
+  if (ask[0].text.includes('\nItems:\n')) {
+    asked = ask
+    const content = 'Here:\n{"outfits": [{"items": [1, 2, 3], "why": "Smart enough for the theme."}]}'
+    return res.writeHead(200).end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }))
+  }
   const path = ask[0].text.match(/image_url="(.+?)"/)?.[1]
   seen.push({ path, same: path && ask[1].image_url.url.endsWith((await readFile(path)).toString('base64')) })
   const content = path
@@ -56,6 +62,26 @@ await check('AI joined: from photo to flat-lay through the real helper', async (
   assert(seen.some((s) => s.same), 'Hermes was given the same photo as a file and as an attachment')
   await page.waitForTimeout(300)
   assert.deepEqual(await readdir(join(data, 'jobs')), [], 'the PC kept nothing')
+
+  // Outfits for an event, through the same helper
+  await page.evaluate(async () => {
+    const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+    const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+    const t = db.transaction('garments', 'readwrite')
+    const all = t.objectStore('garments')
+    all.getAll().onsuccess = (e) => [['tops', 'shirt'], ['bottoms', 'trousers'], ['shoes', 'loafers']].forEach(([category, type], i) => all.put({ ...e.target.result[0], id: `x${i}`, category, type, name: `Item “${type}”`, created: 9e12 - i }))
+    await new Promise((r) => (t.oncomplete = r))
+    db.close()
+  })
+  await page.reload()
+  await page.goto(`${url}#/dress`)
+  await page.getByLabel('Or describe it in your own words').fill('Dîner “au jardin” 花园')
+  await page.getByRole('button', { name: 'Ask the AI' }).click()
+  await page.getByText('Smart enough for the theme.').waitFor()
+  assert.equal(asked.length, 1, 'no photo goes along')
+  assert(asked[0].text.includes('Event: Dîner “au jardin” 花园\n') && asked[0].text.includes('1. Item “shirt”; Shirt'))
+  await page.waitForTimeout(300)
+  assert.deepEqual(await readdir(join(data, 'jobs')), [], 'the PC kept nothing of the question')
 })
 helper.kill()
 hermes.close()

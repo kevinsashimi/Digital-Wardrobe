@@ -57,7 +57,7 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
   if (res.status === 401) throw new PcError('code', 'The Host PC did not accept the connection code. Connect it again in Settings.')
   if (res.status === 404) throw new PcError('gone', 'The Host PC no longer has this item.')
   if (res.status >= 500) throw new PcError('away', 'The Host PC is on, but its helper is not running.')
-  throw new PcError('other', 'The Host PC did not accept this photo.')
+  throw new PcError('other', 'The Host PC did not accept this.')
 }
 
 const OLD = 'The Host PC needs an update. On that PC, open the pc-helper folder and double-click update.cmd.'
@@ -90,6 +90,13 @@ export async function send(pc: Pc, id: string, kind: Job['kind'], photo: Blob) {
     if (e instanceof PcError && e.kind === 'other' && (await hello(pc)) === OLD) throw new PcError('away', OLD)
     throw e
   }
+}
+
+/** Asks for outfits. A PC that has not been updated for that says so. */
+export async function sendWish(pc: Pc, id: string, wish: { event: string; weather: string; items: string[] }) {
+  const { kinds } = await (await call(pc, '/hello')).json()
+  if (!kinds?.includes('outfits')) throw new PcError('other', OLD)
+  await call(pc, `/jobs/${id}?kind=outfits`, { method: 'PUT', body: new Blob([JSON.stringify(wish)]) })
 }
 
 export interface Status {

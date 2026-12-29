@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
+import { DressFor } from './Dress'
 import { addOutfit, db, deleteOutfit, editOutfit, liveGarments, liveOutfits } from './db'
 import { Keep, ids, missingText, swap } from './Idea'
 import { MOST, ORDER, SLOTS, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
 import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
-import { back, go, goInstead } from './router'
+import { back, behind, go, goInstead } from './router'
+import { findsOutfit } from './search'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Chance, Chips, Heart, toggle } from './ui'
+import { Bar, Chance, Chips, Find, Heart, toggle } from './ui'
 
 const said = (o: Occasion[]) => o.map((x) => OCCASIONS[x]).join(', ')
 /** The items of an outfit that are still in the wardrobe */
@@ -34,7 +36,7 @@ export function OutfitCard({ o, wardrobe }: { o: Outfit; wardrobe: Garment[] }) 
 
 // Kept outside the screen, so coming back from an outfit returns to the same idea and filter.
 const today = () => Math.floor(Date.now() / 86_400_000)
-let last = { occasion: null as Occasion | null, seed: today(), at: 0, filter: 'all' as 'all' | 'favourites' | Occasion }
+let last = { occasion: null as Occasion | null, seed: today(), at: 0, filter: 'all' as 'all' | 'favourites' | Occasion, find: '' }
 let lastScroll = 0
 
 export function OutfitsScreen() {
@@ -68,6 +70,10 @@ export function OutfitsScreen() {
   const filter = view.filter !== 'all' && view.filter !== 'favourites' && !used.includes(view.filter) ? 'all' : view.filter
   const shown = outfits.filter((o) => filter === 'all' || (filter === 'favourites' ? o.favourite : o.occasions.includes(filter)))
 
+  const typed = view.find.trim()
+  const byId = new Map(all.map((g) => [g.id, g]))
+  const found = typed ? outfits.filter((o) => findsOutfit(typed, o, byId)) : []
+
   function change1(out: Garment) {
     const next = idea && swap(idea, out, all!)
     if (!next) return
@@ -81,6 +87,30 @@ export function OutfitsScreen() {
         <SettingsButton />
       </Bar>
       <main className="outfits">
+        {(outfits.length > 0 || typed) && <Find label="Search your outfits" value={view.find} onChange={(find) => change({ find })} />}
+        {typed ? (
+          found.length ? (
+            <>
+              <p className="saved found" role="status">
+                {found.length === 1 ? '1 outfit' : `${found.length} outfits`}
+              </p>
+              <div className="outfit-grid">
+                {found.map((o) => (
+                  <OutfitCard key={o.id} o={o} wardrobe={all} />
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="none">
+              <p>No outfit matches “{typed}”.</p>
+              <button className="btn" onClick={() => change({ find: '' })}>
+                Clear search
+              </button>
+            </div>
+          )
+        ) : (
+          <>
+        {all.some(slotOf) && <DressFor />}
         {idea || view.occasion ? (
           <section className="idea" style={idea ? tint(idea.items) : undefined} aria-label="An idea for today">
             <h2>An idea for today</h2>
@@ -146,6 +176,8 @@ export function OutfitsScreen() {
           ))}
         </div>
         {filter === 'favourites' && !shown.length && <p className="saved">Tap the heart on an outfit to keep it here.</p>}
+          </>
+        )}
       </main>
     </>
   )
@@ -167,7 +199,7 @@ export function OutfitScreen({ id }: { id: string }) {
   useEffect(() => {
     scrollTo(0, 0)
   }, [id])
-  const leave = () => back('outfits')
+  const leave = () => back(behind() === 'dress/show' ? 'dress/show' : 'outfits')
   if (o === undefined || !all) return <Waiting title="" onBack={leave} />
   if (!o || o.deleted)
     return (

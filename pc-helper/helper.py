@@ -5,9 +5,10 @@
     python helper.py pair      show the link that connects a phone or iPad
     python helper.py newcode   change the connection code, which disconnects every device
 
-It accepts only requests to describe a garment and to make its flat-lay, always with the prompts in
-shared/prompts.json. The key to Hermes stays on this PC. Photos and pictures are deleted once the
-app has collected them, or after a week. Needs nothing but Python.
+It accepts only requests to describe a garment, to make its flat-lay and to put outfits together for an
+event, always with the prompts in shared/prompts.json. The key to Hermes stays on this PC. Photos,
+pictures and descriptions of events are deleted once the app has collected the answer, or after a week.
+Needs nothing but Python.
 """
 import base64, hashlib, hmac, json, logging, logging.handlers, os, re, secrets, subprocess, sys, threading, time
 import urllib.error, urllib.request
@@ -22,11 +23,13 @@ APP = 'https://kevinsashimi.github.io'
 PORT = 8770                    # on this PC only; Tailscale passes requests on to it
 PUBLIC_PORT = 8443             # the finance app already uses 443
 MAX_PHOTO = 8_000_000
+MAX_WISH, MAX_ITEMS = 200_000, 400
 KEEP_SECONDS = 7 * 24 * 3600
 # photo: describe it, and if it shows the front or back of a garment, make the flat-lay too
 # Tells this version from an older one that was never stopped
 VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' / 'prompts.json').read_bytes()).hexdigest()[:12]
-KINDS = ('details', 'flatlay', 'photo')
+# outfits: put outfits together from a list of items. It comes with a wish (see read_wish) in place of a photo
+KINDS = ('details', 'flatlay', 'photo', 'outfits')
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
 LISTS = 3
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
@@ -108,7 +111,8 @@ class Jobs:
 
     def next(self):
         waiting = [j for j in self.all() if j['state'] == 'queued']
-        return min(waiting, key=lambda j: (j['kind'] == 'flatlay', j['added']), default=None)
+        # Someone is waiting for outfits. Details are quick, flat-lays are not.
+        return min(waiting, key=lambda j: (j['kind'] != 'outfits', j['kind'] == 'flatlay', j['added']), default=None)
 
     def clear_old(self):
         for job in self.all():
@@ -151,11 +155,12 @@ def hermes(config, path, body=None, timeout=20, job=None, step=''):
         raise Away('Hermes is not running on the PC.')
 
 
-def ask(config, job, step, text, photo):
-    url = 'data:image/jpeg;base64,' + base64.b64encode(photo).decode()
-    body = {'model': 'hermes-agent', 'stream': False, 'messages': [{'role': 'user', 'content': [
-        {'type': 'text', 'text': text}, {'type': 'image_url', 'image_url': {'url': url}}]}]}
-    answer = hermes(config, '/chat/completions', body, timeout=900, job=job, step=step)
+def ask(config, job, step, text, photo=None, timeout=900):
+    content = [{'type': 'text', 'text': text}]
+    if photo:
+        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(photo).decode()}})
+    body = {'model': 'hermes-agent', 'stream': False, 'messages': [{'role': 'user', 'content': content}]}
+    answer = hermes(config, '/chat/completions', body, timeout=timeout, job=job, step=step)
     try:
         choice = answer['choices'][0]
         content = choice['message']['content'] or ''
@@ -173,15 +178,50 @@ def describe(config, job, photo):
         '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
-    content = ask(config, job, 'describe', text, photo)
+    found = find_json(ask(config, job, 'describe', text, photo), 'category')
+    if not found:
+        raise Failed('Hermes could not describe this photo.')
+    return found
+
+
+def find_json(content, key):
+    """The first JSON object with this key, whatever is written around it."""
     for start in (m.start() for m in re.finditer(r'\{', content)):
         try:
             found, _ = json.JSONDecoder().raw_decode(content[start:])
         except ValueError:
             continue
-        if isinstance(found, dict) and 'category' in found:
+        if isinstance(found, dict) and key in found:
             return found
-    raise Failed('Hermes could not describe this photo.')
+    return None
+
+
+def read_wish(data):
+    """{"event": "...", "weather": "...", "items": ["...", ...]}, or None if it is anything else."""
+    try:
+        wish = json.loads(data.decode('utf-8'))
+        event, weather, items = wish['event'], wish['weather'], wish['items']
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    line = lambda text, most: isinstance(text, str) and 0 < len(text.strip()) and len(text) <= most
+    if len(wish) != 3 or not line(event, 400) or not line(weather, 200) or not isinstance(items, list):
+        return None
+    if not 0 < len(items) <= MAX_ITEMS or not all(line(i, 300) for i in items):
+        return None
+    flat = lambda text: ' '.join(text.split())
+    return {'event': flat(event), 'weather': flat(weather), 'items': [flat(i) for i in items]}
+
+
+def dress(config, job, wish):
+    text = PROMPTS['outfits'] + f'\n\nEvent: {wish["event"]}\nWeather: {wish["weather"]}\nItems:\n'
+    text += '\n'.join(f'{n}. {item}' for n, item in enumerate(wish['items'], 1))
+    text += '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
+            '{"outfits": [{"items": [3, 12, 20], "why": "..."}]}'
+    text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo or list.'
+    found = find_json(ask(config, job, 'outfits', text, timeout=300), 'outfits')
+    if not found:
+        raise Failed('Hermes could not put an outfit together.')
+    return found
 
 
 PICTURE = re.compile(r'data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)')
@@ -266,7 +306,10 @@ class Worker(threading.Thread):
         began = time.time()
         try:
             result = job.get('result')
-            if job['kind'] != 'flatlay' and not result:
+            if job['kind'] == 'outfits':
+                self.jobs.update(job['id'], result=dress(self.config, job, read_wish(photo)))
+                result = {}
+            elif job['kind'] != 'flatlay' and not result:
                 result = describe(self.config, job, photo)
                 self.jobs.update(job['id'], result=result)           # the app can already use it
             wanted = job['kind'] == 'flatlay' or (
@@ -352,13 +395,13 @@ def make_server(config, jobs, worker, port=PORT):
                 size = int(self.headers.get('Content-Length', ''))
             except ValueError:
                 size = -1
-            if not found or found.group(2) or kind not in KINDS or not 0 < size <= MAX_PHOTO:
+            if not found or found.group(2) or kind not in KINDS or not 0 < size <= (MAX_WISH if kind == 'outfits' else MAX_PHOTO):
                 self.close_connection = True
                 return self.reply(400, {'error': 'not a request the helper accepts'})
             photo = self.rfile.read(size)
-            if len(photo) != size or photo[:3] != b'\xff\xd8\xff':
+            if len(photo) != size or not (read_wish(photo) if kind == 'outfits' else photo[:3] == b'\xff\xd8\xff'):
                 self.close_connection = True
-                return self.reply(400, {'error': 'not a JPEG photo'})
+                return self.reply(400, {'error': 'not a JPEG photo or a list of items'})
             jobs.add(found.group(1), kind, photo)
             self.reply(202, {'state': jobs.get(found.group(1))['state']})
 

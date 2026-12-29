@@ -98,6 +98,54 @@ export function Chips<K extends string>({
   )
 }
 
+/** Finds things while you type. It has its own cross, because not every browser shows one. */
+export function Find({ label, value, onChange }: { label: string; value: string; onChange: (typed: string) => void }) {
+  const field = useRef<HTMLInputElement>(null)
+  return (
+    <div className="find" role="search">
+      <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.500" />
+        <path d="m16 16 4.500 4.500" />
+      </svg>
+      <input
+        ref={field}
+        type="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        maxLength={80}
+        placeholder={label}
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        // The results are there already. This puts the keyboard away.
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      {value && (
+        <button aria-label="Clear search" onClick={() => (onChange(''), field.current?.focus())}>
+          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+            <path d="m7 7 10 10M17 7 7 17" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}
+
+const WIDE = matchMedia('(min-width: 760px)')
+/** Whether there is room for two things side by side. The same width as in style.css. */
+export const useWide = () =>
+  useSyncExternalStore(
+    (f) => (WIDE.addEventListener('change', f), () => WIDE.removeEventListener('change', f)),
+    () => WIDE.matches,
+  )
+
+/** For what the AI does */
+export const Spark = () => (
+  <svg viewBox="0 0 24 24" className="spark" aria-hidden="true">
+    <path d="M10 4l1.900 5.100L17 11l-5.100 1.900L10 18l-1.900-5.100L3 11l5.100-1.900ZM18.500 14.500l.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9Z" />
+  </svg>
+)
+
 /** A computer has no camera to point at clothes. There "Take photo" would only open the same file window. */
 export const canTakePhotos = () => matchMedia('(any-pointer: coarse)').matches
 

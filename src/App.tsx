@@ -9,6 +9,7 @@ import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { DuplicatesScreen } from './Items'
 import { Nav } from './Nav'
+import { DressScreen } from './Dress'
 import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
@@ -16,6 +17,7 @@ import { SettingsScreen } from './Settings'
 import { TagsScreen } from './Tags'
 import { openStore, useStore } from './store'
 import { Catch, Trouble, Waiting } from './Trouble'
+import { useWide } from './ui'
 
 export function App() {
   const store = useStore()
@@ -44,7 +46,8 @@ export function App() {
 
 function Screen() {
   const [screen, id, view] = useRoute()
-  const main = !screen || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' ? 'outfits' : null
+  const wide = useWide()
+  const main = !screen || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : null
   return (
     <>
       {main && <Nav on={main} />}
@@ -62,6 +65,8 @@ function Screen() {
         <OutfitsScreen />
       ) : screen === 'outfit' && id ? (
         <OutfitScreen key={id} id={id} />
+      ) : screen === 'dress' ? (
+        <DressScreen part={id} />
       ) : screen === 'create' ? (
         <CreateScreen key={`${id}/${view}`} id={id} vary={view === 'vary'} />
       ) : screen === 'tags' ? (

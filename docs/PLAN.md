@@ -187,7 +187,18 @@ outfits. The bar is at the bottom of a phone and at the top of anything wider.
   no connection.
 - An item that is deleted leaves a gap in its outfits.
 
-Not built yet: weather, learning from ideas that were turned down, what was worn when.
+- **Dress me for…**: an event and the weather, chosen by hand, then up to five
+  outfits with a reason. `src/events.ts` adds points for both to the same rules, and
+  says what is missing. Works offline.
+- **In your own words**: the event, the weather and a numbered list of item details go
+  to the AI on the PC, or to OpenAI with a key. No photos. `src/wish.ts` accepts only
+  complete outfits made of numbers from that list. If the AI cannot be asked, the
+  app's own rules step in for an event they recognise.
+- **Search** (`src/search.ts`) finds items and outfits by the beginnings of any words
+  that describe them, in any order. It also knows other names, such as sneakers.
+
+Not built yet: weather from a forecast, learning from ideas that were turned down,
+what was worn when.
 
 ## Outfit picker
 

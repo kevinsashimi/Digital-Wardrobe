@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Board, Dots, tint } from './Board'
+import { tint } from './Board'
 import { liveGarments, liveOutfits } from './db'
-import { Keep, missingText, swap } from './Idea'
+import { Keep, Reel, swap } from './Idea'
 import { key, occasionsOf, slotOf, suggest, type Idea } from './match'
 import { OCCASIONS, isFilling, type Garment, type Occasion } from './model'
 import { OutfitCard } from './Outfits'
 import { useStored } from './store'
-import { Chance, Turn } from './ui'
+import { Chance } from './ui'
 
 /** On the page of an item: outfits built around it, and those it is in already */
 export function Wear({ g }: { g: Garment }) {
@@ -35,10 +35,6 @@ export function Wear({ g }: { g: Garment }) {
 
   const now = ideas[Math.min(at, ideas.length - 1)]
   const fits = occasionsOf(g)
-  const show = (i: number) => {
-    const r = reel.current
-    r?.children[i]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
-  }
   function change(i: number, out: Garment) {
     const next = swap(ideas![i], out, all!)
     if (!next) return
@@ -66,39 +62,7 @@ export function Wear({ g }: { g: Garment }) {
             )}
             {now ? (
               <>
-                <div className="reel-frame">
-                  <div
-                    ref={reel}
-                    className="reel"
-                    onScroll={(e) => {
-                      const r = e.currentTarget
-                      const [a, b] = r.children as unknown as HTMLElement[]
-                      const step = b ? b.offsetLeft - a.offsetLeft : r.clientWidth
-                      setAt(Math.max(0, Math.min(ideas.length - 1, Math.round(r.scrollLeft / step))))
-                    }}
-                  >
-                    {ideas.map((o, i) => (
-                      <div key={i}>
-                        <Board items={o.items} fixed={g.id} fresh={i === at ? fresh : undefined} onSwap={(x) => change(i, x)} />
-                        <p className="why">
-                          <Dots items={o.items} />
-                          <span>
-                            {o.why}
-                            {o.missing.length > 0 && <small>{missingText(o)}</small>}
-                          </span>
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                  <Turn at={at} count={ideas.length} show={show} />
-                </div>
-                {ideas.length > 1 && (
-                  <div className="pages" aria-hidden="true">
-                    {ideas.map((_, i) => (
-                      <i key={i} className={i === at ? 'on' : ''} />
-                    ))}
-                  </div>
-                )}
+                <Reel ref={reel} ideas={ideas} at={at} onAt={setAt} fixed={g.id} fresh={fresh} onSwap={change} />
                 <div className="duo">
                   <button className="btn" onClick={() => setSeed(seed + 1)}>
                     <Chance />

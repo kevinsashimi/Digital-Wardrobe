@@ -141,7 +141,7 @@ function regions(all: Slot[]): Partial<Record<Slot, Spot>> {
   if (!has('top')) return { outer: [3, 3, 48, 46], bottom: [48, has('outer') ? 24 : 6, 44, has('outer') ? 72 : 90], ...low, extra: [8, 10, 26, 24] }
   return has('outer')
     ? { outer: [3, 3, 48, 46], top: [51, 3, 46, 43], bottom: [51, 47, 30, 50], ...low, extra: many('extra') > 1 ? [81, 47, 17, 50] : [82, 54, 16, 26] }
-    : { top: [4, 4, 55, 49], bottom: [59, 24, 38, 73], ...low, extra: has('bag') ? [31, 54, 26, 21] : [8, 54, 46, 16] } // not top right, where a card has its heart
+    : { top: [4, 4, 55, 49], bottom: [59, 24, 38, 73], ...low, extra: has('bag') ? [31, 54, 26, 21] : many('extra') > 1 ? [8, 54, 46, 16] : [14, 54, 26, 16] } // not top right, where a card has its heart
 }
 /** Shares a region between several items of one kind. Two layers overlap, with the one that is worn over the other in front. */
 function share([l, t, w, h]: Spot, n: number, layered: boolean): Spot[] {

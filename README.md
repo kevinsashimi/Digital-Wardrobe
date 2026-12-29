@@ -20,6 +20,7 @@ npm install
 npm run dev      # run it locally
 npm run build    # check types and build
 NODE_PATH=$(npm root -g) npm run check   # use the app in a real browser (needs Playwright)
+npm run check:match      # outfits, events and search, without a browser
 NODE_PATH=$(npm root -g) npm run check:storage   # storage that fails, stalls or closes
 NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-lays, with stand-ins for OpenAI and Hermes
 NODE_PATH=$(npm root -g) npm run check:backup    # moving, merging and refusing backup files
@@ -35,6 +36,9 @@ npm run check:helper     # the PC helper on its own
 | `src/pc.ts` | Talks to the helper on the PC |
 | `pc-helper/` | The helper that passes photos to Hermes, and its Windows setup. See [docs/PC_HELPER.md](docs/PC_HELPER.md) |
 | `shared/prompts.json` | What the AI is asked, used by the app and the helper |
+| `src/match.ts`, `src/events.ts` | Which clothes go together, and suit an event and the weather |
+| `src/wish.ts`, `src/dressing.ts` | Asking the AI for outfits, and checking its answer |
+| `src/search.ts` | Finds items and outfits by any words |
 | `src/queue.ts` | Does the waiting AI work, one item at a time |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |
 | `src/*.tsx` | The screens |

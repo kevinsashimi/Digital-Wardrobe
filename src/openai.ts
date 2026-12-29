@@ -3,7 +3,7 @@ import {
   CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
   type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
 } from './model'
-import { DETAILS_PROMPT, FLATLAY_PROMPT } from './prompt'
+import { DETAILS_PROMPT, FLATLAY_PROMPT, OUTFITS_PROMPT } from './prompt'
 
 const API = 'https://api.openai.com/v1'
 export const DETAILS_MODEL = 'gpt-6-luna'
@@ -132,15 +132,60 @@ export async function seeDetails(photo: Blob, key: string): Promise<Seen> {
     },
     90,
   )
-  // An answer can hold more than one message, so take the last that fits.
-  const texts: string[] = (body.output ?? []).flatMap((o: any) =>
-    o.type === 'message' ? (o.content ?? []).filter((c: any) => c.type === 'output_text').map((c: any) => c.text) : [],
-  )
-  for (const text of texts.reverse()) {
+  for (const text of textsOf(body)) {
     const seen = tidy(text)
     if (seen) return { ...seen, dollars: cost('details', body.usage) }
   }
   throw new AiError('other', 'OpenAI could not describe this photo.')
+}
+
+/** An answer can hold more than one message. The last comes first. */
+const textsOf = (body: any): string[] =>
+  (body.output ?? [])
+    .flatMap((o: any) => (o.type === 'message' ? (o.content ?? []).filter((c: any) => c.type === 'output_text').map((c: any) => c.text) : []))
+    .reverse()
+
+/** Asks for outfits from a list of items. Whoever calls this checks the answer. */
+export async function dressMe(wish: { event: string; weather: string; items: string[] }, key: string): Promise<{ answer: unknown; dollars: number }> {
+  const list = wish.items.map((item, i) => `${i + 1}. ${item}`).join('\n')
+  const outfit = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['items', 'why'],
+    properties: { items: { type: 'array', items: { type: 'integer' } }, why: { type: 'string' } },
+  }
+  const body = await ask(
+    'responses',
+    key,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: DETAILS_MODEL,
+        store: false,
+        reasoning: { effort: 'low' },
+        input: `${OUTFITS_PROMPT}\n\nEvent: ${wish.event}\nWeather: ${wish.weather}\nItems:\n${list}`,
+        text: {
+          format: {
+            type: 'json_schema',
+            name: 'outfits',
+            strict: true,
+            schema: { type: 'object', additionalProperties: false, required: ['outfits'], properties: { outfits: { type: 'array', items: outfit } } },
+          },
+        },
+      }),
+    },
+    90,
+  )
+  for (const text of textsOf(body)) {
+    try {
+      const answer = JSON.parse(text)
+      if (answer?.outfits) return { answer, dollars: cost('details', body.usage) }
+    } catch {
+      // Not the message with the answer
+    }
+  }
+  throw new AiError('other', 'OpenAI could not put an outfit together.')
 }
 
 const plain = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '')

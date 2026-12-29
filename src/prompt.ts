@@ -3,3 +3,4 @@ import prompts from '../shared/prompts.json'
 
 export const FLATLAY_PROMPT = prompts.flatlay
 export const DETAILS_PROMPT = prompts.details
+export const OUTFITS_PROMPT = prompts.outfits

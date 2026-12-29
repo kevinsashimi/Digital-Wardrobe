@@ -10,9 +10,10 @@ import { go } from './router'
 import { hasAi, useDevice } from './device'
 import { SettingsButton } from './Outfits'
 import { usePcProblem } from './queue'
-import { Bar, canTakePhotos, Chips, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
+import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
+import { finds, wordsOf } from './search'
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 
@@ -28,8 +29,10 @@ interface View {
   /** Tag keys */
   tags: string[]
   only: 'all' | 'favourites' | 'details' | 'review'
+  /** What was typed in the search field */
+  find: string
 }
-const everything: View = { category: null, types: [], colours: [], occasions: [], brands: [], conditions: [], tags: [], only: 'all' }
+const everything: View = { category: null, types: [], colours: [], occasions: [], brands: [], conditions: [], tags: [], only: 'all', find: '' }
 
 // Kept outside the screen, so coming back from a garment returns to the same place.
 let lastView = everything
@@ -51,7 +54,8 @@ function matches(g: Garment, v: View) {
   if (v.brands.length && !v.brands.includes(brandKey(g.brand))) return false
   if (v.conditions.length && !(g.condition && v.conditions.includes(g.condition))) return false
   if (v.tags.length && !g.tags.some((t) => v.tags.includes(tagKey(t)))) return false
-  return !v.occasions.length || v.occasions.some((o) => g.occasions.includes(o))
+  if (v.occasions.length && !v.occasions.some((o) => g.occasions.includes(o))) return false
+  return !v.find || finds(v.find, wordsOf(g))
 }
 
 export function WardrobeScreen() {
@@ -103,6 +107,9 @@ export function WardrobeScreen() {
   const brands = brandsOf(all)
   const filters = view.types.length + view.conditions.length + view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
 
+  // The category or the filters are why nothing was found.
+  const elsewhere = !shown.length && !!view.find.trim() && all.some((g) => finds(view.find, wordsOf(g)))
+
   const few = mostUsed(tags ?? [])
 
   const addButtons = (
@@ -134,6 +141,7 @@ export function WardrobeScreen() {
         </main>
       ) : (
         <main className="wardrobe">
+          <Find label="Search your wardrobe" value={view.find} onChange={(find) => change({ find })} />
           <nav className="tabs" aria-label="Category">
             {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (
               <button key={text} aria-pressed={view.category === k} onClick={() => change({ category: k, types: [] })}>
@@ -144,7 +152,7 @@ export function WardrobeScreen() {
           <div className="tools">
             <span>{shown.length === 1 ? '1 item' : `${shown.length} items`}</span>
             {filters > 0 && (
-              <button className="link clear" onClick={() => change({ ...everything, category: view.category })}>
+              <button className="link clear" onClick={() => change({ ...everything, category: view.category, find: view.find })}>
                 Clear filters
               </button>
             )}
@@ -263,6 +271,22 @@ export function WardrobeScreen() {
                 <Tile key={g.id} g={g} progress={progressOf(g, online, device, !!pcProblem)} />
               ))}
             </ul>
+          ) : view.find.trim() ? (
+            <div className="none">
+              <p>
+                {elsewhere
+                  ? `Nothing ${filters ? 'with these filters' : `in ${CATEGORIES[view.category!]}`} matches “${view.find.trim()}”.`
+                  : `Nothing matches “${view.find.trim()}”.`}
+              </p>
+              {elsewhere && (
+                <button className="btn" onClick={() => change({ ...everything, find: view.find })}>
+                  Search all items
+                </button>
+              )}
+              <button className="btn" onClick={() => change({ find: '' })}>
+                Clear search
+              </button>
+            </div>
           ) : (
             <div className="none">
               <p>{filters ? 'Nothing matches these filters.' : 'Nothing here yet.'}</p>

@@ -95,7 +95,8 @@ export function AiSettings() {
           </div>
           <p>
             Photos of new items are sent to the Host PC, which uses AI to fill in the details and make the flat-lay. The
-            Host PC deletes its copy afterwards.
+            Host PC deletes its copy afterwards. If you describe an event under Outfits, your words and the details of
+            your items are sent as well, without photos.
           </p>
         </>
       ) : (
@@ -156,7 +157,8 @@ export function AiSettings() {
           </button>
           <p>
             Photos of new items are sent to OpenAI. The cost is this app’s own estimate; your OpenAI account shows the
-            real one.
+            real one. If you describe an event under Outfits, your words and the details of your items are sent as well,
+            without photos.
           </p>
         </>
       ) : (

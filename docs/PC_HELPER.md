@@ -51,8 +51,9 @@ The finance app is not touched. Its Funnel stays on port 443.
 
 ## Safety
 
-- The helper accepts only requests to describe a garment photo and to make its
-  flat-lay. The key to Hermes never leaves the PC.
+- The helper accepts only requests to describe a garment photo, to make its flat-lay,
+  and to put outfits together for an event from a list of item details. The
+  instructions to the AI are fixed. The key to Hermes never leaves the PC.
 - The connection code is a password. Do not post it. `python pc-helper\helper.py newcode`
   replaces it and disconnects every device.
 - `setup.ps1 -Public` opens it through Tailscale Funnel, so the phone needs no

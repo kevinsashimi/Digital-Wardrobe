@@ -71,6 +71,13 @@ export const countSpend = (kind: JobKind, dollars: number) =>
     await put('spend', spend)
   })
 
+/** Outfits are only counted in money. */
+export const countDollars = (dollars: number) =>
+  db.transaction('rw', db.device, async () => {
+    const { spend } = await readDevice()
+    await put('spend', { ...spend, dollars: spend.dollars + dollars })
+  })
+
 /** What to ask of the AI for a new photo. Nothing until a PC or a key is set up. */
 export async function newPhotoJob(): Promise<Job['kind'] | null> {
   const d = await readDevice()

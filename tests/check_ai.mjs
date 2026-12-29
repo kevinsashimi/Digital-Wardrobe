@@ -47,10 +47,15 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo'], lists: pc.lists ?? 3 }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits'])], lists: pc.lists ?? 3 }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
+        if (searchParams.get('kind') === 'outfits') {
+          pc.wish = JSON.parse(req.postDataBuffer().toString())
+          pc.jobs.set(id, 'outfits')
+          return send(202, { state: 'queued' })
+        }
         assert.equal(req.postDataBuffer().subarray(0, 3).toString('hex'), 'ffd8ff', 'photos are sent as JPEG')
         pc.sent.push(id)
         pc.jobs.set(id, searchParams.get('kind'))
@@ -60,6 +65,7 @@ async function standInPc(box) {
       if (!kind) return send(404, {})
       if (req.method() === 'DELETE') return pc.jobs.delete(id), send(200, {})
       if (picture) return route.fulfill({ status: 200, headers, contentType: 'application/octet-stream', body: png })
+      if (kind === 'outfits') return send(200, pc.dress ?? { state: 'working' })
       if (!pc.finish) return send(200, { state: 'working' })
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
       const result = kind === 'flatlay' ? null : { ...tee, view, ...pc.seen }
@@ -102,7 +108,97 @@ async function withKey(box, { auto = true } = {}) {
 const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
+/** Three tops, bottoms and shoes, straight into storage */
+const clothes = [['tops', 'shirt', 'green', 'Batik Shirt'], ['tops', 'shirt', 'white', 'Linen Shirt'], ['bottoms', 'chinos', 'beige', 'Beige Chinos'], ['bottoms', 'trousers', 'navy', 'Navy Trousers'], ['shoes', 'loafers', 'brown', 'Brown Loafers']]
+const fill = (page) =>
+  page.evaluate(async (clothes) => {
+    const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+    const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+    const t = db.transaction(['garments', 'images'], 'readwrite')
+    clothes.forEach(([category, type, colour, name], i) =>
+      t.objectStore('garments').put({ id: `c${i}`, name, brand: '', category, type, colours: [colour], pattern: 'plain', warmth: 1, occasions: ['casual', 'smart'], rain: false, condition: null, tags: [], pictures: [{ full: `f${i}`, thumb: `t${i}`, view: 'front', job: null }], pending: [], arranged: false, asked: true, edited: [], favourite: false, created: 100 - i, updated: 1, deleted: null }))
+    await new Promise((r) => (t.oncomplete = r))
+    db.close()
+  }, clothes)
+const answer = { outfits: [{ items: [1, 3, 5], why: 'The batik answers the theme.' }, { items: [2, 4, 5, 99], why: 'A lighter look.' }, { items: [5], why: 'Not an outfit.' }] }
+
 const checks = [
+  ['AI: puts outfits together for an event in your own words', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    await page.goto(`${url}#/outfits`)
+    await button(page, 'Something else').click()
+    const own = page.getByLabel('Or describe it in your own words')
+    await button(page, 'Hot').click()
+    await own.fill('Beach wedding, <b>batik</b> theme')
+    await button(page, 'Ask the AI').click()
+    await page.getByText('Looking through your 5 items').waitFor()
+    await shot(page, 'dress-asking')
+    pc.dress = { state: 'done', result: answer }
+    await page.getByText('The batik answers the theme.').waitFor()
+    await page.getByText('Beach wedding, <b>batik</b> theme').waitFor()
+    assert.equal(await page.locator('.looks .board').count(), 2, 'only what is a whole outfit')
+    assert.deepEqual(Object.keys(pc.wish).sort(), ['event', 'items', 'weather'])
+    assert.match(pc.wish.items[0], /^Batik Shirt; Shirt; Green/)
+    assert.match(pc.wish.weather, /^Hot/)
+    await wait(300)
+    assert.equal(pc.jobs.size, 0, 'nothing stays on the PC')
+    await shot(page, 'dress-ai')
+    await button(page, 'Add to Outfits').click()
+    await button(page, 'Saved').waitFor()
+
+    // While the PC does something else, and calling it off
+    pc.dress = { state: 'queued' }
+    await button(page, 'Ask again').click()
+    await page.getByText('The Host PC is finishing something else first').waitFor()
+    await button(page, 'Cancel').click()
+    await own.waitFor()
+    await wait(300)
+    assert.equal(pc.jobs.size, 0, 'called off on the PC too')
+
+    // Without the PC the app's own rules help, for an event they recognise
+    pc.off = true
+    await button(page, 'Ask the AI').click()
+    await page.getByText('These are the app’s own suggestions for a wedding.').waitFor()
+    await page.locator('.looks .board').first().waitFor()
+    await shot(page, 'dress-failed')
+    pc.off = false
+    pc.dress = { state: 'failed', note: 'Hermes stopped: no' }
+    await button(page, 'Try again').click()
+    await page.getByText('The AI on the Host PC stopped').waitFor()
+    pc.dated = true
+    await button(page, 'Try again').click()
+    await page.getByText('The Host PC needs an update').waitFor()
+    await button(page, 'Change').click()
+    await own.fill('Something with aunt Mei')
+    await button(page, 'Ask the AI').click()
+    await page.getByText('Choose the occasion that comes closest').waitFor()
+    assert.equal(await page.locator('.looks .board').count(), 0)
+    // An older PC still does everything it did before
+    await page.goto(`${url}#/settings`)
+    await button(page, 'Check connection').click()
+    await page.getByText('Connected', { exact: true }).waitFor()
+  }],
+  ['AI: asks OpenAI for outfits when there is a key instead', async (box) => {
+    const ai = await standIn(box, {
+      details: () => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }], usage: { input_tokens: 20000, output_tokens: 2000 } }],
+    })
+    const page = await withKey(box)
+    await fill(page)
+    await page.reload()
+    await page.goto(`${url}#/dress`)
+    await page.getByLabel('Or describe it in your own words').fill('Garden party')
+    await button(page, 'Ask the AI').click()
+    await page.getByText('The batik answers the theme.').waitFor()
+    assert.equal(ai.calls.details, 1)
+    const sent = JSON.parse(ai.bodies[0][1])
+    assert(sent.input.includes('Event: Garden party') && sent.input.includes('1. Batik Shirt') && sent.store === false)
+    await page.goto(`${url}#/settings`)
+    await page.locator('dd').getByText('US$0.00').waitFor()
+  }],
   ['AI: refuses a wrong key, and keeps a right one', async (box) => {
     await standIn(box)
     const page = await box.page()

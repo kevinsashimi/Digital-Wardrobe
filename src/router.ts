@@ -14,6 +14,8 @@ export const useRoute = () => useSyncExternalStore(subscribe, read).split('/')
 
 /** The screens that led here. Kept with the page itself, so it is still there after a reload. */
 const trail = (): string[] => (history.state as { trail?: string[] } | null)?.trail ?? []
+/** The screen that led to this one */
+export const behind = () => trail().at(-1)
 const tellAll = () => dispatchEvent(new HashChangeEvent('hashchange'))
 
 export const go = (path: string) => {

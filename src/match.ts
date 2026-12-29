@@ -32,10 +32,10 @@ export const isOver = (g: Garment) => !!g.type && OVER.includes(g.type)
 /** So many still fit on a board */
 export const MOST = 8
 
-const is = (g: Garment, ...types: string[]) => !!g.type && types.includes(g.type)
+export const is = (g: Garment, ...types: string[]) => !!g.type && types.includes(g.type)
 /** What an item is good for. Something visibly worn is not for work or a dinner. */
 export const occasionsOf = (g: Garment) => (g.condition === 'worn' ? g.occasions.filter((o) => !DRESSY.includes(o)) : g.occasions)
-const dress = (g: Garment) => {
+export const dress = (g: Garment) => {
   const known = g.type && DRESS[g.type]
   if (typeof known === 'number') return known
   return g.occasions.includes('formal') ? 3 : g.occasions.some((o) => o === 'smart' || o === 'work') ? 2.2 : 1.3
@@ -147,6 +147,16 @@ export interface Idea extends Verdict {
   items: Garment[]
   /** Needed to finish the outfit, but not in the wardrobe */
   missing: Slot[]
+  /** Something the owner should know about it */
+  note?: string
+}
+
+/** More to go by than the items themselves: an event, the weather. */
+export interface Wish {
+  /** Items that are out of the question */
+  allow?: (g: Garment) => boolean
+  /** Points on top of those for how well the items go together */
+  rate: (items: Garment[]) => number
 }
 
 /** The same numbers for the same seed, so an idea can be made again */
@@ -174,12 +184,13 @@ export const key = (ids: string[]) => [...ids].sort().join()
  */
 export function suggest(
   wardrobe: Garment[],
-  { around, occasion, count = 5, seed = 1, skip = [] }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[] } = {},
+  { around, occasion, count = 5, seed = 1, skip = [], wish }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish } = {},
 ): Idea[] {
   const random = dice(seed)
+  const value = (items: Garment[]) => judge(items).score + (wish?.rate(items) ?? 0)
   const fixed = around && slotOf(around)
   if (around && !fixed) return []
-  const usable = wardrobe.filter((g) => slotOf(g) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
+  const usable = wardrobe.filter((g) => slotOf(g) && (wish?.allow?.(g) ?? true) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
   const pool = (s: Slot, n: number) => some(usable.filter((g) => slotOf(g) === s), n, random)
   const of = (s: Slot, n: number) => (s === fixed ? [around!] : pool(s, n))
   const [tops, bottoms, pieces, shoes] = [of('top', 26), of('bottom', 20), of('piece', 14), of('shoes', 12)]
@@ -198,30 +209,32 @@ export function suggest(
     else outfits.push(whole)
   }
   const rated = outfits
-    .map((items) => ({ items, rank: judge(items).score + random() * 16 }))
+    .map((items) => ({ items, rank: value(items) + random() * (wish ? 9 : 16) }))
     .sort((a, b) => b.rank - a.rank)
     .slice(0, 60)
     .map(({ items, rank }, i) => {
       // One or two finishing touches, where they make it better
-      const wanted = (['outer', 'bag', 'extra'] as Slot[]).filter((s) => s !== fixed && (i + s.length) % 3 !== 0)
+      const wanted = (['outer', 'bag', 'extra'] as Slot[]).filter((s) => s !== fixed && ((wish && s === 'outer') || (i + s.length) % 3 !== 0))
       let best = items
       for (const s of wanted) {
-        const now = judge(best).score
-        const more = of(s, 8).map((g) => ({ g, score: judge([...best, g]).score })).sort((a, b) => b.score - a.score)[0]
-        if (more && more.score >= now - 2 && more.score > 45 && best.length < 5) best = [...best, more.g]
+        const now = value(best)
+        const more = of(s, 8).map((g) => ({ g, score: value([...best, g]) })).sort((a, b) => b.score - a.score)[0]
+        if (more && more.score >= now - (wish && s === 'outer' ? 0 : 2) && (wish || more.score > 45) && best.length < 5) best = [...best, more.g]
       }
       // A watch and a belt, say
       const one = best.filter((g) => slotOf(g) === 'extra')
       if (one.length === 1 && best.length < 6 && i % 2 === 0) {
-        const now = judge(best).score
-        const more = pool('extra', 8).filter((g) => g.type && g.type !== one[0].type && g.id !== one[0].id).map((g) => ({ g, score: judge([...best, g]).score })).sort((a, b) => b.score - a.score)[0]
+        const now = value(best)
+        const more = pool('extra', 8).filter((g) => g.type && g.type !== one[0].type && g.id !== one[0].id).map((g) => ({ g, score: value([...best, g]) })).sort((a, b) => b.score - a.score)[0]
         if (more && more.score >= now - 1) best = [...best, more.g]
       }
-      return { items: best, rank: rank + (judge(best).score - judge(items).score) }
+      return { items: best, rank: rank + (value(best) - value(items)) }
     })
     .map(({ items, rank }) => ({ items: inOrder(items), rank, ...judge(items) }))
     .filter((o) => o.items.length > 1 && o.score >= 40 && (!occasion || o.occasions.includes(occasion) || !o.items.some((g) => g.occasions.length)))
     .sort((a, b) => b.rank - a.rank)
+    // For an event, nothing far behind the best: three good ones are better than five.
+    .filter((o, _, all) => !wish || o.rank > all[0].rank - 34)
 
   // Clearly different ones first. In a small wardrobe they may have more in common.
   const seen = new Set(skip)
@@ -241,11 +254,11 @@ export function suggest(
 }
 
 /** Other items for one place in an outfit, best first */
-export function others(wardrobe: Garment[], items: Garment[], out: Garment): Garment[] {
+export function others(wardrobe: Garment[], items: Garment[], out: Garment, wish?: Wish): Garment[] {
   const rest = items.filter((g) => g !== out)
   return wardrobe
-    .filter((g) => slotOf(g) === slotOf(out) && !items.some((x) => x.id === g.id) && !is(g, 'wallet', 'travelbag'))
-    .map((g) => ({ g, score: judge([...rest, g]).score }))
+    .filter((g) => slotOf(g) === slotOf(out) && !items.some((x) => x.id === g.id) && !is(g, 'wallet', 'travelbag') && (wish?.allow?.(g) ?? true))
+    .map((g) => ({ g, score: judge([...rest, g]).score + (wish?.rate([...rest, g]) ?? 0) }))
     .sort((a, b) => b.score - a.score)
     .map((x) => x.g)
 }

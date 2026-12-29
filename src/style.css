@@ -413,7 +413,7 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .side-row > div { flex: none; width: 146px; }
 
 /* Outfits */
-.outfits { display: grid; gap: 20px; padding-top: 2px; }
+.outfits { display: grid; gap: 20px; padding-top: 6px; }
 .idea { display: grid; gap: 10px; padding: 16px; border-radius: 20px; background: var(--tile); transition: background .4s; }
 .idea .why { min-height: 0; }
 .outfit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 42vw), 1fr)); gap: 20px 12px; align-items: start; }
@@ -462,6 +462,76 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .meter i { display: block; height: 100%; border-radius: 4px; background: var(--denim); transition: width .3s; }
 .ask form { display: grid; gap: 16px; padding: 22px; max-height: calc(100dvh - 40px); overflow-y: auto; }
 
+/* Search */
+.find { position: relative; max-width: 520px; }
+.wardrobe .find { margin: 4px 0 6px; }
+.find > svg { position: absolute; left: 13px; top: 12px; width: 22px; color: var(--mute); pointer-events: none; }
+.find input { width: 100%; min-height: 46px; padding: 8px 46px 8px 44px; border: 1.5px solid var(--line); border-radius: 23px; background: var(--bg); -webkit-appearance: none; appearance: none; }
+.find input::-webkit-search-cancel-button { display: none; }
+.find input::placeholder { color: var(--mute); opacity: 1; }
+.find button { position: absolute; right: 2px; top: 1px; width: 44px; height: 44px; display: grid; place-items: center; }
+.find button svg { width: 21px; }
+.found { margin-bottom: -8px; }
+
+/* Dress me for: the way in */
+.dress-for { margin-inline: calc(var(--side) * -1); padding: 18px 0 16px; background: var(--denim); color: var(--on-denim); }
+.dress-for h2 { padding-inline: var(--side); font-size: 23px; font-weight: 650; }
+.dress-for > div { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 13px calc(var(--side) - 8px) 0; }
+.dress-for button { flex: none; width: 82px; display: grid; justify-items: center; align-content: start; gap: 7px; font-size: 14px; font-weight: 550; line-height: 1.2; }
+.dress-for :focus-visible { outline-color: var(--on-denim); outline-offset: -2px; }
+.dress-for span { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; background: light-dark(#ffffff24, #0f1b301f); }
+.dress-for svg { width: 30px; }
+
+/* The choices */
+.dress { display: grid; gap: 26px; align-content: start; }
+.dress h2 { font-size: 19px; margin-bottom: 12px; }
+.events { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 4px; }
+.events button { display: grid; justify-items: center; align-content: start; gap: 6px; font-size: 14px; font-weight: 550; line-height: 1.2; }
+.events span { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; background: var(--tile); transition: background .15s; }
+.events svg { width: 29px; }
+.events [aria-pressed=true] span { background: var(--denim); color: var(--on-denim); }
+.own-words { display: block; position: relative; margin-top: 18px; }
+.own-words textarea { display: block; width: 100%; min-height: 92px; padding: 12px 14px 34px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: inherit; font: inherit; resize: none; }
+.own-words textarea::placeholder { color: var(--mute); opacity: 1; }
+.own-words small { position: absolute; left: 1.5px; right: 1.5px; bottom: 1.5px; display: flex; align-items: center; gap: 5px; padding: 3px 13px 8px; border-radius: 0 0 11px 11px; background: var(--bg); font-size: 13px; font-weight: 600; color: var(--denim); }
+.spark { width: 21px; flex: none; fill: currentColor; }
+.own-words .spark { width: 16px; }
+.own-hint { margin-top: 14px; color: var(--mute); }
+.skies { display: grid; grid-template-columns: repeat(4, 1fr); border-radius: 14px; overflow: hidden; background: var(--tile); }
+.skies button { display: grid; justify-items: center; gap: 4px; padding: 13px 4px 11px; font-weight: 550; }
+.skies :focus-visible { outline-offset: -3px; }
+.skies svg { width: 30px; }
+.skies [aria-pressed=true] { color: #14213a; background: #ffe19a; }
+.skies [data-sky=hot][aria-pressed=true] { background: #ffc46b; }
+.skies [data-sky=cool][aria-pressed=true] { background: #c3d6ea; }
+.skies [data-sky=cold][aria-pressed=true] { background: #a9c4f2; }
+.also { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+.also button { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 4px 14px; border: 1.5px solid var(--line); border-radius: 9px; font-weight: 550; }
+.also svg { width: 22px; }
+.also [aria-pressed=true] { border-color: var(--denim); background: var(--denim); color: var(--on-denim); }
+.dress-foot { position: fixed; inset: auto 0 0; z-index: 4; display: grid; padding: 12px var(--side) calc(14px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
+:root:has(.dress-foot) { --nav-low: 76px; }
+
+/* The outfits for it */
+.looks { padding-inline: 0; }
+.looks-main { display: grid; gap: 14px; align-content: start; }
+.looks-for { display: flex; align-items: center; gap: 12px; margin-inline: var(--side); padding: 10px 14px; border-radius: 14px; background: var(--tile); }
+.looks-for > svg { width: 30px; flex: none; }
+.looks-for p { flex: 1; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.looks-for small { display: block; font-size: 14px; font-weight: 400; color: var(--mute); }
+.looks .with { padding-top: 6px; }
+.looks .with > p:not(.by-ai) { padding-block: 10px; }
+.with > .by-ai { display: inline-flex; justify-self: start; align-items: center; gap: 6px; margin: 10px 28px 0; padding: 4px 12px 4px 8px; border-radius: 15px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; }
+.by-ai .spark { width: 17px; }
+.second, .looks-trouble { display: grid; justify-items: start; gap: 10px; margin-inline: var(--side); padding: 16px; border-radius: 16px; }
+.second { border: 1.5px solid var(--line); }
+.second h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.second p { color: var(--mute); }
+.looks-trouble { background: var(--tile); }
+.asking { display: grid; justify-items: center; gap: 14px; padding: 70px 30px; text-align: center; }
+.asking .spin { width: 44px; height: 44px; border-width: 4px; margin-bottom: 8px; }
+.asking p { max-width: 380px; color: var(--mute); }
+
 @media (min-width: 760px) {
   :root:has(.nav) { --nav-low: 0px; --nav-top: calc(62px + env(safe-area-inset-top)); --clock: 0px; }
   #root { padding-top: var(--nav-top); }
@@ -485,5 +555,11 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
   .outfit-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 28px 18px; }
   .outfit { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1100px; margin-inline: var(--left) auto; }
   .create { border-inline: 1px solid var(--line); }
+  .dress-for { margin-inline: 0; padding: 22px 12px 20px; border-radius: 20px; }
+  .dress-for > div { gap: 14px; }
+  .looks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 30px; align-items: start; padding-inline: 28px; max-width: 1200px; margin-inline: var(--left) auto; }
+  .looks .with { padding-block: 10px 22px; }
+  .looks .with > .by-ai { justify-self: center; text-align: left; }
+  .second, .looks-trouble { margin-inline: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .spot, .spot.pop, .mix-track button, .with, .idea { animation: none; transition: none; } }
