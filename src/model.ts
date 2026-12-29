@@ -6,6 +6,7 @@ export const CATEGORIES = {
   onepieces: 'One-pieces',
   outerwear: 'Outerwear',
   shoes: 'Shoes',
+  bags: 'Bags',
   accessories: 'Accessories',
 } as const
 export type Category = keyof typeof CATEGORIES
@@ -13,17 +14,22 @@ export type Category = keyof typeof CATEGORIES
 export const COLOURS = {
   black: ['Black', '#1b1b1d'],
   white: ['White', '#ffffff'],
+  cream: ['Cream', '#f4ead2'],
   grey: ['Grey', '#9a9da3'],
   beige: ['Beige', '#d9c7a7'],
   brown: ['Brown', '#74492c'],
   navy: ['Navy', '#1f2c4f'],
   blue: ['Blue', '#3d78c9'],
+  lightblue: ['Light Blue', '#a9cdec'],
   green: ['Green', '#4c7d4a'],
+  olive: ['Olive', '#737342'],
   yellow: ['Yellow', '#efc93d'],
   orange: ['Orange', '#e67f2e'],
   red: ['Red', '#c4302f'],
+  burgundy: ['Burgundy', '#6d1f2f'],
   pink: ['Pink', '#eca3b8'],
   purple: ['Purple', '#7a539c'],
+  metallic: ['Metallic', 'linear-gradient(135deg, #e3bf62 50%, #c3c8ce 50%)'],
 } as const
 export type Colour = keyof typeof COLOURS
 
@@ -31,6 +37,11 @@ export const PATTERNS = {
   plain: 'Plain',
   stripes: 'Stripes',
   checks: 'Checks',
+  dots: 'Dots',
+  floral: 'Floral',
+  camouflage: 'Camouflage',
+  colourblock: 'Colour block',
+  textured: 'Textured',
   graphic: 'Graphic or print',
   other: 'Other',
 } as const
@@ -39,7 +50,16 @@ export type Pattern = keyof typeof PATTERNS
 export const WARMTH = { 1: 'Light', 2: 'Medium', 3: 'Warm' } as const
 export type Warmth = 1 | 2 | 3
 
-export const OCCASIONS = { casual: 'Casual', work: 'Work', smart: 'Smart', sport: 'Sport' } as const
+export const OCCASIONS = {
+  casual: 'Casual',
+  work: 'Work',
+  smart: 'Smart',
+  formal: 'Formal',
+  sport: 'Sport',
+  outdoor: 'Outdoor',
+  beach: 'Beach',
+  home: 'Home',
+} as const
 export type Occasion = keyof typeof OCCASIONS
 
 export interface Garment {
@@ -81,6 +101,8 @@ export interface Job {
   state: 'queued' | 'working' | 'failed'
   /** Fill in the item from this photo, and not only find out what the photo shows */
   fill: boolean
+  /** The item is filled in already. Look again at what is picked from lists, because the lists have grown. */
+  renew?: boolean
   /** Why it failed, in words for the owner */
   note?: string
   /** The note is about the machinery, so it is shown only to those who look for it */
@@ -174,15 +196,21 @@ export const needsDetails = (g: Garment) =>
 const untouched = (g: Garment) => needsDetails(g) && !g.edited.length
 
 /** It went wrong, but the app will try again by itself */
-export const willRetry = (g: Garment, job: Job | null) => job?.state === 'failed' && !!job.again && job.fill && untouched(g)
+export const willRetry = (g: Garment, job: Job | null) => job?.state === 'failed' && !!job.again && job.fill && (!!job.renew || untouched(g))
 
 /** The photo to fill the item in from now, without being asked: never tried yet, or due for another try */
 export function toFillIn(g: Garment): ItemPicture | undefined {
-  if (g.deleted || !untouched(g) || isFilling(g)) return
+  if (g.deleted || isFilling(g)) return
   const due = g.pictures.find((p) => willRetry(g, p.job) && p.job!.again! <= Date.now())
-  const first = g.asked ? undefined : mainPhoto(g)
+  const first = g.asked || !untouched(g) ? undefined : mainPhoto(g)
   return due ?? (first?.job ? undefined : first)
 }
+
+/** What is picked from a list, and so may have a better answer once a list has grown */
+export const LISTED = ['category', 'colours', 'pattern', 'occasions'] as const
+/** The photo to look at again, unless the owner has set all of it or something is still being done */
+export const toRenew = (g: Garment): ItemPicture | undefined =>
+  g.deleted || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
 
 /** The AI is about to fill in the item */
 export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')
@@ -218,6 +246,7 @@ const SINGULAR: Record<Category, string> = {
   onepieces: 'one-piece',
   outerwear: 'outerwear',
   shoes: 'shoes',
+  bags: 'bag',
   accessories: 'accessory',
 }
 

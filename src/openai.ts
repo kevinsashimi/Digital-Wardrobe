@@ -1,7 +1,7 @@
 // The two requests the app makes to OpenAI, straight from this device with the owner's own key.
 import {
   CATEGORIES, COLOURS, OCCASIONS, PATTERNS, VIEWS, nameCase,
-  type Category, type Colour, type Detail, type Garment, type Occasion, type Pattern, type View, type Warmth,
+  type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
 } from './model'
 import { DETAILS_PROMPT, FLATLAY_PROMPT } from './prompt'
 
@@ -142,6 +142,8 @@ export async function seeDetails(photo: Blob, key: string): Promise<Seen> {
   throw new AiError('other', 'OpenAI could not describe this photo.')
 }
 
+const plain = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '')
+
 /** Besides the largest colour, only those that cover more than this percentage of the item count. */
 const MIN_SHARE = 30
 
@@ -150,7 +152,7 @@ function mainColours(found: unknown): Colour[] {
   const shares = new Map<Colour, number>()
   for (const f of found) {
     // A helper on the PC that has not been updated yet sends names without shares.
-    const colour = typeof f === 'string' ? f : f?.colour
+    const colour = plain(typeof f === 'string' ? f : f?.colour) as Colour
     const share = typeof f === 'string' ? 100 - shares.size : Number(f?.share)
     if (Object.hasOwn(COLOURS, colour) && share > 0) shares.set(colour, (shares.get(colour) ?? 0) + share)
   }
@@ -166,19 +168,23 @@ function mainColours(found: unknown): Colour[] {
 export function tidy(text: string): Omit<Seen, 'dollars'> | null {
   try {
     const a = JSON.parse(text)
-    const list = <K extends string>(v: unknown, known: K[]) =>
-      Array.isArray(v) ? [...new Set(v)].filter((x): x is K => known.includes(x as K)) : []
-    if (!keys(CATEGORIES).includes(a.category)) return null
+    // The PC's answers are free text, so "Light blue" and "colour-block" are understood too.
+    const one = <K extends string>(v: unknown, known: Record<K, unknown>) => {
+      const k = plain(v) as K
+      return Object.hasOwn(known, k) ? k : null
+    }
+    const category = one(a.category, CATEGORIES)
+    if (!category) return null
     return {
       isClothing: a.is_clothing !== false,
       view: a.is_clothing !== false && Object.hasOwn(VIEWS, a.view) ? (a.view as View) : 'other',
       details: {
         name: nameCase(String(a.name ?? '').trim().slice(0, 80)),
-        category: a.category as Category,
+        category,
         colours: mainColours(a.colours),
-        pattern: keys(PATTERNS).includes(a.pattern) ? (a.pattern as Pattern) : null,
+        pattern: one(a.pattern, PATTERNS),
         warmth: [1, 2, 3].includes(a.warmth) ? (a.warmth as Warmth) : null,
-        occasions: list<Occasion>(a.occasions, keys(OCCASIONS)),
+        occasions: Array.isArray(a.occasions) ? [...new Set(a.occasions.flatMap((o: unknown) => one(o, OCCASIONS) ?? []))] as Occasion[] : [],
         rain: a.rain === true,
       },
     }

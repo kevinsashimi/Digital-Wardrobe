@@ -62,10 +62,13 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
 
 const OLD = 'The helper on your PC needs an update. On the PC, open its pc-helper folder and double-click update.cmd.'
 
+/** Raise this, here and in helper.py, when the AI on the PC must know more categories, colours, patterns or occasions. */
+const LISTS = 2
+
 /** Answers with what is wrong on the PC, or null when all is well. */
 export async function hello(pc: Pc): Promise<string | null> {
-  const { problem, kinds } = await (await call(pc, '/hello')).json()
-  return kinds?.includes('photo') ? problem : OLD
+  const { problem, kinds, lists } = await (await call(pc, '/hello')).json()
+  return kinds?.includes('photo') && lists >= LISTS ? problem : OLD
 }
 
 /** Can be repeated: the PC does each id once. */

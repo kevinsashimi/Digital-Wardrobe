@@ -27,6 +27,8 @@ KEEP_SECONDS = 7 * 24 * 3600
 # Tells this version from an older one that was never stopped
 VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' / 'prompts.json').read_bytes()).hexdigest()[:12]
 KINDS = ('details', 'flatlay', 'photo')
+# Raise this, here and in src/pc.ts, when the lists in describe() grow
+LISTS = 2
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
 log = logging.getLogger('helper')
@@ -165,9 +167,9 @@ def ask(config, job, text, photo):
 
 def describe(config, job, photo):
     text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
-        '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|accessories", ' \
-        '"colours": [{"colour": "black|white|grey|beige|brown|navy|blue|green|yellow|orange|red|pink|purple", "share": 90}], ' \
-        '"pattern": "plain|stripes|checks|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|sport"], "rain": false}\n' \
+        '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|bags|accessories", ' \
+        '"colours": [{"colour": "black|white|cream|grey|beige|brown|navy|blue|lightblue|green|olive|yellow|orange|red|burgundy|pink|purple|metallic", "share": 90}], ' \
+        '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
     content = ask(config, job, text, photo)
@@ -323,7 +325,7 @@ def make_server(config, jobs, worker, port=PORT):
             if not self.allowed():
                 return
             if self.path == '/hello':
-                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS, 'version': VERSION})
+                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS, 'lists': LISTS, 'version': VERSION})
             found = JOB.match(self.path)
             job = found and jobs.get(found.group(1))
             if not job:

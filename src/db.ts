@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, fromOlder, inOrder, nameCase, photosOf, toFillIn,
+  DETAILS, MAX_PHOTOS, fromOlder, inOrder, nameCase, photosOf, toFillIn, toRenew,
   type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -151,9 +151,16 @@ export async function askForMissing() {
   if (!ids.length) return
   await db.garments.where('id').anyOf(ids).modify((g) => {
     const p = toFillIn(g)
-    if (p) p.job = { kind: p.job?.kind ?? 'details', fill: true, state: 'queued', tries: p.job?.tries ?? 0 }
+    if (p) p.job = { kind: p.job?.kind ?? 'details', fill: true, state: 'queued', tries: p.job?.tries ?? 0, ...(p.job?.renew ? { renew: true } : {}) }
   })
 }
+
+/** Has the AI look at the clothes again. What the owner has set stays, and so do names. */
+export const lookAgain = () =>
+  db.garments.toCollection().modify((g) => {
+    const p = toRenew(g)
+    if (p) p.job = { kind: 'details', fill: true, renew: true, state: 'queued' }
+  })
 
 export const setView = (id: string, full: string, view: View) =>
   changePhoto(id, full, (p, g) => {

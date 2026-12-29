@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { askForMissing, db, fillIn, proposeFlatlay, setJob, setView } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
-import { title, toFillIn, type Garment, type ItemPicture, type Job } from './model'
+import { LISTED, title, toFillIn, type Detail, type Garment, type ItemPicture, type Job } from './model'
 import { tell } from './notice'
 import { AiError, drawFlatlay, seeDetails, tidy, type Seen } from './openai'
 import { PcError, forget, picture, send, status, type Pc } from './pc'
@@ -80,8 +80,14 @@ function later(job: Job): Pick<Job, 'tries' | 'again'> {
 /** Stores what a photo was found to show, and fills in the item if that was asked for. */
 async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
   if (job.fill && !seen.isClothing) throw new AiError('other', 'No clothing was recognised in this photo.')
-  await setView(g.id, p.full, seen.view)
+  if (!job.renew || !p.view) await setView(g.id, p.full, seen.view)
   if (!job.fill) return
+  if (job.renew) {
+    // Only better answers: nothing is emptied, and what has nothing to do with the lists is filled in if missing.
+    const empty = (v: unknown) => !v || (Array.isArray(v) && !v.length)
+    const better = Object.entries(seen.details).filter(([d, v]) => !empty(v) && ((LISTED as readonly string[]).includes(d) || empty(g[d as Detail])))
+    return void (await fillIn(g.id, Object.fromEntries(better)))
+  }
   await fillIn(g.id, seen.details)
   const now = await db.garments.get(g.id)
   if (now && !now.deleted) tell({ text: `${title(now)} filled in`, to: `garment/${g.id}`, action: 'See' })
@@ -160,6 +166,8 @@ async function doOne(t: Task, key: string): Promise<boolean> {
           await wait(attempt * (known.kind === 'busy' ? 10_000 : 2000))
           continue
         }
+        // A second look that finds nothing changes nothing.
+        if (job.renew && known.kind === 'other') return await put(null), true
         await put({
           ...job,
           state: 'failed',
@@ -233,7 +241,7 @@ async function advance(pc: Pc, t: Task): Promise<string | null> {
   const put = (next: Job | null) => setJob(g.id, p.full, next)
   const { remote: _, note: __, technical: ___, again: ____, ...plain } = job
   const fail = async (note: string, technical = true, left = plain) => {
-    await put({ ...left, state: 'failed', note, technical, ...(technical ? later(left) : {}) })
+    await put(left.renew && !technical ? null : { ...left, state: 'failed', note, technical, ...(technical ? later(left) : {}) })
     await forget(pc, id)
     return null
   }

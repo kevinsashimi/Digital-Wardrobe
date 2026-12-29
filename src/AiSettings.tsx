@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { ask } from './ask'
 import { resume, saveKey, savePc, setAutoFlatlay, useDevice, type Device } from './device'
+import { liveGarments, lookAgain } from './db'
+import { toRenew } from './model'
 import { hello, readConnection, type Pc } from './pc'
+import { useStored } from './store'
 import { usePcProblem } from './queue'
 import { testKey } from './openai'
 import { explain } from './ui'
@@ -13,15 +16,50 @@ const Auto = ({ device }: { device: Device }) => (
   </label>
 )
 
+/** For when the lists have grown: clothes that were filled in earlier only know the old choices. */
+function LookAgain({ device, look }: { device: Device; look: (pc: Pc) => Promise<boolean> }) {
+  const all = useStored(liveGarments)
+  const [busy, setBusy] = useState(false)
+  const count = (all ?? []).filter(toRenew).length
+  const under = (all ?? []).filter((g) => g.pictures.some((p) => p.job?.renew && p.job.state !== 'failed')).length
+
+  async function start() {
+    setBusy(true)
+    const ready = !device.pc || (await look(device.pc))
+    setBusy(false)
+    if (!ready) return
+    const sure = await ask({
+      title: count === 1 ? 'Look at 1 item again?' : `Look at ${count} items again?`,
+      text: `The category, colours, pattern and occasions may change. Names, pictures and anything you set yourself stay as they are. ${device.pc ? 'It uses some of your Hermes allowance.' : 'OpenAI charges a little for each item.'}`,
+      yes: 'Look again',
+    })
+    if (sure) await lookAgain()
+  }
+  if (under > 0)
+    return (
+      <p role="status">
+        {under === 1 ? '1 item is' : `${under} items are`} being looked at again. {device.pc ? 'You can close the app.' : 'Keep the app open.'}
+      </p>
+    )
+  return (
+    <>
+      <p>There are new categories, colours, patterns and occasions. The AI can check the clothes you already have against them.</p>
+      <button className="btn" disabled={busy || !count} onClick={start}>
+        {busy ? 'Checking' : 'Look at my clothes again'}
+      </button>
+    </>
+  )
+}
+
 export function AiSettings() {
   const pcProblem = usePcProblem()
   const [code, setCode] = useState('')
   const [reach, setReach] = useState<string>()
   const look = (pc: Pc) => {
     setReach('Checking')
-    hello(pc).then(
-      (p) => setReach(p ?? 'Connected'),
-      (e) => setReach(explain(e)),
+    return hello(pc).then(
+      (p) => (setReach(p ?? 'Connected'), !p),
+      (e) => (setReach(explain(e)), false),
     )
   }
   const device = useDevice()
@@ -97,6 +135,7 @@ export function AiSettings() {
               Disconnect
             </button>
           </div>
+          <LookAgain device={device} look={look} />
         </>
       ) : (
         <>
@@ -150,6 +189,7 @@ export function AiSettings() {
             Photos of new items are sent to OpenAI. The cost is this app’s own estimate; your OpenAI account shows the
             real one.
           </p>
+          <LookAgain device={device} look={look} />
           <button
             className="btn danger"
             onClick={async () =>

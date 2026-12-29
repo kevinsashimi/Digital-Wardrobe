@@ -57,7 +57,7 @@ export function ItemWork({ g }: { g: Garment }) {
               </details>
             )}
             <div className="row">
-              <button className="btn" onClick={() => setJob(g.id, p.full, { kind: job.kind, fill: job.fill, state: 'queued' })}>
+              <button className="btn" onClick={() => setJob(g.id, p.full, { kind: job.kind, fill: job.fill, state: 'queued', ...(job.renew ? { renew: true } : {}) })}>
                 {again ? 'Try now' : 'Try again'}
               </button>
               <button className="link" onClick={() => dismissJob(g.id, p.full)}>

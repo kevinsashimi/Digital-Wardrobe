@@ -9,7 +9,8 @@ import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-const FORMAT = 3 // 2: several photos for each item. 3: one list of pictures, in the owner's order
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such
+const FORMAT = 4
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`

@@ -47,7 +47,7 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo'] }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo'], lists: pc.lists ?? 2 }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
@@ -436,6 +436,49 @@ const checks = [
     await page.getByText('Is it the same garment?').waitFor()
     await page.getByRole('heading', { name: 'Navy Striped Tee' }).waitFor()
     assert.equal(pc.sent.length, 2)
+  }],
+  ['the AI, the PC helper and the app know the same choices', async () => {
+    const { CATEGORIES, COLOURS, OCCASIONS, PATTERNS } = await import('../src/model.ts')
+    const { readFile } = await import('node:fs/promises')
+    const helper = await readFile('pc-helper/helper.py', 'utf8')
+    for (const list of [CATEGORIES, COLOURS, PATTERNS, OCCASIONS]) {
+      const keys = Object.keys(list)
+      const line = helper.match(new RegExp(`"(${keys[0]}\\|[a-z|]+)"`))[1]
+      assert.deepEqual(line.split('|').sort(), keys.sort())
+    }
+  }],
+  ['AI by PC: looks at the clothes again when the lists have grown, and keeps what the owner set', async (box) => {
+    const pc = await standInPc(box)
+    pc.finish = true
+    const page = await paired(box)
+    await add(page, 2)
+    await page.getByText('2 flat-lays to check').waitFor()
+    await page.locator('.grid a').first().click()
+    await button(page, 'Edit').click()
+    await button(page, 'Sport').click()
+    await page.getByLabel('Name').fill('my best tee')
+    await wait(200)
+    pc.seen = { name: 'Something else', category: 'Tops', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', warmth: 3, occasions: ['home', 'Outdoor'] }
+    pc.lists = 1
+    await page.goto(`${url}#/settings`)
+    await button(page, 'Look at my clothes again').click()
+    await page.getByText('needs an update').waitFor()
+    assert.equal(await page.getByRole('alertdialog').count(), 0)
+    pc.lists = 2
+    await button(page, 'Look at my clothes again').click()
+    await page.getByText('Look at 2 items again?').waitFor()
+    await shot(page, 'again')
+    await button(page, 'Look again').click()
+    await page.getByText('being looked at again').waitFor()
+    await button(page, 'Look at my clothes again').waitFor()
+    const saved = await page.evaluate(async () => {
+      const open = indexedDB.open('digital-wardrobe-test')
+      const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+      const get = db.transaction('garments').objectStore('garments').getAll()
+      return new Promise((r) => (get.onsuccess = () => r(get.result.map((g) => [g.name, g.category, g.colours.join(), g.pattern, g.warmth, g.occasions.join(), g.pending.length].join(' / ')).sort())))
+    })
+    assert.deepEqual(saved, ['Navy Striped Tee / tops / lightblue / textured / 1 / home,outdoor / 1', 'my best tee / tops / lightblue / textured / 1 / casual,sport / 1'])
+    assert.equal(pc.sent.length, 4)
   }],
   ['AI: suggests a name for an item that was filled in by hand', async (box) => {
     await standIn(box)
