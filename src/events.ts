@@ -29,7 +29,7 @@ export const EVENTS = {
   date: { label: 'Date', a: 'a date', from: 1.5, to: 2.7, like: ['smart', 'casual'], says: 'smart without trying too hard' },
   interview: { label: 'Interview', a: 'an interview', from: 2.3, to: 3.3, like: ['work', 'formal'], says: 'sharp and serious' },
   office: { label: 'Office', a: 'a day at the office', from: 1.8, to: 3, like: ['work'], says: 'right for the office' },
-  family: { label: 'Family', a: 'a family gathering', from: 1.1, to: 2.3, like: ['casual', 'smart'], says: 'neat and easy' },
+  family: { label: 'Family', a: 'a family day', from: 1.1, to: 2.3, like: ['casual', 'smart'], says: 'neat and easy' },
   festive: { label: 'Festive', a: 'a festive day', from: 1.5, to: 2.8, like: ['smart', 'casual', 'formal'], says: 'good for a celebration' },
   funeral: { label: 'Funeral', a: 'a funeral', from: 2.1, to: 3.4, like: ['formal', 'work', 'smart'], says: 'dark and restrained' },
   outdoors: { label: 'Outdoors', a: 'a day outdoors', from: 0.5, to: 1.6, like: ['outdoor', 'sport', 'casual'], says: 'easy to move in' },
@@ -58,8 +58,16 @@ export function wishFor({ event, sky, rain, inside }: Plan): Wish {
       !(is(g, 'swimsuit') && event !== 'beach') &&
       !(is(g, 'slippers') && event !== 'beach') &&
       !(is(g, 'sandals') && (dressy || rain || sky === 'cool' || sky === 'cold')) &&
+      !(is(g, 'briefcase') && !['interview', 'office'].includes(event)) &&
+      !(is(g, 'backpack', 'travelbag') && dressy && event !== 'office') &&
+      !(is(g, 'handbag') && event === 'outdoors') &&
       !(is(g, 'tie') && !['wedding', 'interview', 'funeral', 'office'].includes(event)) &&
-      !(is(g, 'gloves', 'scarf') && (sky === 'hot' || sky === 'warm')),
+      // No gloves, wool hats or warm scarves without the cold. A silk scarf is fine.
+      !((sky === 'hot' || sky === 'warm') && slotOf(g) === 'extra' && (is(g, 'gloves') || (g.warmth ?? (is(g, 'scarf') ? 3 : 1)) > 1)),
+    avoid: (g) =>
+      (dressy && is(g, 'tshirt', 'tanktop', 'hoodie', 'joggers', 'leggings', 'shorts', 'casualpants')) ||
+      (e.from > 2 && is(g, 'jeans', 'polo', 'trainers')) ||
+      (event === 'outdoors' && is(g, 'heels', 'dressshoes', 'loafers', 'skirt', 'dress', 'blazer')),
     rate(items) {
       let p = 0
       const worn = main(items)
@@ -85,6 +93,7 @@ export function wishFor({ event, sky, rain, inside }: Plan): Wish {
       if (event === 'funeral') {
         // Brown shoes are all right, a red shirt is not.
         p -= 60 * worn.filter((g) => g.colours[0] && !QUIET.includes(g.colours[0]) && !(slotOf(g) === 'shoes' && g.colours[0] === 'brown')).length
+        p -= 25 * items.filter((g) => ['bag', 'extra'].includes(slotOf(g)!) && BRIGHT.includes(g.colours[0]) && g.colours[0] !== 'metallic').length
         if (worn.some((g) => g.pattern && !['plain', 'textured'].includes(g.pattern))) p -= 20
         if (part(items, 'bottom', 'piece').some((g) => ['white', 'cream', 'beige'].includes(g.colours[0]))) p -= 50
         if (part(items, 'outer', 'bottom', 'piece').some((g) => ['black', 'navy', 'grey'].includes(g.colours[0]))) p += 8
@@ -92,7 +101,7 @@ export function wishFor({ event, sky, rain, inside }: Plan): Wish {
       if (event === 'festive') p += cloth.some((c) => BRIGHT.includes(c)) ? 14 : colours.length > 1 && colours.every((c) => c === 'black') ? -14 : 0
       if (event === 'beach') p += (has('swimsuit', 'shorts') ? 10 : 0) + (has('sandals', 'slippers') ? 8 : 0) - (has('jeans', 'trousers', 'chinos') ? 10 : 0)
       if (event === 'travel' && has('heels', 'dressshoes')) p -= 10
-      if (event === 'outdoors' && has('heels', 'dressshoes', 'loafers', 'skirt', 'dress')) p -= 16
+      if (event === 'outdoors' && has('heels', 'dressshoes', 'loafers', 'skirt', 'dress')) p -= 32
 
       // --- the weather
       const outer = part(items, 'outer')

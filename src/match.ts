@@ -155,6 +155,8 @@ export interface Idea extends Verdict {
 export interface Wish {
   /** Items that are out of the question */
   allow?: (g: Garment) => boolean
+  /** Items to use only when there is nothing else for that place */
+  avoid?: (g: Garment) => boolean
   /** Points on top of those for how well the items go together */
   rate: (items: Garment[]) => number
 }
@@ -191,7 +193,11 @@ export function suggest(
   const fixed = around && slotOf(around)
   if (around && !fixed) return []
   const usable = wardrobe.filter((g) => slotOf(g) && (wish?.allow?.(g) ?? true) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
-  const pool = (s: Slot, n: number) => some(usable.filter((g) => slotOf(g) === s), n, random)
+  const pool = (s: Slot, n: number) => {
+    const there = usable.filter((g) => slotOf(g) === s)
+    const better = wish?.avoid ? there.filter((g) => !wish.avoid!(g)) : there
+    return some(better.length ? better : there, n, random)
+  }
   const of = (s: Slot, n: number) => (s === fixed ? [around!] : pool(s, n))
   const [tops, bottoms, pieces, shoes] = [of('top', 26), of('bottom', 20), of('piece', 14), of('shoes', 12)]
 

@@ -2,6 +2,7 @@
 import { db } from './db'
 import { anew, type Job, type JobKind } from './model'
 import type { Pc } from './pc'
+import { isSample } from './samples'
 import { useStored } from './store'
 
 export interface Spend {
@@ -90,6 +91,6 @@ export const noteBackup = () => put('lastBackup', Date.now())
 
 export async function countForBackup() {
   const last = ((await db.device.get('lastBackup'))?.value as number) ?? null
-  const garments = await db.garments.filter((g) => !g.deleted).toArray()
+  const garments = await db.garments.filter((g) => !g.deleted && !isSample(g.id)).toArray()
   return { last, items: garments.length, added: garments.filter((g) => g.created > (last ?? 0)).length }
 }

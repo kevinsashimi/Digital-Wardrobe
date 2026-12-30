@@ -7,6 +7,7 @@ import { isInstalled } from './install'
 import { ItemsSettings } from './Items'
 import { back } from './router'
 import { Bar, Chips } from './ui'
+import { SampleSettings } from './SampleSettings'
 import { TagSettings } from './Tags'
 import { InstallHint } from './Wardrobe'
 import { useStored } from './store'
@@ -56,6 +57,7 @@ export function SettingsScreen() {
         <ItemsSettings />
         <TagSettings />
         <BackupSettings />
+        {__CHANNEL__ === 'test' && <SampleSettings />}
         <section>
           <h2>Storage</h2>
           <dl>

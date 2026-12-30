@@ -751,7 +751,7 @@ try {
     await button('Cold').click()
     await button('Rain').click()
     await button('Show outfits').click()
-    await page.getByRole('heading', { name: 'For a family gathering' }).waitFor()
+    await page.getByRole('heading', { name: 'For a family day' }).waitFor()
     await page.getByText('Cold, rain').waitFor()
     const looks = page.locator('.looks .board')
     await looks.first().waitFor()

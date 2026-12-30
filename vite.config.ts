@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { existsSync, readFileSync } from 'node:fs'
 
 // Two copies of the app are published side by side, each with its own icon, name and wardrobe.
 // They live in sibling folders so neither one's offline files cover the other.
@@ -20,6 +21,14 @@ export default defineConfig({
       name: 'channel-html',
       transformIndexHtml: (html) =>
         html.replaceAll('%ICON%', icon).replaceAll('%NAME%', real ? 'Wardrobe' : 'Wardrobe Test'),
+    },
+    {
+      // Invented clothes to try things out with. Only the test app has them, and downloads them when asked.
+      name: 'samples',
+      generateBundle() {
+        const file = 'samples/sample-wardrobe.zip'
+        if (!real && existsSync(file)) this.emitFile({ type: 'asset', fileName: 'sample-wardrobe.zip', source: readFileSync(file) })
+      },
     },
     VitePWA({
       strategies: 'injectManifest',

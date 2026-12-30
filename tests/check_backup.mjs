@@ -155,6 +155,60 @@ const checks = [
     })
     assert.equal(left, 4, 'no pictures are left behind')
   }],
+  ['adds and removes sample items, and keeps them out of backups and away from own items', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Tops', 'Shoes')
+    await rename(page, 'Top', 'My Own Shirt')
+    const stored = () =>
+      page.evaluate(async () => {
+        const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+        const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+        const all = (store) => new Promise((r) => (db.transaction(store).objectStore(store).getAll().onsuccess = (e) => r(e.target.result)))
+        const [garments, images, outfits, tags] = await Promise.all(['garments', 'images', 'outfits', 'tags'].map(all))
+        db.close()
+        return { garments, images: images.length, outfits, tags: tags.length }
+      })
+    const before = await stored()
+    await page.goto(`${url}#/settings`)
+    await button(page, 'Add sample items').click()
+    await page.getByRole('button', { name: 'Remove sample items (192)' }).waitFor({ timeout: 40_000 })
+    await home(page, 194)
+    assert.deepEqual((await page.locator('.grid .name').allTextContents()).slice(0, 2).sort(), ['My Own Shirt', 'Shoes'], 'own items stay on top')
+    await page.getByRole('searchbox').fill('batik')
+    await page.getByText('2 items', { exact: true }).waitFor()
+    await page.getByRole('searchbox').fill('')
+
+    // One outfit made only of samples, and one with an own item
+    const own = before.garments.find((g) => g.name === 'My Own Shirt').id
+    await page.goto(`${url}#/outfits`)
+    await page.locator('.idea .board').waitFor()
+    await page.locator('.idea').getByRole('button', { name: 'Add to Outfits' }).click()
+    await page.locator('.outfit-card').waitFor()
+    await page.evaluate(async (own) => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('outfits', 'readwrite')
+      t.objectStore('outfits').put({ id: 'mixed', name: 'Mixed', items: [own, 'sample-09-06', 'sample-12-07'], occasions: [], favourite: false, created: 5, updated: 5, deleted: null })
+      t.objectStore('outfits').put({ id: 'samples-only', name: 'Samples', items: ['sample-01-01', 'sample-09-06'], occasions: [], favourite: false, created: 5, updated: 5, deleted: null })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    }, own)
+    const kept = JSON.parse(python("import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.read('data.json').decode() if not any('sample' in n for n in z.namelist()) else '{}')", await save(page)))
+    assert.equal(kept.garments.length, 2, 'backups leave samples out')
+    assert.deepEqual(kept.outfits.find((o) => o.id === 'mixed').items, [own])
+    assert(!kept.outfits.some((o) => o.id === 'samples-only') && !JSON.stringify(kept).includes('sample-'))
+
+    await page.goto(`${url}#/settings`)
+    await page.getByRole('button', { name: 'Remove sample items (192)' }).click()
+    await page.getByRole('alertdialog').getByText('made only of samples will go too').waitFor()
+    await button(page.getByRole('alertdialog'), 'Remove').click()
+    await button(page, 'Add sample items').waitFor()
+    const after = await stored()
+    assert.deepEqual(after.garments, before.garments, 'own items are exactly as they were')
+    assert.equal(after.images, before.images)
+    assert.equal(after.tags, before.tags)
+    assert.deepEqual(after.outfits.map((o) => [o.id, o.items]), [['mixed', [own]]])
+  }],
   ['refuses bad files, and changes nothing', async (box) => {
     const page = await start(box)
     await dress(page, 'Tops', 'Shoes')

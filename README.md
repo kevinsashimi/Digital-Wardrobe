@@ -38,6 +38,7 @@ npm run check:helper     # the PC helper on its own
 | `shared/prompts.json` | What the AI is asked, used by the app and the helper |
 | `src/match.ts`, `src/events.ts` | Which clothes go together, and suit an event and the weather |
 | `src/wish.ts`, `src/dressing.ts` | Asking the AI for outfits, and checking its answer |
+| `src/samples.ts`, `samples/` | Invented clothes for the test app, added and removed in Settings, and the script that made them |
 | `src/search.ts` | Finds items and outfits by any words |
 | `src/queue.ts` | Does the waiting AI work, one item at a time |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |

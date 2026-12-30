@@ -10,4 +10,5 @@ photos/
 *.heic
 *.webp
 *.zip
+!samples/sample-wardrobe.zip
 __pycache__/

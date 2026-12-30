@@ -5,6 +5,7 @@ import {
   CATEGORIES, COLOURS, CONDITIONS, DETAILS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey, typeIn,
   type Category, type Colour, type Condition, type Detail, type Garment, type Occasion, type Outfit, type Pattern, type Picture, type View, type Warmth,
 } from './model'
+import { isSample } from './samples'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
@@ -24,8 +25,12 @@ export const backupName = () => {
 
 /** Settings of this device, the connection to the PC and any key included, are deliberately left out. */
 export async function makeBackup(onProgress: (text: string) => void): Promise<Blob> {
-  const garments = (await db.garments.toArray()).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
+  // Sample items stay out of it, and so do outfits made only of them.
+  const garments = (await db.garments.toArray()).filter((g) => !isSample(g.id)).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
   const ids = garments.flatMap(imageIds)
+  const outfits = (await db.outfits.toArray())
+    .filter((o) => !o.items.length || !o.items.every(isSample))
+    .map((o) => ({ ...o, items: o.items.filter((id) => !isSample(id)) }))
   const json = (value: unknown) => async () => new Blob([JSON.stringify(value)])
   const zip = await makeZip(
     [
@@ -33,7 +38,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
         name: 'manifest.json',
         read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted).length }),
       },
-      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits: await db.outfits.toArray() }) },
+      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits }) },
       ...ids.map((id) => ({
         name: imageName(id),
         read: async () => {

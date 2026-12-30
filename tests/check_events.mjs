@@ -35,7 +35,12 @@ const w = {
   sandals: item('shoes', 'sandals', 'brown', ['casual', 'beach']),
   slippers: item('shoes', 'slippers', 'black', ['home', 'beach']),
   belt: item('accessories', 'belt', 'brown', all),
-  scarf: item('accessories', 'scarf', 'grey', all),
+  scarf: item('accessories', 'scarf', 'grey', all, { warmth: 3 }),
+  beanie: item('accessories', 'hat', 'navy', ['casual', 'outdoor'], { warmth: 3 }),
+  strawhat: item('accessories', 'hat', 'beige', ['casual', 'beach']),
+  briefcase: item('bags', 'briefcase', 'brown', ['work', 'formal']),
+  backpack: item('bags', 'backpack', 'black', ['casual', 'work']),
+  redbag: item('bags', 'handbag', 'burgundy', ['smart', 'formal', 'casual']),
 }
 const wardrobe = Object.values(w)
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
@@ -55,12 +60,14 @@ check('dresses for the event', () => {
   never(ideas('wedding', 'warm'), 'wedding', 'tee', 'print', 'jeans', 'shorts', 'trainers', 'sandals', 'whitedress', 'old', 'swim', 'polo')
   assert(!ideas('wedding', 'warm').some((o) => has(o, 'white') && has(o, 'whitetrousers')), 'not all in white')
   never(ideas('interview', 'warm'), 'interview', 'tee', 'print', 'jeans', 'shorts', 'trainers', 'old', 'slippers')
-  never(ideas('funeral', 'warm'), 'funeral', 'redshirt', 'knit', 'greendress', 'polo', 'shirt', 'whitetrousers')
-  never(ideas('outdoors', 'warm'), 'outdoors', 'oxford', 'loafers', 'trousers', 'greendress', 'blazer')
+  never(ideas('funeral', 'warm'), 'funeral', 'redbag', 'redshirt', 'knit', 'greendress', 'polo', 'shirt', 'whitetrousers')
+  never(ideas('outdoors', 'warm'), 'outdoors', 'oxford', 'loafers', 'trousers', 'greendress', 'blazer', 'redbag', 'briefcase')
+  never([...ideas('wedding', 'warm'), ...ideas('dinner', 'cool')], 'wedding and dinner', 'briefcase', 'backpack')
   never(ideas('dinner', 'warm'), 'dinner', 'tee', 'print', 'shorts', 'slippers', 'old')
   assert(ideas('beach', 'hot').some((o) => has(o, 'swim')) && ideas('festive', 'warm').some((o) => has(o, 'redshirt', 'greendress', 'knit')))
 })
 check('dresses for the weather', () => {
+  for (const event of ['beach', 'outdoors', 'party']) never(ideas(event, 'hot'), `${event} in the heat`, 'beanie', 'scarf')
   for (const event of ['party', 'family', 'office', 'wedding']) {
     never(ideas(event, 'hot'), `${event} in the heat`, 'knit', 'coat', 'scarf', 'raincoat')
     const cold = ideas(event, 'cold')
