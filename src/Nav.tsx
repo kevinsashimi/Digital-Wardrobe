@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { addPhotos, useAdding } from './adding'
 import { choose, type Option } from './ask'
-import { showToday } from './diary'
+import { showToday } from './chosenday'
 import { go } from './router'
 import { canTakePhotos } from './ui'
 

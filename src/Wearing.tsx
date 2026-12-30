@@ -1,7 +1,7 @@
 // Recording what is worn: the buttons for it, and the window that chooses another day.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { addWorn, bringBackWorn, deleteWorn, liveWorn, moveWorn } from './db'
-import { showDay } from './diary'
+import { showDay } from './chosenday'
 import { key } from './match'
 import type { Garment, Worn } from './model'
 import { tell } from './notice'

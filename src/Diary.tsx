@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Board, Piece, tint } from './Board'
 import { liveGarments, liveOutfits } from './db'
-import { place, showDay, useDiary } from './diary'
+import { place, showDay, useDiary } from './chosenday'
 import { inOrder, slotOf } from './match'
 import { title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'

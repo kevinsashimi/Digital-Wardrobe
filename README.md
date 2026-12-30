@@ -42,7 +42,7 @@ npm run check:helper     # the PC helper on its own
 | `src/samples.ts`, `samples/` | Invented clothes for the test app, added and removed in Settings, and the script that made them |
 | `src/duplicates.ts`, `src/alike.ts` | Finds items that may be in the wardrobe twice, and says what matches |
 | `src/misfiled.ts` | Notices a name that does not fit the category |
-| `src/worn.ts`, `src/diary.ts` | What was worn when, and what follows from it for suggestions |
+| `src/worn.ts`, `src/chosenday.ts` | What was worn when, and what follows from it for suggestions |
 | `src/labels.ts` | The occasions of outfits |
 | `src/search.ts` | Finds items and outfits by any words |
 | `src/queue.ts` | Does the waiting AI work, one item at a time |
