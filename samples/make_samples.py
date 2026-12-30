@@ -226,6 +226,19 @@ Pearl Earrings|jewellery|white|plain|1|wsf|pair of large pearl stud earrings, cl
 Silver Bracelet|jewellery|metallic|plain|1|cs|silver chain bracelet|
 Brown Leather Bracelet|jewellery|brown|textured|1|c|braided brown leather bracelet|
 Brown Wallet|wallet|brown|plain|1|cw|brown leather bifold wallet, closed|
+''', '''
+Dark Navy Polo|polo|navy|plain|1|cw|navy blue pique polo shirt with short sleeves|
+Navy Knitted Polo|polo|navy|plain|1|cs|navy fine-knit cotton polo shirt with long sleeves and a ribbed hem|
+Plain Black Tee|tshirt|black|plain|1|csp|plain black crew-neck cotton T-shirt|
+Black V-neck Tee|tshirt|black|plain|1|cs|plain black cotton T-shirt with a deep V-neck|
+Slim Black V-neck Tee|tshirt|black|plain|1|cs|plain black cotton T-shirt with a deep V-neck, slim fit|
+White Summer Shirt|shirt|white|plain|1|csb|white linen shirt with rolled-up sleeves and a relaxed collar, loose weave|unknown
+White High-tops|trainers|white|plain|1|c|pair of white leather high-top trainers|
+Chunky White Trainers|trainers|white|plain|1|c|pair of chunky white leather trainers with thick soles|
+Sand Chinos|chinos|beige|plain|1|cws|beige slim cotton chinos|
+Wide Beige Chinos|chinos|beige|plain|1|cw|beige wide-leg cotton chinos with front pleats|
+Casual Black Belt|belt|black|plain|1|c|wide black leather belt with a dark matte buckle and visible stitching, coiled|
+Braided Black Belt|belt|black|plain|1|cs|braided black leather belt with a silver buckle, coiled|
 ''']
 
 
@@ -256,7 +269,7 @@ def items():
             category = next(c for c, types in WHERE.items() if type in types.split())
             found.append({'id': f'{s + 1:02}-{n + 1:02}', 'draw': draw, 'details': {
                 'name': name, 'category': category, 'type': 'other' if type == 'flats' else type, 'colours': colours.split(), 'pattern': pattern,
-                'material': material(name, type, draw),
+                'material': None if 'unknown' in words else material(name, type, draw),
                 'warmth': int(warmth), 'occasions': [OCCASIONS[o] for o in when], 'rain': 'rain' in words,
                 'condition': 'worn' if 'worn' in words else 'new' if 'new' in words else 'good', 'tags': [t for t in tags.split(',') if t]}})
     return found

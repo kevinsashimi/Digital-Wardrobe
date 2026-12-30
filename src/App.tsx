@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AskWindow } from './ask'
 import { tell, useNotice } from './notice'
@@ -18,6 +18,7 @@ import { TagsScreen } from './Tags'
 import { openStore, useStore } from './store'
 import { Catch, Trouble, Waiting } from './Trouble'
 import { useWide } from './ui'
+import { fetchNewest } from './update'
 
 export function App() {
   const store = useStore()
@@ -101,12 +102,15 @@ function NoticeBar() {
 }
 
 function UpdateBar() {
+  const here = useRef<ServiceWorkerRegistration>(undefined)
+  const [busy, setBusy] = useState(false)
   const {
     needRefresh: [ready],
     updateServiceWorker,
   } = useRegisterSW({
     onRegisteredSW(_, registration) {
       if (!registration) return
+      here.current = registration
       // An installed app can stay open for days, so look again whenever it comes back into view.
       const look = () => {
         if (document.visibilityState === 'visible' && navigator.onLine) registration.update().catch(() => {})
@@ -121,8 +125,18 @@ function UpdateBar() {
   if (!ready) return null
   return (
     <div className="update" role="status">
-      <span>A new version is ready.</span>
-      <button onClick={() => updateServiceWorker(true)}>Update</button>
+      <span>{busy ? 'Getting the latest version.' : 'A new version is ready.'}</span>
+      <button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          await fetchNewest(here.current)
+          updateServiceWorker(true) // starts the app again
+          setTimeout(() => setBusy(false), 10_000) // only seen if that did not work
+        }}
+      >
+        {busy ? 'Updating' : 'Update'}
+      </button>
     </div>
   )
 }

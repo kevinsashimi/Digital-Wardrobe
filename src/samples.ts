@@ -8,9 +8,12 @@ const START = 'sample-'
 /** Samples can be told by their id, so they never mix with the owner's own items. */
 export const isSample = (id: string) => id.startsWith(START)
 const SAMPLE_TAG = 'Sample'
+/** How many there are in samples/sample-wardrobe.zip */
+export const SAMPLES = 204
 
 type Sample = Pick<Garment, 'id' | 'name' | 'category' | 'type' | 'colours' | 'pattern' | 'material' | 'warmth' | 'occasions' | 'rain' | 'condition' | 'tags'>
 
+/** Adds those that were never here. With none left in the wardrobe, it adds all of them. */
 export async function addSamples(onProgress: (text: string) => void): Promise<void> {
   onProgress('Downloading')
   let file: Blob
@@ -23,8 +26,11 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
   }
   const zip = await openZip(file)
   const list: Sample[] = JSON.parse(new TextDecoder().decode(await zip.get('items.json')!.read()))
+  const known = await db.garments.filter((g) => isSample(g.id)).toArray()
+  const had = new Set(known.some((g) => !g.deleted) ? known.map((g) => g.id) : [])
   const images: { id: string; blob: Blob }[] = []
   for (const [i, s] of list.entries()) {
+    if (had.has(START + s.id)) continue
     if (i % 12 === 0) onProgress(`Adding ${i + 1} of ${list.length}`)
     images.push({ id: START + s.id, blob: new Blob([await zip.get(`${s.id}.jpg`)!.read()], { type: 'image/jpeg' }) })
   }
@@ -53,7 +59,7 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
     Promise.resolve(
       db.transaction('rw', db.garments, db.images, async () => {
         await db.images.bulkPut(images)
-        await db.garments.bulkPut(garments)
+        await db.garments.bulkPut(garments.filter((g) => !had.has(g.id)))
       }),
     ),
     60_000,
