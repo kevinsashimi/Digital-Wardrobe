@@ -1021,6 +1021,74 @@ try {
     await other.close()
   })
 
+  await step('has a new idea after each opening, an hour away or midnight, and keeps it in between', async () => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', timezoneId: 'Asia/Singapore' })
+    const page = await other.newPage()
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.clock.install({ time: new Date('2026-12-30T07:55:00+08:00') })
+    await page.goto(`${site}/test/#/settings`)
+    await page.getByRole('button', { name: 'Add sample items' }).click()
+    await page.getByRole('button', { name: /^Remove sample items/ }).waitFor({ timeout: 20_000 })
+    const board = page.locator('.idea .board')
+    const nav = (name) => page.locator('.nav').getByRole('button', { name }).click()
+    const read = () => [...(document.querySelector('.idea .board')?.querySelectorAll('[aria-label]') ?? [])].map((x) => x.getAttribute('aria-label')).sort().join()
+    const idea = () => page.evaluate(read)
+    /** Puts the app in the background for so many minutes */
+    const away = async (minutes) => {
+      const see = (state) =>
+        page.evaluate((state) => {
+          Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+          document.dispatchEvent(new Event('visibilitychange'))
+        }, state)
+      await see('hidden')
+      await page.clock.setSystemTime(new Date((await page.evaluate(() => Date.now())) + minutes * 60_000))
+      await see('visible')
+      await page.waitForTimeout(150)
+    }
+    const reopen = async () => {
+      await page.reload()
+      await board.waitFor()
+    }
+    await page.goto(`${site}/test/#/outfits`)
+    await board.waitFor()
+    const seen = [await idea()]
+    // Around in the app, and a short while away: it stays
+    await nav('Wardrobe')
+    await page.locator('.grid').waitFor()
+    await nav('Outfits')
+    await board.waitFor()
+    assert.equal(await idea(), seen[0])
+    await away(20) // past 8 o'clock, when the day begins elsewhere
+    assert.equal(await idea(), seen[0])
+    await page.getByRole('button', { name: 'Another', exact: true }).click()
+    await page.waitForTimeout(150)
+    seen.push(await idea())
+    assert.notEqual(seen[1], seen[0])
+    await nav('Wardrobe')
+    await page.locator('.grid').waitFor()
+    await nav('Outfits')
+    await board.waitFor()
+    assert.equal(await idea(), seen[1], 'also the one after it')
+    // An hour away, opening again, and midnight: another one, and none that was there before
+    const next = async (work) => {
+      await work()
+      await page.waitForTimeout(200)
+      const now = await idea()
+      assert(now && !seen.includes(now), `not one of the last: ${now}`)
+      seen.push(now)
+    }
+    await next(() => away(61))
+    await next(reopen)
+    await next(reopen)
+    await page.clock.setSystemTime(new Date('2026-12-30T23:50:00+08:00'))
+    await next(reopen)
+    await page.clock.runFor(5 * 60_000)
+    assert.equal(await idea(), seen.at(-1))
+    await next(() => page.clock.runFor(6 * 60_000)) // left open, past midnight
+    await other.close()
+  })
+
   await step('searches the wardrobe', async () => {
     await page.goto(`${site}/test/#/`)
     const find = page.getByRole('searchbox', { name: 'Search your wardrobe' })

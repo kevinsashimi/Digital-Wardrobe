@@ -1,6 +1,6 @@
 // Checks the rules for what goes together, without a browser.  node tests/check_match.mjs
 import assert from 'node:assert/strict'
-import { judge, newName, others, slotOf, suggest } from '../src/match.ts'
+import { freshIdeas, judge, key, newName, others, slotOf, suggest } from '../src/match.ts'
 
 let n = 0
 const item = (category, type, colour, occasions, more = {}) => ({ id: `i${n++}`, name: '', brand: '', category, type, colours: [colour].flat(), pattern: 'plain', warmth: 1, occasions, condition: null, rain: false, tags: [], pictures: [], pending: [], edited: [], favourite: false, created: n, updated: n, deleted: null, ...more })
@@ -120,4 +120,21 @@ for (const [t, o] of [['blazer', null], ['knit', null], [null, 'work'], [null, '
   const l = suggest(wardrobe, { around: t && w[t], occasion: o, seed: 11, count: 3 })
   console.log(`      ${t ?? o}: ` + l.map((x) => `${x.items.map((g) => `${g.colours[0]} ${g.type}`).join(', ')} (${x.score})`).join(' | '))
 }
+check('shows others before it repeats an idea, and the oldest first', () => {
+  const few = [w.hoodie, w.striped, w.knit, w.chinos, w.jeans, w.loafers, w.trainers]
+  const idOf = (o) => key(o.items.map((g) => g.id))
+  let shown = []
+  const firsts = []
+  for (let seed = 0; seed < 40; seed++) {
+    const [first] = freshIdeas(few, { seed, shown })
+    firsts.push(idOf(first))
+    shown = [...shown.filter((k) => k !== idOf(first)), idOf(first)].slice(-20)
+  }
+  const kinds = new Set(firsts).size
+  assert(kinds >= 6, `${kinds} different ones`)
+  firsts.forEach((k, i) => assert(!firsts.slice(Math.max(0, i - Math.min(kinds, 20) + 2), i).includes(k), `repeats too soon at ${i} of ${kinds}`))
+  const again = (o) => freshIdeas(few, { seed: 4, shown, ...o }).map(idOf)
+  assert.deepEqual(again(), again(), 'the same for the same visit')
+  assert(!again({ skip: [firsts[0]] }).includes(firsts[0]), 'saved ones never come')
+})
 console.log('ALL OK')

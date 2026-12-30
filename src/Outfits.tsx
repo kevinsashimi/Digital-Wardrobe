@@ -4,11 +4,12 @@ import { Board, Dots, Piece, tint } from './Board'
 import { DressFor } from './Dress'
 import { addOutfit, db, deleteOutfit, editOutfit, liveGarments, liveOutfits } from './db'
 import { Keep, ids, missingText, swap } from './Idea'
-import { MOST, ORDER, SLOTS, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
+import { MOST, ORDER, SLOTS, freshIdeas, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
 import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
 import { back, behind, go, goInstead } from './router'
 import { findsOutfit } from './search'
 import { useStored } from './store'
+import { noteShown, useVisit, type Visit } from './today'
 import { keep, kept, useUnsaved } from './unsaved'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Chips, Find, Heart, toggle } from './ui'
@@ -36,14 +37,16 @@ export function OutfitCard({ o, wardrobe }: { o: Outfit; wardrobe: Garment[] }) 
 }
 
 // Kept outside the screen, so coming back from an outfit returns to the same idea and filter.
-const today = () => Math.floor(Date.now() / 86_400_000)
-let last = { occasion: null as Occasion | null, seed: today(), at: 0, filter: 'all' as 'all' | 'favourites' | Occasion, find: '' }
+let last = { occasion: null as Occasion | null, turn: 0, seen: [] as string[], at: 0, visit: null as Visit | null, filter: 'all' as 'all' | 'favourites' | Occasion, find: '' }
 let lastScroll = 0
 
 export function OutfitsScreen() {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
-  const [view, setView] = useState(last)
+  const visit = useVisit()
+  const [picked, setView] = useState(last)
+  // A new visit starts with a new idea. The filter and search stay.
+  const view = picked.visit === visit ? picked : { ...picked, visit, turn: 0, seen: [], at: 0 }
   const change = (part: Partial<typeof last>) => setView((last = { ...view, ...part }))
   const [ideas, setIdeas] = useState<Idea[] | null>(null)
   const [fresh, setFresh] = useState<string>()
@@ -59,9 +62,14 @@ export function OutfitsScreen() {
   }, [loaded])
   useEffect(() => {
     if (!all || !outfits) return
-    setIdeas(suggest(all, { occasion: view.occasion, seed: view.seed, count: 6, skip: outfits.map((o) => key(o.items)) }))
+    setIdeas(freshIdeas(all, { occasion: view.occasion, seed: visit.seed + view.turn, shown: [...visit.before, ...view.seen], skip: outfits.map((o) => key(o.items)) }))
     setFresh(undefined)
-  }, [ready, all?.length, view.occasion, view.seed])
+  }, [ready, all?.length, view.occasion, visit, view.turn])
+  const showing = ideas?.[Math.min(view.at, ideas.length - 1)]
+  const shownKey = showing && key(ids(showing.items))
+  useEffect(() => {
+    if (shownKey) noteShown(shownKey)
+  }, [shownKey])
   if (!all || !outfits || !ideas) return <Waiting title="Outfits" />
 
   const at = Math.min(view.at, Math.max(0, ideas.length - 1))
@@ -141,7 +149,7 @@ export function OutfitsScreen() {
               <>
                 <Board items={idea.items} fresh={fresh} onSwap={change1} />
                 <div className="duo">
-                  <button className="btn" onClick={() => (setFresh(undefined), change(at + 1 < ideas.length ? { at: at + 1 } : { at: 0, seed: view.seed + 1 }))}>
+                  <button className="btn" onClick={() => (setFresh(undefined), change(at + 1 < ideas.length ? { at: at + 1 } : { at: 0, turn: view.turn + 1, seen: [...view.seen, ...ideas.map((o) => key(ids(o.items)))] }))}>
                     <Chance />
                     Another
                   </button>

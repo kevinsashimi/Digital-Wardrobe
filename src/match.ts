@@ -286,3 +286,12 @@ export function newName(occasions: Occasion[], taken: string[], random = Math.ra
   if (free.length) return free[Math.floor(random() * Math.min(free.length, 4))]
   for (let n = 1; ; n++) if (!used.has(brandKey(`Outfit ${n}`))) return `Outfit ${n}`
 }
+
+/** Ideas that were not shown lately. When there are too few of those, the ones shown longest ago come next. */
+export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null }): Idea[] {
+  const keyOf = (o: Idea) => key(o.items.map((g) => g.id))
+  const fresh = suggest(wardrobe, { ...rest, count, skip: [...skip, ...shown] })
+  if (fresh.length >= count) return fresh
+  const old = suggest(wardrobe, { ...rest, count: count + shown.length, skip: [...skip, ...fresh.map(keyOf)] })
+  return [...fresh, ...old.sort((a, b) => shown.indexOf(keyOf(a)) - shown.indexOf(keyOf(b)))].slice(0, count)
+}
