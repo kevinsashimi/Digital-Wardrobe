@@ -467,7 +467,9 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
       const chosen = rows.filter((p) => locked.includes(p.key)).map((p) => p.id)
       const next = rows.map((p) => {
         if (locked.includes(p.key)) return p
-        const g = pick(free(p.slot, chosen))
+        // Something else wherever there is anything else, so that it is plain what a lock does
+        const list = free(p.slot, chosen)
+        const g = pick(list.length > 1 ? list.filter((g) => g.id !== p.id) : list)
         if (!g) return p
         chosen.push(g.id)
         return { ...p, id: g.id }
@@ -555,9 +557,10 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
             )}
           </p>
           <div className="duo">
-            <button className="btn" disabled={!rows.length} onClick={surprise}>
+            {/* With something locked, it says what it will do. */}
+            <button className="btn" disabled={rows.every((p) => locked.includes(p.key))} onClick={surprise}>
               <Chance />
-              Surprise me
+              {rows.some((p) => locked.includes(p.key)) ? 'Change the rest' : 'Surprise me'}
             </button>
             <button
               className="btn main"
@@ -613,11 +616,17 @@ function Row({ label, low, items, picked, onPick, onFind, locked, onLock, onRemo
     count.current = items.length
   }, [at, items.length])
   useEffect(() => () => clearTimeout(settle.current), [])
+  // Locked in the middle of a swipe, it stays with the item that was chosen.
+  useEffect(() => {
+    if (!locked) return
+    clearTimeout(settle.current)
+    setNear(at)
+    track.current?.scrollTo({ left: at * WIDE, behavior: 'instant' })
+  }, [locked])
   return (
-    <section className={low ? 'mix small' : 'mix'} aria-label={label}>
+    <section className={`mix${low ? ' small' : ''}${locked ? ' held' : ''}`} aria-label={label}>
       <span className="mix-label">
         {label}
-        {locked && <em>Kept for Surprise me</em>}
       </span>
       <button className="mix-find" aria-label={`Find ${label.toLowerCase()}`} onClick={onFind}>
         <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
@@ -633,11 +642,12 @@ function Row({ label, low, items, picked, onPick, onFind, locked, onLock, onRemo
           const i = Math.max(0, Math.min(items.length - 1, Math.round(e.currentTarget.scrollLeft / WIDE)))
           setNear(i)
           clearTimeout(settle.current)
+          if (locked) return
           settle.current = setTimeout(() => items[i].id !== picked && onPick(items[i].id), 110)
         }}
       >
         {items.map((g, i) => (
-          <button key={g.id} className={i === near ? 'on' : ''} aria-label={title(g)} aria-pressed={g.id === picked} onClick={() => onPick(g.id)}>
+          <button key={g.id} className={i === near ? 'on' : ''} aria-label={title(g)} aria-pressed={g.id === picked} disabled={locked} onClick={() => onPick(g.id)}>
             {/* Only what is close by is drawn, so that a big wardrobe stays quick. */}
             {Math.abs(i - near) < 6 || Math.abs(i - at) < 6 ? <Piece g={g} /> : null}
           </button>

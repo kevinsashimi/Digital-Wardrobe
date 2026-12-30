@@ -220,7 +220,7 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   history, so Back returns to the list.
 - **Choosing from a grid** (`src/Finding.tsx`): what was worn on a day is tapped together on
   one page, or started from an outfit. In the outfit maker, Find and Add open the same grid
-  for one place, with the best match first. Locks matter only to Surprise me.
+  for one place, with the best match first. A locked row stands still, and Surprise me becomes Change the rest.
 - **A day in the diary** leads on: one item to its page, a saved outfit to its own, and
   otherwise each piece to its item. Back returns to the day. What is not saved yet can be
   saved from there.

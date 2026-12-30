@@ -462,14 +462,16 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .mix { position: relative; height: 164px; background: #fff; color: #5b6779; border-top: 1px solid #d5dce7; overflow: hidden; }
 .mix.small { height: 116px; }
 .mix-label { position: absolute; z-index: 1; left: 14px; top: 9px; font-size: 14px; font-weight: 600; pointer-events: none; }
-.mix-label { line-height: 1.25; }
-.mix.small .mix-find { bottom: 6px; }
-.mix-label em { display: block; width: 88px; font-size: 12.5px; font-style: normal; font-weight: 500; line-height: 1.2; }
 .mix-find { position: absolute; z-index: 1; left: 10px; bottom: 12px; display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 22px; background: #fffffff0; color: #23457c; box-shadow: 0 0 0 1.5px #d5dce7; font-size: 15px; font-weight: 600; }
 .mix-find svg { width: 20px; }
 .mix-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-inline: calc(50% - 74px); }
 .mix-track button { flex: none; width: 148px; height: 100%; padding: 10px 14px; scroll-snap-align: center; opacity: .32; transform: scale(.72); transition: .22s; }
 .mix-track .on { opacity: 1; transform: none; }
+/* Locked, a row stands still with nothing else in it. */
+.held .mix-track { overflow-x: hidden; }
+.held .mix-track button { opacity: 0; cursor: default; }
+.held .mix-track .on { opacity: 1; }
+.held .mix-find { visibility: hidden; }
 .mix-tools { position: absolute; z-index: 1; right: 8px; top: 50%; translate: 0 -50%; display: grid; gap: 4px; }
 .mix-tools button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #ffffffe0; }
 .mix-lock[aria-pressed=true] { background: #14213a; color: #fff; }
@@ -486,7 +488,9 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 :root:has(.create-foot) { --nav-low: 126px; } /* the update bar stays above it */
 .create-foot > div { display: grid; gap: 10px; max-width: 700px; margin: auto; }
 .create-foot p { display: flex; align-items: center; gap: 11px; min-height: 42px; font-weight: 550; line-height: 1.3; }
-.create-foot .duo { grid-template-columns: 1fr 1.1fr; }
+.create-foot .duo { grid-template-columns: 1.12fr 1fr; }
+.create-foot .duo .btn { gap: 7px; padding-inline: 8px; }
+.create-foot .duo svg { flex: none; width: 23px; }
 .create-foot .btn { white-space: nowrap; }
 .meter { flex: none; width: 60px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 4px; background: var(--denim); transition: width .3s; }

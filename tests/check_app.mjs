@@ -808,8 +808,21 @@ try {
     await page.waitForFunction(() => document.querySelector('[aria-label=Shoes] .mix-track [aria-pressed=true]').getAttribute('aria-label') === 'White Trainers')
     await page.waitForTimeout(500)
     await button('Lock shoes').click()
+    // Locked, the row stands still and alone, and the button says what it will do
+    const shoes = page.getByRole('region', { name: 'Shoes' })
+    assert(!(await shoes.getByRole('button', { name: 'Find shoes', includeHidden: true }).isVisible()))
+    await page.waitForTimeout(400) // the others fade out
+    assert.deepEqual(await shoes.locator('.mix-track button').evaluateAll((all) => all.filter((b) => getComputedStyle(b).opacity !== '0').map((b) => b.ariaLabel)), ['White Trainers'])
+    assert.equal(await shoes.locator('.mix-track').evaluate((t) => getComputedStyle(t).overflowX), 'hidden')
+    assert.equal(await button('Surprise me').count(), 0)
     const had = [await picked('Top'), await picked('Bottom')]
-    for (let i = 0; i < 4; i++) await button('Surprise me').click().then(() => page.waitForTimeout(450))
+    for (let i = 0; i < 4; i++) {
+      const was = [await picked('Top'), await picked('Bottom')]
+      await button('Change the rest').click()
+      await page.waitForTimeout(450)
+      const now = [await picked('Top'), await picked('Bottom')]
+      assert(now[0] !== was[0] && now[1] !== was[1], `every other row changes: ${was} to ${now}`)
+    }
     assert.equal(await picked('Shoes'), 'White Trainers', 'locked')
     assert(had.every(Boolean))
     // A swipe chooses too
@@ -844,8 +857,7 @@ try {
     assert.equal(await page.locator('.create-more').getByRole('button', { name: /top/ }).count(), 0, 'no third top in the wardrobe')
     await addOne('Add shoes')
     await button('Lock top 2').click()
-    await page.getByRole('region', { name: 'Top 2' }).getByText('Kept for Surprise me').waitFor()
-    await button('Surprise me').click()
+    await button('Change the rest').click()
     await button('Save outfit').click()
     await page.getByText('· 3 items').waitFor()
     assert.equal(await page.locator('.board .spot').count(), 3)
