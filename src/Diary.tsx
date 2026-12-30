@@ -10,7 +10,7 @@ import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Arrow, Bar } from './ui'
 import { WEEK, changeDay, daysOf, monthName, monthOf, nextMonth, record, removeWorn, useHistory } from './Wearing'
-import { byWear, dayName, daysBetween, inMonth, longAgo, onDay, wornMost, type History } from './worn'
+import { byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, wornMost, type History } from './worn'
 
 /** What was worn when: the whole month, and one day below or beside it */
 export function DiaryScreen() {
@@ -145,7 +145,7 @@ export function DiaryScreen() {
             <div className="empty-day">
               <h3>{day === today ? 'What are you wearing today?' : 'What did you wear?'}</h3>
               <div className="picks">
-                {near(outfits, all, h).map((o) => (
+                {(day === today ? toWear(outfits, all, h) : wornThen(outfits, all, h.worn, day)).map((o) => (
                   <button key={o.id} onClick={() => record(present(o, all).map((g) => g.id), o.name, day)}>
                     <Board items={present(o, all)} />
                     <b>{o.name}</b>
@@ -197,8 +197,14 @@ const Plus = () => (
   </svg>
 )
 
-/** Outfits that may well be it: not those of the last days, and those not worn for long first */
-function near(outfits: Outfit[], all: Garment[], h: History) {
+/** For a past day: outfits as they are now, compared with what the diary says */
+function wornThen(outfits: Outfit[], all: Garment[], worn: Worn[], day: string) {
+  const now = outfits.map((o) => ({ ...o, items: present(o, all).map((g) => g.id) })).filter((o) => o.items.length)
+  return likely(now, worn, day).slice(0, 4)
+}
+
+/** For today: something fresh, so not those of the last days, and those not worn for long first */
+function toWear(outfits: Outfit[], all: Garment[], h: History) {
   const points = byWear(h)
   return outfits
     .map((o) => ({ o, items: present(o, all) }))

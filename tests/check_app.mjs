@@ -1174,6 +1174,21 @@ try {
     await page.getByRole('dialog', { name: 'Yesterday' }).getByRole('button', { name }).click()
     await day('Yesterday, recorded').waitFor()
 
+    // A past day starts with the outfit worn most, though another one is newer. Close to a day with it, it comes last.
+    await nav('Outfits')
+    await page.locator('.idea').getByRole('button', { name: 'Another' }).click()
+    await page.locator('.idea').getByRole('button', { name: 'Add to Outfits' }).click()
+    await page.locator('.outfit-card').nth(1).waitFor()
+    await nav('Diary')
+    const first = () => page.locator('.picks b').first().innerText()
+    await day('Sunday 20 December').click()
+    await page.locator('.that').getByRole('heading', { name: 'Sunday 20 December' }).waitFor()
+    assert.equal(await first(), name)
+    await day('Monday 28 December').click()
+    await page.locator('.that').getByRole('heading', { name: 'Monday 28 December' }).waitFor()
+    assert.notEqual(await first(), name)
+    await day('Yesterday, recorded').click()
+
     // The name of the month leads to every month and year
     await button('December 2026').click()
     await page.locator('.months').getByRole('button', { name: 'November 2026, 1 day' }).waitFor()
@@ -1188,7 +1203,7 @@ try {
 
     // On the page of an item and of the outfit
     await nav('Outfits')
-    await page.locator('.outfit-card > button').first().click()
+    await page.locator('.outfit-card > button').filter({ hasText: name }).click()
     await page.getByText('Worn twice, last today').waitFor()
     await page.locator('.parts button').first().click()
     await page.locator('.item-worn').getByText('Worn twice, last today').waitFor()

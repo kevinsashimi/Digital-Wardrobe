@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { labelName, labelOfEvent, readLabels, toLabel, usedLabels } from '../src/labels.ts'
 import { freshIdeas, key, newName, slotOf } from '../src/match.ts'
-import { byWear, dateOf, dayName, dayOf, daysBetween, historyOf, inMonth, isDay, longAgo, notWornLately, onDay, reminder, tale, wornMost } from '../src/worn.ts'
+import { byWear, dateOf, dayName, dayOf, daysBetween, historyOf, inMonth, isDay, likely, longAgo, notWornLately, onDay, reminder, tale, wornMost } from '../src/worn.ts'
 
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
 const T = '2026-12-31'
@@ -64,6 +64,17 @@ check('says what is worn most and not for a while, but only after three months',
   assert.equal(longAgo(all, historyOf(list.slice(1), T)).length, 0)
   assert.equal(longAgo(all, h).length, 12)
   assert.equal(inMonth(all, h), 2)
+})
+check('offers for a past day what was probably worn then', () => {
+  const made = (id, items, ago, favourite = false) => ({ id, items, favourite, created: dateOf(back(ago)).getTime() })
+  const outfits = [made('late', ['l', 'm'], 2, true), made('new', ['n', 'm'], 40), made('old', ['o', 'm'], 50), made('loved', ['v', 'm'], 60, true), made('often', ['a', 'b'], 90), made('near', ['c', 'd'], 90)]
+  const worn = [wear(30, ['b', 'a']), wear(50, ['a', 'b']), wear(25, ['n', 'm'], { deleted: 1 }), wear(13, ['c', 'd']), wear(40, ['c', 'd']), wear(60, ['c', 'd'])]
+  const on = (ago) => likely(outfits, worn, back(ago)).map((o) => o.id)
+  assert.deepEqual(on(10), ['often', 'loved', 'new', 'old', 'late', 'near'], 'worn three days before it')
+  assert.deepEqual(on(16).at(-1), 'near', 'and three days after it')
+  assert.equal(on(9)[0], 'near', 'four days are far enough')
+  assert.deepEqual(on(1).slice(0, 4), ['near', 'often', 'late', 'loved'], 'recent days count from the chosen day, not from today')
+  assert.deepEqual(likely([], worn, T), [])
 })
 check('knows occasions, whatever the capitals', () => {
   assert.deepEqual(['party', ' PARTY ', 'work', 'church', 'date with  mum', '', '花园'].map((t) => toLabel(t)), ['party', 'party', 'work', 'Church', 'Date With Mum', null, '花园'])

@@ -93,6 +93,25 @@ export function reminder(items: Garment[], h: History): string | null {
   return g ? `You last wore the ${title(g)} ${onDay(h.item(g.id).last!, h.today)}.` : null
 }
 
+// --- For filling in the diary ------------------------------------------------------------------------
+
+/**
+ * What was probably worn on a past day, the likeliest first: what is worn most often, then favourites, then the newest.
+ * Those saved only after that day come later, and those recorded within three days of it last.
+ */
+export function likely<T extends { items: string[]; favourite: boolean; created: number }>(outfits: T[], worn: Worn[], day: string): T[] {
+  const days = new Map<string, Set<string>>()
+  for (const w of worn) if (!w.deleted) days.set(key(w.items), (days.get(key(w.items)) ?? new Set()).add(w.day))
+  const rank = (o: T) => {
+    const on = [...(days.get(key(o.items)) ?? [])]
+    return [on.some((d) => Math.abs(daysBetween(d, day)) <= 3) ? 1 : 0, dayOf(new Date(o.created)) > day ? 1 : 0, -on.length, o.favourite ? 0 : 1, -o.created]
+  }
+  return outfits
+    .map((o) => ({ o, rank: rank(o) }))
+    .sort((a, b) => a.rank.map((n, i) => n - b.rank[i]).find((n) => n) ?? 0)
+    .map(({ o }) => o)
+}
+
 // --- For the page ------------------------------------------------------------------------------------
 
 /** After so many days it counts as not worn for a while */

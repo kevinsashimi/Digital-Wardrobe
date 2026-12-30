@@ -212,7 +212,9 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   "Worn today" on an item record it for today, and the day can be changed. An entry keeps
   its own list of items, so it stays right when the outfit changes. Suggestions avoid the
   same outfit for two weeks, rest tops for three days, and bring back what was not worn for
-  two months. Nothing is called "not worn" before the diary has been kept for three months.
+  two months. For a past day, the diary offers
+  the outfits worn most first, and last those recorded within three days of it.
+  Nothing is called "not worn" before the diary has been kept for three months.
 - **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and
   the owner's own words. From Dress me for…, an outfit gets that event alone. An own one
   lasts as long as an outfit has it.
