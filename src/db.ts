@@ -159,6 +159,12 @@ export const editGarment = (id: string, edit: Editable) =>
     g.edited = [...new Set([...g.edited, ...DETAILS.filter((d) => d in edit || (d === 'category' && edit.type))])]
   })
 
+/** The owner says that an item is in the right category, whatever its name suggests. */
+export const keepCategory = (id: string) =>
+  change(id, (g) => {
+    if (g.category) g.rightly = g.category
+  })
+
 /** An answer the AI did not have. "Not good in the rain" is one it did have. */
 const nothing = (v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length)
 

@@ -13,6 +13,7 @@ import { usePcProblem } from './queue'
 import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
+import { misfiled } from './misfiled'
 import { finds, wordsOf } from './search'
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
@@ -29,7 +30,7 @@ interface View {
   materials: Material[]
   /** Tag keys */
   tags: string[]
-  only: 'all' | 'favourites' | 'details' | 'review'
+  only: 'all' | 'favourites' | 'details' | 'review' | 'misfiled'
   /** What was typed in the search field */
   find: string
 }
@@ -49,6 +50,7 @@ function matches(g: Garment, v: View) {
   if (v.only === 'favourites' && !g.favourite) return false
   if (v.only === 'details' && !needsDetails(g)) return false
   if (v.only === 'review' && !g.pending.length) return false
+  if (v.only === 'misfiled' && !misfiled(g)) return false
   if (v.category && g.category !== v.category) return false
   if (v.types.length && !(g.type && v.types.includes(g.type))) return false
   if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
@@ -106,6 +108,7 @@ export function WardrobeScreen() {
   const incomplete = all.filter(needsDetails).length
   const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
   const review = all.filter((g) => g.pending.length).length
+  const odd = all.filter(misfiled)
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
@@ -234,6 +237,7 @@ export function WardrobeScreen() {
                   ['favourites', `Favourites (${favourites})`],
                   ['details', `Missing details (${incomplete})`],
                   ['review', `Flat-lay to check (${review})`],
+                  ...(odd.length || view.only === 'misfiled' ? [['misfiled', `Category to check (${odd.length})`] as ['misfiled', string]] : []),
                 ]}
                 chosen={[view.only as Exclude<View['only'], 'all'>]}
                 onToggle={(o) => change({ only: view.only === o ? 'all' : o })}
@@ -256,6 +260,12 @@ export function WardrobeScreen() {
           {review > 0 && view.only !== 'review' && (
             <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
               <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>
+              <b>Show</b>
+            </button>
+          )}
+          {odd.length > 0 && view.only !== 'misfiled' && (
+            <button className="notice" onClick={() => (odd.length === 1 ? go(`garment/${odd[0].id}`) : change({ ...everything, only: 'misfiled' }))}>
+              <span>{odd.length === 1 ? '1 item may be in the wrong category' : `${odd.length} items may be in the wrong category`}</span>
               <b>Show</b>
             </button>
           )}

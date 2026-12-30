@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { db, decideFlatlay, editGarment, setJob } from './db'
+import { db, decideFlatlay, editGarment, keepCategory, setJob } from './db'
 import { hasAi, useDevice } from './device'
 import { EditScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
+import { misfiled, misfiledText } from './misfiled'
 import { isSample } from './samples'
 import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
 import { back, go, leaveItem } from './router'
@@ -61,6 +62,27 @@ function comparison(g: Garment, fresh: Fresh): Shot[] {
   ]
 }
 
+/** A wrong category spoils the suggestions, so the app asks. Nothing moves by itself. */
+function Misfiled({ g }: { g: Garment }) {
+  const to = misfiled(g)
+  if (!to) return null
+  return (
+    <div className="working" role="status">
+      <p>
+        <b>{title(g)}</b> {misfiledText(g)}
+      </p>
+      <div className="row">
+        <button className="btn main" onClick={() => editGarment(g.id, { category: to.category, ...(to.type && { type: to.type }) })}>
+          Move to {CATEGORIES[to.category]}
+        </button>
+        <button className="btn" onClick={() => keepCategory(g.id)}>
+          It’s right
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
   const enlarge = (s: Shot) => go(`garment/${g.id}/${s.id}`)
   return (
@@ -91,6 +113,7 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
             Edit
           </button>
         </div>
+        <Misfiled g={g} />
         <ItemWork g={g} />
       </section>
       <Wear g={g} />

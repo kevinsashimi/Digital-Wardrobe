@@ -124,6 +124,8 @@ export interface Garment {
   arranged: boolean
   /** The AI has had its turn at the details, or the owner did not want it. From then on only the owner asks for it. */
   asked?: boolean
+  /** The category the owner has said is right, although the name suggests another */
+  rightly?: Category
   /** What the owner has set. The AI never changes these. */
   edited: Detail[]
   /** Marked with a heart by the owner */
