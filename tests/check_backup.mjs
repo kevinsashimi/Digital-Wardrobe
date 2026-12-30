@@ -93,7 +93,7 @@ const checks = [
     await button(phone, 'Save outfit').click()
     await phone.getByRole('heading', { name: 'Weekend' }).waitFor()
     await button(phone, 'Wear this').click()
-    await phone.getByText('Worn today').waitFor()
+    await button(phone, 'Wearing').waitFor()
     const file = await save(phone)
     await shot(phone, 'backup-done')
     const report = python('import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(len(z.namelist()))', file)

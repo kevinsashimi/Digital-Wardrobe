@@ -1,14 +1,15 @@
 // Recording what is worn: the buttons for it, and the window that chooses another day.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { addWorn, bringBackWorn, deleteWorn, liveWorn, moveWorn } from './db'
-import { showDay } from './chosenday'
+import { ask } from './ask'
+import { addWorn, deleteWorn, liveWorn, moveWorn } from './db'
+import { showDay, showToday } from './chosenday'
 import { key } from './match'
 import type { Garment, Worn } from './model'
-import { tell } from './notice'
+import { go } from './router'
 import { useStored } from './store'
 import { useToday } from './today'
 import { Arrow, Tick } from './ui'
-import { dateOf, dayName, dayOf, historyOf, onDay, tale, type History } from './worn'
+import { dateOf, dayName, dayOf, historyOf, tale, type History } from './worn'
 
 /** What was worn when, or null while it is being read */
 export function useHistory(): (History & { worn: Worn[] }) | null {
@@ -19,31 +20,18 @@ export function useHistory(): (History & { worn: Worn[] }) | null {
 
 const ids = (items: Garment[]) => items.map((g) => g.id)
 
-function tellWorn(w: Worn) {
-  tell({
-    text: `Worn ${onDay(w.day, dayOf())}`,
-    actions: [
-      ['Change date', () => void changeDay(w)],
-      ['Undo', () => void deleteWorn(w.id)],
-    ],
-  })
-}
-export async function record(items: string[], name: string, day = dayOf()) {
-  tellWorn(await addWorn({ day, items, name }))
-}
+export const record = (items: string[], name: string, day = dayOf()) => addWorn({ day, items, name })
 export async function changeDay(w: Worn) {
   const day = await askDay(w)
   if (!day || day === w.day) return
   await moveWorn(w.id, day)
   showDay(day)
-  tellWorn({ ...w, day })
 }
 export async function removeWorn(w: Worn) {
-  await deleteWorn(w.id)
-  tell({ text: 'Deleted from your diary', actions: [['Undo', () => void bringBackWorn(w)]] })
+  if (await ask({ title: 'Delete this from your diary?', text: 'Your items and outfits stay as they are.', yes: 'Delete', danger: true })) await deleteWorn(w.id)
 }
 
-/** For an outfit. Once it is recorded, another tap offers to change that. */
+/** For an outfit. Another tap takes it back. The day can be changed in the diary. */
 export function WearButton({ items, name }: { items: Garment[]; name: string }) {
   const h = useHistory()
   const busy = useRef(false)
@@ -52,11 +40,11 @@ export function WearButton({ items, name }: { items: Garment[]; name: string }) 
     <button
       className={now ? 'btn wearing' : 'btn main'}
       disabled={!h || !items.length}
+      aria-pressed={!!now}
       onClick={async () => {
-        if (now) return tellWorn(now)
         if (busy.current) return
         busy.current = true
-        await record(ids(items), name).finally(() => (busy.current = false))
+        await (now ? deleteWorn(now.id) : record(ids(items), name)).finally(() => (busy.current = false))
       }}
     >
       <Tick />
@@ -76,13 +64,13 @@ export function ItemWorn({ g }: { g: Garment }) {
       <p>{tale(h.item(g.id), h.today)}</p>
       <button
         className={now ? 'btn wearing' : 'btn'}
+        aria-pressed={!!now}
         onClick={async () => {
-          // Undo here would take away the whole outfit, so that is left to the diary.
-          if (now && now.items.length > 1) return tell({ text: 'Worn today, as part of an outfit', to: 'diary', action: 'See' })
-          if (now) return tellWorn(now)
+          // Taking it back here would take away the whole outfit, so that is left to the diary.
+          if (now && now.items.length > 1) return showToday(), go('diary')
           if (busy.current) return
           busy.current = true
-          await record([g.id], '').finally(() => (busy.current = false))
+          await (now ? deleteWorn(now.id) : record([g.id], '')).finally(() => (busy.current = false))
         }}
       >
         {now && <Tick />}

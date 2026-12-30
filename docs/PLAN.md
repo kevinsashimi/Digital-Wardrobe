@@ -221,6 +221,11 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
 - **Choosing from a grid** (`src/Finding.tsx`): what was worn on a day is tapped together on
   one page, or started from an outfit. In the outfit maker, Find and Add open the same grid
   for one place, with the best match first. Locks matter only to Surprise me.
+- **A day in the diary** leads on: one item to its page, a saved outfit to its own, and
+  otherwise each piece to its item. Back returns to the day. What is not saved yet can be
+  saved from there.
+- **Nothing pops up** apart from the bar for a new version. Buttons show what they did and
+  take it back with another tap: the heart, Wear this and Worn today. Deleting asks first.
 - **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and
   the owner's own words. From Dress me for…, an outfit gets that event alone. An own one
   lasts as long as an outfit has it.

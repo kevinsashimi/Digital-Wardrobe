@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Board, Piece, tint } from './Board'
-import { liveGarments, liveOutfits } from './db'
+import { addOutfit, liveGarments, liveOutfits } from './db'
 import { looking, place, showDay, useDiary } from './chosenday'
-import { inOrder, slotOf } from './match'
+import { inOrder, key, newName, sharedOccasions, slotOf } from './match'
 import { title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'
 import { back, go } from './router'
@@ -191,7 +191,7 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
           {here.length ? (
             <>
               {here.map((w) => (
-                <Entry key={w.id} w={w} items={of(w)} />
+                <Entry key={w.id} w={w} items={of(w)} outfits={outfits} all={all} />
               ))}
               <button className="btn" onClick={() => go(`create/worn/${day}`)}>
                 <Plus />
@@ -276,19 +276,57 @@ function toWear(outfits: Outfit[], all: Garment[], h: History) {
     .map(({ o }) => o)
 }
 
-/** One thing worn that day */
-function Entry({ w, items }: { w: Worn; items: Garment[] }) {
+/** One thing worn that day. It leads to the item or the saved outfit, or can be saved as one. */
+function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits: Outfit[]; all: Garment[] }) {
+  const busy = useRef(false)
   const gone = w.items.length - items.length
   const shown = items.filter(slotOf)
+  const ids = shown.map((g) => g.id)
+  const saved = ids.length > 1 ? outfits.find((o) => key(present(o, all).map((g) => g.id)) === key(ids)) : undefined
+  const one = items.length === 1 ? items[0] : undefined
+  const to = one ? `garment/${one.id}` : saved && `outfit/${saved.id}`
+  const name = saved?.name ?? w.name
+  async function save() {
+    if (busy.current) return
+    busy.current = true
+    const taken = outfits.map((o) => o.name)
+    const occasions = sharedOccasions(shown)
+    await addOutfit({ name: w.name && !taken.includes(w.name) ? w.name : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
+  }
+  const about = (
+    <span className="worn-about">
+      <span>
+        {(one || name) && <b>{one ? title(one) : name}</b>}
+        {!one && <small>{items.map(title).join(', ')}</small>}
+        {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
+        {!to && shown.length > 0 && <small>Tap a piece to see it</small>}
+      </span>
+      {to && (
+        <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+          <path d="m9.500 5 7 7-7 7" />
+        </svg>
+      )}
+    </span>
+  )
   return (
     <div className="worn" style={tint(items)}>
-      {shown.length > 0 && <Board items={shown} />}
-      {w.name && <b>{w.name}</b>}
-      <p>
-        {items.map(title).join(', ')}
-        {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
-      </p>
-      <div className="duo even">
+      {to ? (
+        <button className="opens" onClick={() => go(to)}>
+          {shown.length > 0 && <Board items={shown} />}
+          {about}
+        </button>
+      ) : (
+        <>
+          {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
+          {about}
+        </>
+      )}
+      <div className="worn-acts">
+        {ids.length > 1 && !saved && (
+          <button className="btn main" onClick={save}>
+            Save outfit
+          </button>
+        )}
         <button className="btn" onClick={() => changeDay(w)}>
           Change date
         </button>

@@ -225,7 +225,8 @@ export function OutfitScreen({ id }: { id: string }) {
   useEffect(() => {
     scrollTo(0, 0)
   }, [id])
-  const leave = () => back(behind() === 'dress/show' ? 'dress/show' : 'outfits')
+  const from = behind()
+  const leave = () => back(from && ['dress/show', 'diary', 'diary/day'].includes(from) ? from : 'outfits')
   if (o === undefined || !all) return <Waiting title="" onBack={leave} />
   if (!o || o.deleted)
     return (
@@ -353,14 +354,6 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const [name, setName] = useState('')
   /** Looking for an item, for a row that is there or a new one */
   const [finding, setFinding] = useState<{ slot: Slot; row?: number } | null>(null)
-  const [hint, setHint] = useState(false)
-  const fade = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const explainLock = (on: boolean) => {
-    setHint(on)
-    clearTimeout(fade.current)
-    if (on) fade.current = setTimeout(() => setHint(false), 4000)
-  }
-  useEffect(() => () => clearTimeout(fade.current), [])
   /** Null follows the items, until the owner decides */
   const [chosen, setChosen] = useState<string[] | null>(null)
   // What it started with. Anything else is a change of the owner's.
@@ -525,7 +518,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
               onPick={(g) => setPicks((all) => all!.map((x) => (x.key === p.key ? { ...x, id: g } : x)))}
               locked={locked.includes(p.key)}
               onFind={() => setFinding({ slot: p.slot, row: p.key })}
-              onLock={() => (setLocked(toggle(locked, p.key)), explainLock(!locked.includes(p.key)))}
+              onLock={() => setLocked(toggle(locked, p.key))}
               onRemove={() => setPicks(rows.filter((x) => x !== p))}
             />
           )
@@ -582,11 +575,6 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
           </div>
         </div>
       </div>
-      {hint && (
-        <div className="update notice-bar" role="status">
-          <span>Surprise me will keep this and change the rest.</span>
-        </div>
-      )}
       {finding && (
         <FindWindow
           slot={finding.slot}
@@ -629,7 +617,7 @@ function Row({ label, low, items, picked, onPick, onFind, locked, onLock, onRemo
     <section className={low ? 'mix small' : 'mix'} aria-label={label}>
       <span className="mix-label">
         {label}
-        {locked && <em> · Kept</em>}
+        {locked && <em>Kept for Surprise me</em>}
       </span>
       <button className="mix-find" aria-label={`Find ${label.toLowerCase()}`} onClick={onFind}>
         <svg viewBox="0 0 24 24" className="line" aria-hidden="true">

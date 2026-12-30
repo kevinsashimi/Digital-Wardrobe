@@ -149,7 +149,15 @@ const checks = [
     await shot(page, 'dress-ai')
     await button(page, 'Add to Outfits').click()
     await button(page, 'Remove from Outfits').waitFor()
-    await page.getByText(/^Added “.+” to Wedding$/).waitFor() // the event in the owner's own words is recognised
+    // The event in the owner's own words is recognised.
+    const marks = await page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const all = await new Promise((r) => (db.transaction('outfits').objectStore('outfits').getAll().onsuccess = (e) => r(e.target.result)))
+      db.close()
+      return all.map((o) => o.occasions)
+    })
+    assert.deepEqual(marks, [['wedding']])
 
     // While the PC does something else, and calling it off
     pc.dress = { state: 'queued' }

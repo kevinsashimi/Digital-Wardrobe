@@ -175,10 +175,6 @@ figcaption { margin-top: 6px; color: var(--mute); }
 
 .update { position: fixed; inset: auto var(--side) calc(14px + var(--nav-low) + env(safe-area-inset-bottom)); z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 460px; margin-inline: auto; padding: 10px 10px 10px 18px; border-radius: 10px; background: var(--ink); color: var(--bg); }
 .update button { min-height: 44px; padding: 0 18px; border-radius: 7px; background: var(--bg); color: var(--ink); font-weight: 600; }
-.update .acts { flex: none; display: flex; gap: 6px; }
-.update .acts button { padding-inline: 14px; white-space: nowrap; }
-.notice-bar { bottom: calc(24px + var(--nav-low) + env(safe-area-inset-bottom)); }
-.has-update .notice-bar { bottom: calc(84px + var(--nav-low) + env(safe-area-inset-bottom)); }
 .has-update main { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
 
 @media (min-width: 760px) {
@@ -405,7 +401,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .why small { display: block; font-size: 14px; font-weight: 400; }
 .duo { display: grid; grid-template-columns: 1fr 1.45fr; gap: 10px; }
 .duo .btn { padding-inline: 12px; }
-.duo.even { grid-template-columns: 1fr 1fr; }
 .trio { display: grid; grid-template-columns: 1fr 50px 1.35fr; gap: 9px; }
 .trio .btn { padding-inline: 8px; white-space: nowrap; }
 .trio .keep { padding: 0; }
@@ -467,7 +462,9 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .mix { position: relative; height: 164px; background: #fff; color: #5b6779; border-top: 1px solid #d5dce7; overflow: hidden; }
 .mix.small { height: 116px; }
 .mix-label { position: absolute; z-index: 1; left: 14px; top: 9px; font-size: 14px; font-weight: 600; pointer-events: none; }
-.mix-label em { font-style: normal; }
+.mix-label { line-height: 1.25; }
+.mix.small .mix-find { bottom: 6px; }
+.mix-label em { display: block; width: 88px; font-size: 12.5px; font-style: normal; font-weight: 500; line-height: 1.2; }
 .mix-find { position: absolute; z-index: 1; left: 10px; bottom: 12px; display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 22px; background: #fffffff0; color: #23457c; box-shadow: 0 0 0 1.5px #d5dce7; font-size: 15px; font-weight: 600; }
 .mix-find svg { width: 20px; }
 .mix-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-inline: calc(50% - 74px); }
@@ -486,7 +483,7 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .own-label input { min-width: 0; min-height: 48px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--bg); }
 .create-empty { padding: 26px var(--side) 4px; color: var(--mute); }
 .create-foot { position: fixed; inset: auto 0 0; z-index: 4; padding: 12px var(--side) calc(14px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
-:root:has(.create-foot) { --nav-low: 126px; } /* messages stay above it */
+:root:has(.create-foot) { --nav-low: 126px; } /* the update bar stays above it */
 .create-foot > div { display: grid; gap: 10px; max-width: 700px; margin: auto; }
 .create-foot p { display: flex; align-items: center; gap: 11px; min-height: 42px; font-weight: 550; line-height: 1.3; }
 .create-foot .duo { grid-template-columns: 1fr 1.1fr; }
@@ -593,10 +590,15 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .months [aria-pressed=true] small { color: inherit; }
 .that { display: grid; gap: 12px; justify-items: start; padding-top: 18px; }
 .worn { width: 100%; padding: 12px; border-radius: 18px; }
-.worn .board { border-radius: 14px; }
-.worn b { display: block; margin: 11px 4px 0; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.worn p { margin: 6px 4px 12px; font-size: 15px; line-height: 1.4; color: light-dark(#3d4a60, #c3ccda); }
-.worn p small { display: block; }
+.worn .board { width: auto; max-width: 264px; margin-inline: auto; border-radius: 14px; }
+.opens { display: block; width: 100%; text-align: left; }
+.worn-about { display: flex; align-items: center; gap: 8px; margin: 10px 4px 12px; line-height: 1.35; }
+.worn-about > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.worn-about > svg { flex: none; width: 22px; opacity: .7; }
+.worn-about b { display: block; font-weight: 600; }
+.worn-about small { display: block; font-size: 15px; color: light-dark(#3d4a60, #c3ccda); }
+.worn-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.worn-acts .btn { padding-inline: 4px; font-size: 15px; white-space: nowrap; }
 .empty-day { justify-self: stretch; min-width: 0; margin-inline: calc(-1 * var(--side)); padding: 18px 0; background: var(--denim); color: var(--on-denim); }
 .empty-day h3 { margin: 0; padding-inline: var(--side); font-size: 20px; font-weight: 600; }
 .picks { display: flex; align-items: flex-start; gap: 11px; overflow-x: auto; scrollbar-width: none; padding: 13px var(--side) 0; }
@@ -724,7 +726,7 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
   .months { gap: 12px; }
   .months button { min-height: 84px; }
   .that { padding-top: 6px; }
-  .worn .board { max-width: 320px; margin-inline: auto; }
+  .worn .board { max-width: 320px; }
   .empty-day { margin-inline: 0; border-radius: 20px; }
   .picks button { width: 140px; }
   .looking-back { grid-column: 1 / -1; }

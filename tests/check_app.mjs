@@ -722,15 +722,17 @@ try {
     await button('Smart').click()
     await page.locator('.with .pills [aria-pressed=true]').getByText('Smart').waitFor()
     await button('Add to Outfits').click()
-    await page.getByText(/^Added “/).waitFor()
     await page.locator('.mine .outfit-card').waitFor()
-    // The heart lets go again, and Undo brings the same outfit back. After a change it asks first.
-    await button('Remove from Outfits').click()
-    await page.getByText(/^Removed “/).waitFor()
-    await button('Add to Outfits').waitFor()
-    assert.equal(await page.locator('.mine .outfit-card').count(), 0)
-    await button('Undo').click()
-    await page.locator('.mine .outfit-card').waitFor()
+    // The heart lets go again, and another tap brings the same outfit back. After a change it asks first.
+    const first = await page.locator('.mine .outfit-card b').innerText()
+    for (let i = 0; i < 2; i++) {
+      await button('Remove from Outfits').click()
+      await button('Add to Outfits').waitFor()
+      assert.equal(await page.locator('.mine .outfit-card').count(), 0)
+      await button('Add to Outfits').click()
+      await page.locator('.mine .outfit-card').getByText(first, { exact: true }).waitFor()
+    }
+    assert.equal(await page.locator('.update').count(), 0, 'nothing pops up')
     await page.locator('.mine .card-love').click()
     await page.locator('.mine .card-love.on').waitFor()
     await button('Remove from Outfits').click()
@@ -842,8 +844,7 @@ try {
     assert.equal(await page.locator('.create-more').getByRole('button', { name: /top/ }).count(), 0, 'no third top in the wardrobe')
     await addOne('Add shoes')
     await button('Lock top 2').click()
-    await page.getByText('Surprise me will keep this and change the rest.').waitFor()
-    await page.getByRole('region', { name: 'Top 2' }).getByText('Top 2 · Kept').waitFor()
+    await page.getByRole('region', { name: 'Top 2' }).getByText('Kept for Surprise me').waitFor()
     await button('Surprise me').click()
     await button('Save outfit').click()
     await page.getByText('· 3 items').waitFor()
@@ -1126,7 +1127,6 @@ try {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const nav = (name) => page.locator('.nav').getByRole('button', { name }).click()
     const day = (name) => page.locator('.cal').getByRole('button', { name })
-    const notice = page.locator('.notice-bar')
     await page.clock.install({ time: new Date('2026-12-30T07:55:00+08:00') })
     await page.goto(`${site}/test/#/diary`)
     await page.getByText('Add a few items to your wardrobe first').waitFor()
@@ -1162,25 +1162,25 @@ try {
     assert.deepEqual(await page.locator('.take [aria-pressed=true] b').allTextContents(), ['White Leather Trainers'])
     assert.equal(await take('Navy Polo').count(), 0)
     await button('Add to Diary').click()
-    await notice.getByText('Worn today').waitFor()
     await page.locator('.that .worn').waitFor()
     assert.equal(await page.locator('.worn .spot').count(), 3)
 
     // Another date: any past day, never a later one
-    await notice.getByRole('button', { name: 'Change date' }).click()
+    await page.locator('.worn').getByRole('button', { name: 'Change date' }).click()
     const dates = page.getByRole('dialog', { name: 'When did you wear it?' })
     assert(await dates.getByRole('button', { name: '31', exact: false }).last().isDisabled())
     await dates.getByRole('button', { name: 'Month before' }).click()
     await dates.getByRole('button', { name: 'Saturday 28 November' }).click()
-    await notice.getByText('Worn on 28 November').waitFor()
     await page.getByRole('heading', { name: 'November 2026' }).waitFor()
     await page.locator('.that').getByRole('heading', { name: 'Saturday 28 November' }).waitFor()
     await day('Saturday 28 November, recorded').waitFor()
 
-    // Delete, and Undo
-    await page.locator('.worn').getByRole('button', { name: 'Delete' }).click()
-    await page.getByText('What did you wear?').waitFor()
-    await notice.getByRole('button', { name: 'Undo' }).click()
+    // Delete asks first
+    const remove = async (answer) => {
+      await page.locator('.worn').getByRole('button', { name: 'Delete' }).click()
+      await page.getByRole('alertdialog', { name: 'Delete this from your diary?' }).getByRole('button', { name: answer }).click()
+    }
+    await remove('Cancel')
     await page.locator('.worn').waitFor()
 
     // An idea that is worn, from another page
@@ -1189,8 +1189,7 @@ try {
     await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click()
     await page.locator('.idea').getByRole('button', { name: 'Wearing' }).waitFor()
     await page.locator('.idea').getByRole('button', { name: 'Wearing' }).click()
-    await notice.getByRole('button', { name: 'Undo' }).click()
-    await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click()
+    await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click() // the tap before took it back
     const name = await page.locator('.outfit-card b').first().innerText()
     await nav('Diary')
     await page.locator('.that').getByRole('heading', { name: 'Today' }).waitFor() // opens on today again
@@ -1274,13 +1273,15 @@ try {
     await page.locator('.parts button').first().click()
     await page.locator('.item-worn').getByText('Worn twice, last today').waitFor()
     await page.locator('.item-worn').getByRole('button').click()
-    await notice.getByText('as part of an outfit').waitFor()
+    await page.locator('.that').getByRole('heading', { name: 'Today' }).waitFor() // its outfit is in the diary
+    await page.goBack()
+    await page.locator('.item-worn').waitFor()
     await page.goto(`${site}/test/#/garment/sample-03-03`)
     const own = page.locator('.item-worn')
     if (await own.getByText('Not worn yet').count()) {
       await own.getByRole('button', { name: 'Worn today' }).click()
       await own.getByText('Worn once, last today').waitFor()
-      await notice.getByRole('button', { name: 'Undo' }).click()
+      await own.getByRole('button', { name: 'Worn today' }).click()
       await own.getByText('Not worn yet').waitFor()
     }
 
@@ -1290,7 +1291,101 @@ try {
     await page.clock.runFor(17 * 3_600_000)
     await page.getByText('What are you wearing today?').waitFor()
     await day('Today').getByText('31').waitFor()
-    await day('Yesterday, recorded').waitFor()
+    await day('Yesterday, recorded').click()
+    await remove('Delete')
+    await page.getByText('What did you wear?').waitFor()
+    assert.equal(await page.locator('.update').count(), 0, 'nothing pops up')
+    await other.close()
+  })
+
+  await step('leads from a day to the item or the outfit and back, and saves what was worn', async () => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+    const page = await other.newPage()
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const card = page.locator('.worn')
+    const scrolled = () => page.evaluate(() => scrollY)
+    const sameDay = async (y) => {
+      await page.locator('.that').getByRole('heading', { name: /^Monday 1 June/ }).waitFor()
+      await page.waitForFunction((y) => Math.abs(scrollY - y) < 3, y)
+    }
+    const wear = async (...names) => {
+      await page.goto(`${site}/test/#/create/worn/2026-06-01`)
+      for (const name of names) {
+        await page.getByRole('searchbox').fill(name)
+        await page.locator('.take').getByRole('button', { name, exact: true }).click()
+      }
+      await button('Add to Diary').click()
+      await card.first().waitFor()
+    }
+    await page.goto(`${site}/test/#/settings`)
+    await button('Add sample items').click()
+    await page.getByRole('button', { name: /^Remove sample items/ }).waitFor({ timeout: 20_000 })
+
+    // One item: the picture and its name lead to it
+    await wear('Navy Polo')
+    assert.equal(await button('Save outfit').count(), 0, 'one item is not an outfit')
+    await page.evaluate(() => scrollTo(0, 260))
+    await page.waitForTimeout(150)
+    let y = await scrolled()
+    await card.locator('.opens').click()
+    await page.locator('.about h1').getByText('Navy Polo').waitFor()
+    const [head, below] = await Promise.all(['.about-head', '.item-worn'].map((c) => page.locator(c).boundingBox()))
+    assert(below.y >= head.y + head.height && head.width > 300, 'the page of the item keeps its layout')
+    await page.goBack()
+    await sameDay(y)
+    await card.locator('.opens').click()
+    await button('Back').click()
+    await sameDay(y)
+    await card.getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+
+    // Several, not saved: each piece leads to its item
+    await wear('Navy Polo', 'Beige Chinos', 'White Leather Trainers')
+    await card.getByRole('button', { name: 'See Beige Chinos' }).click()
+    await page.locator('.about h1').getByText('Beige Chinos').waitFor()
+    await page.goBack()
+    await card.getByText('Tap a piece to see it').waitFor()
+    await button('Save outfit').click()
+    await card.locator('.opens').waitFor()
+    assert.equal(await button('Save outfit').count(), 0, 'saved')
+    const name = await card.locator('.worn-about b').innerText()
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/day-saved.png` })
+    await page.evaluate(() => scrollTo(0, 300))
+    await page.waitForTimeout(150)
+    y = await scrolled()
+    await card.locator('.opens').click()
+    await page.getByRole('heading', { name, exact: true }).waitFor()
+    assert.equal(await page.locator('.parts li').count(), 3)
+    // Deeper, and all the way back
+    await page.locator('.parts button').first().click()
+    await page.locator('.item').waitFor()
+    await button('Back').click()
+    await page.locator('.parts').waitFor()
+    await button('Back').click()
+    await sameDay(y)
+
+    // From a day that was found by searching, Back goes there first and then to the search
+    await page.locator('.diary-find').getByRole('searchbox').fill('navy polo')
+    await page.locator('.day-list button').click()
+    await card.locator('.opens').click()
+    await page.locator('.parts').waitFor()
+    await button('Back').click()
+    await button('Back to “navy polo”').click()
+    await page.locator('.day-list button').waitFor()
+
+    // Changed since: then what was worn is not that outfit any more
+    await page.locator('.day-list button').click()
+    await card.locator('.opens').click()
+    await button('Edit').click()
+    await page.locator('.mix').first().waitFor()
+    await button('Remove shoes').click()
+    await button('Save outfit').click()
+    await page.getByText('· 2 items').waitFor()
+    await button('Back').click()
+    await button('Save outfit').waitFor()
+    assert.equal(await page.locator('.update').count(), 0, 'nothing pops up')
     await other.close()
   })
 
@@ -1310,7 +1405,7 @@ try {
       await page.goto(`${site}/test/#/outfits`)
       await page.locator('.dress-for').getByRole('button', { name: e }).click()
       await button('Add to Outfits').click()
-      await page.getByText(new RegExp(`^Added “.+” to ${e}$`)).waitFor()
+      await button('Remove from Outfits').waitFor()
     }
     await page.goto(`${site}/test/#/outfits`)
     await filters.getByRole('button', { name: 'Party' }).click()

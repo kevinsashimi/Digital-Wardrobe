@@ -4,9 +4,7 @@ import { ask } from './ask'
 import { addOutfit, bringBack, deleteOutfit } from './db'
 import { again, wishFor, type Plan } from './events'
 import { SLOTS, judge, key, newName, others, type Idea } from './match'
-import { labelName } from './labels'
 import type { Garment, Outfit } from './model'
-import { tell } from './notice'
 import { Heart, Turn } from './ui'
 import { WearButton, useHistory } from './Wearing'
 import { reminder } from './worn'
@@ -26,21 +24,34 @@ export const ids = (items: Garment[]) => items.map((g) => g.id)
 /** The outfit with these items, if it is saved */
 const savedAs = (items: Garment[], outfits: Outfit[]) => outfits.find((o) => key(o.items) === key(ids(items)))
 
+/** Outfits that the heart let go of, by their items, for when it is tapped again */
+const letGo = new Map<string, Outfit>()
+/** Those the owner has not touched since the heart saved them, with the time of that */
+const fresh = new Map<string, number>()
+
 /** The heart that keeps an idea, or lets go of it again. For an event, the outfit is marked for that alone. */
 function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?: string | null }) {
   const there = savedAs(idea.items, outfits)
   const busy = useRef(false)
+  const items = ids(idea.items)
   async function add() {
+    const before = letGo.get(key(items))
+    if (before) {
+      const same = fresh.get(before.id) === before.updated
+      const o = await bringBack(event && !before.occasions.includes(event) ? { ...before, occasions: [...before.occasions, event] } : before)
+      if (same) fresh.set(o.id, o.updated)
+      return
+    }
     const occasions = event ? [event] : idea.occasions
-    const o = await addOutfit({ name: newName(occasions, outfits.map((x) => x.name)), items: ids(idea.items), occasions })
-    tell({ text: event ? `Added “${o.name}” to ${labelName(event)}` : `Added “${o.name}”`, to: `outfit/${o.id}`, action: 'See' })
+    const o = await addOutfit({ name: newName(occasions, outfits.map((x) => x.name)), items, occasions })
+    fresh.set(o.id, o.updated)
   }
   async function remove(o: Outfit) {
     // Just saved by mistake: gone at once. Anything the owner has put work into is asked about.
-    const untouched = o.updated === o.created && !o.favourite && Date.now() - o.created < 3_600_000
+    const untouched = fresh.get(o.id) === o.updated && !o.favourite
     if (!untouched && !(await ask({ title: `Remove “${o.name}” from your outfits?`, text: 'The items and your diary stay as they are.', yes: 'Remove', danger: true }))) return
+    letGo.set(key(items), o)
     await deleteOutfit(o.id)
-    tell({ text: `Removed “${o.name}”`, actions: [['Undo', () => void bringBack(o)]] })
   }
   return (
     <button

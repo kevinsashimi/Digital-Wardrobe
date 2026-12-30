@@ -3,8 +3,7 @@ import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { askForMissing, db, fillIn, proposeFlatlay, setJob, setView } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
-import { LISTED, title, toFillIn, type Detail, type Garment, type ItemPicture, type Job } from './model'
-import { tell } from './notice'
+import { LISTED, toFillIn, type Detail, type Garment, type ItemPicture, type Job } from './model'
 import { AiError, drawFlatlay, seeDetails, tidy, type Seen } from './openai'
 import { PcError, forget, picture, send, status, type Pc } from './pc'
 
@@ -89,15 +88,12 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
     return void (await fillIn(g.id, Object.fromEntries(better)))
   }
   await fillIn(g.id, seen.details)
-  const now = await db.garments.get(g.id)
-  if (now && !now.deleted) tell({ text: `${title(now)} filled in`, to: `garment/${g.id}`, action: 'See' })
 }
 
 async function useFlatlay({ g, p }: Task, made: Blob) {
   const now = await db.garments.get(g.id)
   if (!now || now.deleted || !now.pictures.some((x) => x.full === p.full)) return
   await proposeFlatlay(g.id, made, p.full)
-  tell({ text: `Flat-lay ready for ${title(now)}`, to: `garment/${g.id}`, action: 'Check' })
 }
 
 // --- With an OpenAI key --------------------------------------------------------------------------

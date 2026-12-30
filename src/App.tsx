@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AskWindow } from './ask'
-import { tell, useNotice } from './notice'
 import { watchQueue } from './queue'
-import { go, useRoute } from './router'
+import { useRoute } from './router'
 import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
@@ -43,7 +42,6 @@ export function App() {
           <Waiting title="Wardrobe" patient />
         )}
       </Catch>
-      <NoticeBar />
       <UpdateBar />
       <DayWindow />
       <AskWindow />
@@ -88,31 +86,6 @@ function Screen() {
         <WardrobeScreen />
       )}
     </>
-  )
-}
-
-function NoticeBar() {
-  const n = useNotice()
-  const here = useRoute().join('/')
-  // Not needed by someone who is already looking at the item, and in the way while making an outfit
-  if (!n || (n.to && here.startsWith(n.to)) || here.startsWith('create')) return null
-  return (
-    <div className="update notice-bar" role="status">
-      <span>{n.text}</span>
-      <span className="acts">
-        {(n.actions ?? [[n.action!, () => go(n.to!)] as const]).map(([label, act]) => (
-          <button
-            key={label}
-            onClick={() => {
-              tell(null)
-              act()
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </span>
-    </div>
   )
 }
 

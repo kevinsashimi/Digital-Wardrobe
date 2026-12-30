@@ -154,7 +154,8 @@ function share([l, t, w, h]: Spot, n: number, layered: boolean): Spot[] {
 }
 const LAYERS: Slot[] = ['bottom', 'piece', 'outer', 'top', 'bag', 'shoes', 'extra']
 
-export function Board({ items, fixed, onSwap, fresh }: { items: Garment[]; fixed?: string; onSwap?: (g: Garment) => void; fresh?: string }) {
+export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]; fixed?: string; onSwap?: (g: Garment) => void; onSee?: (g: Garment) => void; fresh?: string }) {
+  const tap = onSwap ?? onSee
   const at = regions(items.map((g) => slotOf(g)!))
   return (
     <span className="board">
@@ -169,14 +170,16 @@ export function Board({ items, fixed, onSwap, fresh }: { items: Garment[]; fixed
           const style = { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }
           const over = layered && kind.length === 2 && i === 1
           const look = `spot${over ? ' over' : ''}${g.id === fresh ? ' pop' : ''}`
-          return onSwap && g.id !== fixed ? (
-            <button key={g.id} type="button" className={look} data-slot={s} style={style} aria-label={`Swap ${title(g)}`} onClick={() => onSwap(g)}>
+          return tap && g.id !== fixed ? (
+            <button key={g.id} type="button" className={look} data-slot={s} style={style} aria-label={`${onSwap ? 'Swap' : 'See'} ${title(g)}`} onClick={() => tap(g)}>
               <Piece g={g} over={over} />
-              <i>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9h14l-4-4M20 15H6l4 4" />
-                </svg>
-              </i>
+              {onSwap && (
+                <i>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 9h14l-4-4M20 15H6l4 4" />
+                  </svg>
+                </i>
+              )}
             </button>
           ) : (
             <span key={g.id} className={look} style={style}>

@@ -197,8 +197,12 @@ export async function addOutfit(o: Pick<Outfit, 'name' | 'items' | 'occasions'>)
 export const editOutfit = (id: string, change: Partial<Pick<Outfit, 'name' | 'items' | 'occasions' | 'favourite'>>) =>
   db.outfits.update(id, { ...change, updated: Date.now() })
 export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
-/** For Undo */
-export const bringBack = (o: Outfit) => db.outfits.put({ ...o, updated: Date.now() })
+/** One that was deleted, just as it was */
+export async function bringBack(o: Outfit): Promise<Outfit> {
+  const back = { ...o, deleted: null, updated: Date.now() }
+  await inTime(Promise.resolve(db.outfits.put(back)), 20_000, 'saving')
+  return back
+}
 
 // --- Diary ---
 
@@ -211,8 +215,6 @@ export async function addWorn(w: Pick<Worn, 'day' | 'items' | 'name'>): Promise<
   return made
 }
 export const moveWorn = (id: string, day: string) => db.worn.update(id, { day, updated: Date.now() })
-/** For Undo */
-export const bringBackWorn = (w: Worn) => db.worn.put({ ...w, updated: Date.now() })
 export const deleteWorn = (id: string) => db.worn.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
 
 // --- Duplicates ---
