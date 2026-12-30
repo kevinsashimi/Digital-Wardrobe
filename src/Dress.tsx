@@ -4,14 +4,17 @@ import { liveGarments, liveOutfits } from './db'
 import { hasAi, useDevice } from './device'
 import { askAi, choose, stop, useDress } from './dressing'
 import { EVENTS, SKIES, guess, planOutfits, type EventName, type Plan, type Sky } from './events'
-import { Keep, Reel, swap } from './Idea'
+import { Act, Reel, swap } from './Idea'
 import type { Idea } from './match'
+import { labelOfEvent } from './labels'
 import type { Garment } from './model'
 import { back, behind, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Spark, useWide } from './ui'
+import { useHistory } from './Wearing'
 import { WISH_LENGTH } from './wish'
+import { byWear } from './worn'
 
 const EVENT_ICON: Record<EventName, ReactNode> = {
   wedding: <><circle cx="8.5" cy="14.5" r="5" /><circle cx="15.5" cy="14.5" r="5" /><path d="M7 4.500h3L8.500 7Z" /></>,
@@ -239,9 +242,9 @@ function Looks({ all, ai, wide }: { all: Garment[]; ai: boolean; wide: boolean }
                 </div>
               )}
               {d.ai.is === 'done' ? (
-                <Results all={all} given={d.ai.ideas} deal={d.ai} onAgain={() => askAi(all)} />
+                <Results all={all} given={d.ai.ideas} event={icon} deal={d.ai} onAgain={() => askAi(all)} />
               ) : (
-                event && <Results all={all} plan={{ event, sky: d.sky, rain: d.rain, inside: d.inside }} seed={d.seed} onAgain={() => choose({ seed: d.seed + 1 })} />
+                event && <Results all={all} event={event} plan={{ event, sky: d.sky, rain: d.rain, inside: d.inside }} seed={d.seed} onAgain={() => choose({ seed: d.seed + 1 })} />
               )}
               {ai && d.ai.is === 'off' && (
                 <section className="second">
@@ -264,12 +267,13 @@ function Looks({ all, ai, wide }: { all: Garment[]; ai: boolean; wide: boolean }
 }
 
 /** Ideas from the AI are given. Those from the app's own rules are made here. */
-function Results({ all, given, plan, seed = 0, deal, onAgain }: { all: Garment[]; given?: Idea[]; plan?: Plan; seed?: number; deal?: unknown; onAgain: () => void }) {
+function Results({ all, given, event, plan, seed = 0, deal, onAgain }: { all: Garment[]; given?: Idea[]; event?: EventName | null; plan?: Plan; seed?: number; deal?: unknown; onAgain: () => void }) {
   const outfits = useStored(liveOutfits)
+  const history = useHistory()
   const reel = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
   const [fresh, setFresh] = useState<string>()
-  const made = useMemo(() => given ?? planOutfits(all, plan!, { seed }), [deal, JSON.stringify(plan), seed, all.length])
+  const made = useMemo(() => given ?? (history ? planOutfits(all, plan!, { seed, tilt: byWear(history) }) : []), [!!history, deal, JSON.stringify(plan), seed, all.length])
   const [mine, setMine] = useState({ made, ideas: made })
   // New ideas replace those that were changed by hand.
   const ideas = mine.made === made ? mine.ideas : made
@@ -278,7 +282,7 @@ function Results({ all, given, plan, seed = 0, deal, onAgain }: { all: Garment[]
     setFresh(undefined)
     reel.current?.scrollTo({ left: 0, behavior: 'instant' })
   }, [made])
-  if (!outfits) return null
+  if (!outfits || !history) return null
   const idea = ideas[Math.min(at, ideas.length - 1)] as Idea | undefined
   if (!idea)
     return (
@@ -307,13 +311,12 @@ function Results({ all, given, plan, seed = 0, deal, onAgain }: { all: Garment[]
           setFresh(next.items.find((x) => !ideas[i].items.includes(x))?.id)
         }}
       />
-      <div className="duo">
+      <Act idea={idea} outfits={outfits} event={event && labelOfEvent(event)}>
         <button className="btn" onClick={onAgain}>
           {given ? <Spark /> : <Chance />}
           {given ? 'Ask again' : 'Shuffle'}
         </button>
-        <Keep idea={idea} outfits={outfits} />
-      </div>
+      </Act>
     </section>
   )
 }

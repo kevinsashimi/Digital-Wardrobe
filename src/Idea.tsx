@@ -1,11 +1,15 @@
-import type { RefObject } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { Board, Dots } from './Board'
-import { addOutfit } from './db'
+import { ask } from './ask'
+import { addOutfit, bringBack, deleteOutfit } from './db'
 import { again, wishFor, type Plan } from './events'
 import { SLOTS, judge, key, newName, others, type Idea } from './match'
+import { labelName } from './labels'
 import type { Garment, Outfit } from './model'
 import { tell } from './notice'
 import { Heart, Turn } from './ui'
+import { WearButton, useHistory } from './Wearing'
+import { reminder } from './worn'
 
 /** Changes one piece of an idea. Going on gives the next best, and in the end the first again. */
 export function swap(idea: Idea & { tried?: string[] }, out: Garment, wardrobe: Garment[], plan?: Plan): (Idea & { tried?: string[] }) | null {
@@ -19,19 +23,55 @@ export function swap(idea: Idea & { tried?: string[] }, out: Garment, wardrobe: 
 
 export const ids = (items: Garment[]) => items.map((g) => g.id)
 
-/** Saves an idea as an outfit, unless there is one like it. */
-export function Keep({ idea, outfits }: { idea: Idea; outfits: Outfit[] }) {
-  const there = outfits.some((o) => key(o.items) === key(ids(idea.items)))
+/** The outfit with these items, if it is saved */
+const savedAs = (items: Garment[], outfits: Outfit[]) => outfits.find((o) => key(o.items) === key(ids(items)))
+
+/** The heart that keeps an idea, or lets go of it again. For an event, the outfit is marked for that alone. */
+function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?: string | null }) {
+  const there = savedAs(idea.items, outfits)
+  const busy = useRef(false)
   async function add() {
-    const o = await addOutfit({ name: newName(idea.occasions, outfits.map((x) => x.name)), items: ids(idea.items), occasions: idea.occasions })
-    tell({ text: `Added “${o.name}”`, to: `outfit/${o.id}`, action: 'See' })
+    const occasions = event ? [event] : idea.occasions
+    const o = await addOutfit({ name: newName(occasions, outfits.map((x) => x.name)), items: ids(idea.items), occasions })
+    tell({ text: event ? `Added “${o.name}” to ${labelName(event)}` : `Added “${o.name}”`, to: `outfit/${o.id}`, action: 'See' })
+  }
+  async function remove(o: Outfit) {
+    // Just saved by mistake: gone at once. Anything the owner has put work into is asked about.
+    const untouched = o.updated === o.created && !o.favourite && Date.now() - o.created < 3_600_000
+    if (!untouched && !(await ask({ title: `Remove “${o.name}” from your outfits?`, text: 'The items and your diary stay as they are.', yes: 'Remove', danger: true }))) return
+    await deleteOutfit(o.id)
+    tell({ text: `Removed “${o.name}”`, actions: [['Undo', () => void bringBack(o)]] })
   }
   return (
-    <button className={there ? 'btn kept' : 'btn main'} disabled={there} onClick={add}>
-      <Heart full={there} />
-      {there ? 'Saved' : 'Add to Outfits'}
+    <button
+      className={there ? 'btn keep on' : 'btn keep'}
+      aria-pressed={!!there}
+      aria-label={there ? 'Remove from Outfits' : 'Add to Outfits'}
+      onClick={async () => {
+        if (busy.current) return
+        busy.current = true
+        await (there ? remove(there) : add()).finally(() => (busy.current = false))
+      }}
+    >
+      <Heart full={!!there} />
     </button>
   )
+}
+
+/** What can be done with an idea: another one, keep it, wear it */
+export const Act = ({ idea, outfits, event, children }: { idea: Idea; outfits: Outfit[]; event?: string | null; children: ReactNode }) => (
+  <div className="trio">
+    {children}
+    <Keep idea={idea} outfits={outfits} event={event} />
+    <WearButton items={idea.items} name={savedAs(idea.items, outfits)?.name ?? ''} />
+  </div>
+)
+
+/** Why now may be the time for it */
+export function Reminder({ items }: { items: Garment[] }) {
+  const h = useHistory()
+  const text = h && reminder(items, h)
+  return text ? <p className="nudge">{text}</p> : null
 }
 
 export const missingText = (idea: Idea) =>
@@ -64,6 +104,7 @@ export function Reel({ ref, ideas, at, onAt, fixed, fresh, onSwap }: { ref: RefO
                   {o.missing.length > 0 && <small>{missingText(o)}</small>}
                 </span>
               </p>
+              <Reminder items={o.items} />
             </div>
           ))}
         </div>

@@ -161,8 +161,8 @@ change. That is why step 5 is not optional.
 | Record | Main fields |
 |---|---|
 | Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, pictures in the owner's order (photos, up to 8, and a flat-lay for each front or back view), new flat-lays to check, flat-lay status, favourite, created, updated, deleted |
-| Outfit | id, name, garment ids, occasion, created, updated, deleted |
-| Wear log | id, date, garment ids, outfit id if saved, updated, deleted |
+| Outfit | id, name, garment ids, occasions, favourite, created, updated, deleted |
+| Diary entry | id, day, garment ids, name of the outfit at the time, created, updated, deleted |
 | Feedback | id, garment ids, like or dislike, date, updated, deleted |
 | Trip | id, name, dates, occasions, expected weather, outfit per day, packed items, created, updated, deleted |
 | Settings | preferences, last backup date |
@@ -174,8 +174,7 @@ queued, working or failed.
 
 ## Outfits as built
 
-Two main screens, Wardrobe and Outfits, with a + between them for photos and new
-outfits. The bar is at the bottom of a phone and at the top of anything wider.
+Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outfits. The bar is at the bottom of a phone and at the top of anything wider.
 
 - **On an item**: whole outfits around it. Swipe for the next, tap a piece to swap
   only that one, save the good ones. Outfits it is in already are listed below.
@@ -208,8 +207,20 @@ outfits. The bar is at the bottom of a phone and at the top of anything wider.
   the app is closed meanwhile, the changes are kept on the device for 14 days. Pictures,
   answers from the AI and new items that are being sorted are saved at once.
 
+- **Diary** (`src/Diary.tsx`, `src/worn.ts`): the month with a small picture of each day,
+  and one day below it, or beside it where there is room. "Wear this" on any outfit and
+  "Worn today" on an item record it for today, and the day can be changed. An entry keeps
+  its own list of items, so it stays right when the outfit changes. Suggestions avoid the
+  same outfit for two weeks, rest tops for three days, and bring back what was not worn for
+  two months. Nothing is called "not worn" before the diary has been kept for three months.
+- **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and
+  the owner's own words. From Dress me for…, an outfit gets that event alone. An own one
+  lasts as long as an outfit has it.
+- **Outfit suggestions** can be turned off for a device. Then ideas are shown only when
+  asked for.
+
 Not built yet: weather from a forecast, learning from ideas that were turned down,
-what was worn when.
+reminders to fill in the diary, photos of what was worn.
 
 ## Outfit picker
 

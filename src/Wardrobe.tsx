@@ -17,6 +17,8 @@ import { misfiled } from './misfiled'
 import { finds, wordsOf } from './search'
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
+import { useHistory } from './Wearing'
+import { notWornLately, type History } from './worn'
 
 interface View {
   category: Category | null
@@ -30,7 +32,7 @@ interface View {
   materials: Material[]
   /** Tag keys */
   tags: string[]
-  only: 'all' | 'favourites' | 'details' | 'review' | 'misfiled'
+  only: 'all' | 'favourites' | 'details' | 'review' | 'misfiled' | 'unworn'
   /** What was typed in the search field */
   find: string
 }
@@ -46,7 +48,8 @@ export function showTag(key: string) {
   lastScroll = 0
 }
 
-function matches(g: Garment, v: View) {
+function matches(g: Garment, v: View, h: History | null) {
+  if (v.only === 'unworn' && !(h && notWornLately(g, h))) return false
   if (v.only === 'favourites' && !g.favourite) return false
   if (v.only === 'details' && !needsDetails(g)) return false
   if (v.only === 'review' && !g.pending.length) return false
@@ -68,6 +71,7 @@ export function WardrobeScreen() {
   const online = useOnline()
   const pcProblem = usePcProblem()
   const due = useStored(backupDue)
+  const history = useHistory()
   const tags = useTags()?.filter((t) => t.count > 0)
   const [picked, setView] = useState(lastView)
   const types = picked.category
@@ -89,8 +93,8 @@ export function WardrobeScreen() {
 
   const change = (part: Partial<View>) => setView((lastView = { ...view, ...part }))
   const shown = useMemo(
-    () => (all ?? []).filter((g) => matches(g, view)).sort((a, b) => b.created - a.created),
-    [all, JSON.stringify(view)],
+    () => (all ?? []).filter((g) => matches(g, view, history)).sort((a, b) => b.created - a.created),
+    [all, history, JSON.stringify(view)],
   )
 
   const loaded = !!all
@@ -109,6 +113,7 @@ export function WardrobeScreen() {
   const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
   const review = all.filter((g) => g.pending.length).length
   const odd = all.filter(misfiled)
+  const unworn = history ? all.filter((g) => notWornLately(g, history)).length : 0
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
@@ -238,6 +243,7 @@ export function WardrobeScreen() {
                   ['details', `Missing details (${incomplete})`],
                   ['review', `Flat-lay to check (${review})`],
                   ...(odd.length || view.only === 'misfiled' ? [['misfiled', `Category to check (${odd.length})`] as ['misfiled', string]] : []),
+                  ...(unworn || view.only === 'unworn' ? [['unworn', `Not worn lately (${unworn})`] as ['unworn', string]] : []),
                 ]}
                 chosen={[view.only as Exclude<View['only'], 'all'>]}
                 onToggle={(o) => change({ only: view.only === o ? 'all' : o })}

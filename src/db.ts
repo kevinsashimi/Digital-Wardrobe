@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import {
   DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, nameCase, pairId, photosOf, tagKey, toFillIn, toRenew,
-  type Apart, type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View,
+  type Apart, type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import { inTime } from './time'
@@ -13,6 +13,8 @@ class WardrobeDB extends Dexie {
   /** Tags the owner has made. Kept apart from the clothes, so that one nobody wears yet is not lost. */
   tags!: Table<{ key: string; name: string }, string>
   outfits!: Table<Outfit, string>
+  /** The diary */
+  worn!: Table<Worn, string>
   /** Pairs that the owner has said are not duplicates */
   apart!: Table<Apart, string>
   /** Settings for this device only, the AI key included. Never part of a backup. */
@@ -86,6 +88,7 @@ class WardrobeDB extends Dexie {
           g.material ??= null
         }),
       )
+    this.version(13).stores({ worn: 'id, day' })
   }
 }
 
@@ -194,6 +197,23 @@ export async function addOutfit(o: Pick<Outfit, 'name' | 'items' | 'occasions'>)
 export const editOutfit = (id: string, change: Partial<Pick<Outfit, 'name' | 'items' | 'occasions' | 'favourite'>>) =>
   db.outfits.update(id, { ...change, updated: Date.now() })
 export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
+/** For Undo */
+export const bringBack = (o: Outfit) => db.outfits.put({ ...o, updated: Date.now() })
+
+// --- Diary ---
+
+export const liveWorn = async () => (await db.worn.filter((w) => !w.deleted).toArray()).sort((a, b) => b.day.localeCompare(a.day) || a.created - b.created)
+
+export async function addWorn(w: Pick<Worn, 'day' | 'items' | 'name'>): Promise<Worn> {
+  const now = Date.now()
+  const made: Worn = { ...w, id: crypto.randomUUID(), created: now, updated: now, deleted: null }
+  await inTime(Promise.resolve(db.worn.add(made)), 20_000, 'saving')
+  return made
+}
+export const moveWorn = (id: string, day: string) => db.worn.update(id, { day, updated: Date.now() })
+/** For Undo */
+export const bringBackWorn = (w: Worn) => db.worn.put({ ...w, updated: Date.now() })
+export const deleteWorn = (id: string) => db.worn.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
 
 // --- Duplicates ---
 

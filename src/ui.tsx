@@ -238,3 +238,18 @@ export function explain(e: unknown): string {
   }
   return 'Something went wrong.'
 }
+
+export const Tick = () => (
+  <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+    <path d="m5.500 12.500 4.200 4.200L18.500 8" />
+  </svg>
+)
+
+/** To the month or year before or after */
+export const Arrow = ({ label, next = false, disabled, onClick }: { label: string; next?: boolean; disabled?: boolean; onClick: () => void }) => (
+  <button className="icon" aria-label={label} disabled={disabled} onClick={onClick}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={next ? 'm9.500 5 7 7-7 7' : 'm14.500 5-7 7 7 7'} />
+    </svg>
+  </button>
+)

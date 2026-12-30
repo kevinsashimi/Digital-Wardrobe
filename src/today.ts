@@ -1,5 +1,6 @@
 // When "An idea for today" gives way to a new one: each time the app is opened, after an hour away, and at midnight.
 import { useSyncExternalStore } from 'react'
+import { dayOf } from './worn'
 
 const HOUR = 3_600_000
 const KEY = `wardrobe-ideas-${__CHANNEL__}`
@@ -64,3 +65,10 @@ export const useVisit = () =>
     (f) => (listeners.add(f), () => listeners.delete(f)),
     () => visit,
   )
+/** The day where the owner is, as 2026-12-31. Changes at midnight. */
+export const useToday = () =>
+  useSyncExternalStore(
+    (f) => (listeners.add(f), () => listeners.delete(f)),
+    () => dayOf(),
+  )
+export const currentVisit = () => visit

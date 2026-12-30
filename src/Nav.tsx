@@ -1,11 +1,12 @@
 import { useRef } from 'react'
 import { addPhotos, useAdding } from './adding'
 import { choose, type Option } from './ask'
+import { showToday } from './diary'
 import { go } from './router'
 import { canTakePhotos } from './ui'
 
 /** The way between the main screens, and the + that adds to them. At the bottom of a phone, at the top of anything wider. */
-export function Nav({ on }: { on: 'wardrobe' | 'outfits' }) {
+export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' }) {
   const { progress } = useAdding()
   const input = useRef<HTMLInputElement>(null)
 
@@ -33,11 +34,6 @@ export function Nav({ on }: { on: 'wardrobe' | 'outfits' }) {
         </svg>
         Wardrobe
       </button>
-      <button className="plus" aria-label="Add" disabled={!!progress} onClick={plus}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
       <button aria-current={on === 'outfits' ? 'page' : undefined} onClick={() => go('outfits')}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="3.500" y="4" width="7.500" height="9" rx="1.500" />
@@ -46,6 +42,18 @@ export function Nav({ on }: { on: 'wardrobe' | 'outfits' }) {
           <rect x="3.500" y="16" width="7.500" height="4" rx="1.500" />
         </svg>
         Outfits
+      </button>
+      <button aria-current={on === 'diary' ? 'page' : undefined} onClick={() => (showToday(), go('diary'))}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="5.500" width="16" height="14.500" rx="2.500" />
+          <path d="M4 10h16M8.500 3v4M15.500 3v4M9 15l2.200 2.200L15.500 13" />
+        </svg>
+        Diary
+      </button>
+      <button className="plus" aria-label="Add" disabled={!!progress} onClick={plus}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
       </button>
       <input
         ref={input}

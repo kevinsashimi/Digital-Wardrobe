@@ -148,7 +148,8 @@ const checks = [
     assert.equal(pc.jobs.size, 0, 'nothing stays on the PC')
     await shot(page, 'dress-ai')
     await button(page, 'Add to Outfits').click()
-    await button(page, 'Saved').waitFor()
+    await button(page, 'Remove from Outfits').waitFor()
+    await page.getByText(/^Added “.+” to Wedding$/).waitFor() // the event in the owner's own words is recognised
 
     // While the PC does something else, and calling it off
     pc.dress = { state: 'queued' }

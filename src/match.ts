@@ -161,6 +161,9 @@ export interface Wish {
   rate: (items: Garment[]) => number
 }
 
+/** Points on top of everything else, for what has nothing to do with looks: when it was worn last */
+export type Tilt = (items: Garment[]) => number
+
 /** The same numbers for the same seed, so an idea can be made again */
 export function dice(seed: number) {
   let a = seed | 0
@@ -186,10 +189,10 @@ export const key = (ids: string[]) => [...ids].sort().join()
  */
 export function suggest(
   wardrobe: Garment[],
-  { around, occasion, count = 5, seed = 1, skip = [], wish }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish } = {},
+  { around, occasion, count = 5, seed = 1, skip = [], wish, tilt }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish; tilt?: Tilt } = {},
 ): Idea[] {
   const random = dice(seed)
-  const value = (items: Garment[]) => judge(items).score + (wish?.rate(items) ?? 0)
+  const value = (items: Garment[]) => judge(items).score + (wish?.rate(items) ?? 0) + (tilt?.(items) ?? 0)
   const fixed = around && slotOf(around)
   if (around && !fixed) return []
   const usable = wardrobe.filter((g) => slotOf(g) && (wish?.allow?.(g) ?? true) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
@@ -280,15 +283,26 @@ const NAMES: Partial<Record<Occasion, string[]>> = {
   casual: ['Weekend Coffee', 'Market Run', 'Sunday Stroll', 'Slow Saturday', 'Coffee Date', 'Around Town'],
 }
 /** A name to start from. Never one that is taken. */
-export function newName(occasions: Occasion[], taken: string[], random = Math.random) {
+const EVENT_NAMES: Record<string, string[]> = {
+  wedding: ['Guest of Honour', 'The Big Day', 'Happily Ever After'],
+  party: ['Party People', 'Night Out', 'Good Company', 'After Dark'],
+  dinner: ['Dinner Plans', 'Table for Two', 'Second Helping'],
+  date: ['Date Night', 'Table for Two', 'Butterflies'],
+  interview: ['First Impression', 'Dream Job', 'Big Interview'],
+  family: ['Family Gathering', 'Sunday Lunch', 'All Together'],
+  festive: ['Festive Cheer', 'Holiday Best', 'Season of Joy'],
+  funeral: ['Quiet Respect', 'In Memory'],
+  travel: ['Long Flight', 'On the Road', 'Window Seat'],
+}
+export function newName(occasions: string[], taken: string[], random = Math.random) {
   const used = new Set(taken.map(brandKey))
-  const free = occasions.flatMap((o) => NAMES[o] ?? []).filter((n) => !used.has(brandKey(n)))
+  const free = occasions.flatMap((o) => NAMES[o as Occasion] ?? EVENT_NAMES[o] ?? []).filter((n) => !used.has(brandKey(n)))
   if (free.length) return free[Math.floor(random() * Math.min(free.length, 4))]
   for (let n = 1; ; n++) if (!used.has(brandKey(`Outfit ${n}`))) return `Outfit ${n}`
 }
 
 /** Ideas that were not shown lately. When there are too few of those, the ones shown longest ago come next. */
-export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null }): Idea[] {
+export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null; tilt?: Tilt }): Idea[] {
   const keyOf = (o: Idea) => key(o.items.map((g) => g.id))
   const fresh = suggest(wardrobe, { ...rest, count, skip: [...skip, ...shown] })
   if (fresh.length >= count) return fresh

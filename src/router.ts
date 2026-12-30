@@ -77,8 +77,8 @@ export const back = (path: string) =>
     if (behind >= 0) history.go(behind - trail().length)
     else goInstead(path)
   })
-/** From an item to where it was opened: the duplicates or an outfit, or else the wardrobe */
+/** From an item to where it was opened: the duplicates, an outfit or the diary, or else the wardrobe */
 export const leaveItem = () => {
   const from = trail().findLast((p) => !p.startsWith('garment/'))
-  back(from && /^(duplicates$|outfits$|outfit\/)/.test(from) ? from : '')
+  back(from && /^(duplicates$|outfits$|diary$|outfit\/)/.test(from) ? from : '')
 }

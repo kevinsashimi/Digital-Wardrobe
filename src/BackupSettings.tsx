@@ -141,6 +141,7 @@ function say(o: Outcome): string {
     o.changed && `${items(o.changed)} updated`,
     o.removed && `${items(o.removed)} removed`,
     o.outfits && (o.outfits === 1 ? '1 outfit changed' : `${o.outfits} outfits changed`),
+    o.diary && (o.diary === 1 ? '1 diary entry changed' : `${o.diary} diary entries changed`),
   ].filter(Boolean)
   return parts.length ? `Done: ${parts.join(', ')}.` : 'Everything in the backup was already here.'
 }

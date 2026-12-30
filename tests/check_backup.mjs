@@ -87,10 +87,13 @@ const checks = [
       db.close()
     })
     await phone.goto(`${url}#/create`)
+    await phone.getByLabel('Name', { exact: true }).fill('Weekend')
+    await button(phone, 'More occasions, or your own').click()
+    await phone.getByLabel('Your own occasion').fill('church')
     await button(phone, 'Save outfit').click()
-    await phone.getByRole('dialog').getByLabel('Name').fill('Weekend')
-    await phone.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
     await phone.getByRole('heading', { name: 'Weekend' }).waitFor()
+    await button(phone, 'Wear this').click()
+    await phone.getByText('Worn today').waitFor()
     const file = await save(phone)
     await shot(phone, 'backup-done')
     const report = python('import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(len(z.namelist()))', file)
@@ -102,7 +105,7 @@ const checks = [
       await ipad.getByText('3 items', { exact: true }).waitFor()
       await shot(ipad, 'backup-open')
       await button(ipad, 'Merge').click()
-      await ipad.getByText('Done: 3 items added, 1 outfit changed.').waitFor()
+      await ipad.getByText('Done: 3 items added, 1 outfit changed, 1 diary entry changed.').waitFor()
       await home(ipad, 3)
       assert.deepEqual(await names(ipad), ['Bottoms', 'Navy tee', 'Shoes'])
       await ipad.waitForFunction(() => [...document.querySelectorAll('.pic img')].filter((i) => i.naturalWidth).length === 3)
@@ -113,6 +116,10 @@ const checks = [
       await ipad.goto(`${url}#/outfits`)
       await ipad.locator('.outfit-card').getByText('Weekend').waitFor()
       assert.equal(await ipad.locator('.outfit-card .spot').count(), 3)
+      assert.match(await ipad.locator('.outfit-card small').innerText(), /Church$/)
+      await ipad.goto(`${url}#/diary`)
+      await ipad.locator('.worn b').getByText('Weekend').waitFor()
+      assert.equal(await ipad.locator('.worn .spot').count(), 3)
       await ipad.goto(`${url}#/tags`)
       await ipad.locator('.tag-list').getByText('Gift').waitFor()
       await ipad.locator('.tag-list').getByText('Lent out').waitFor()
@@ -238,9 +245,9 @@ const checks = [
         const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
         const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
         const all = (store) => new Promise((r) => (db.transaction(store).objectStore(store).getAll().onsuccess = (e) => r(e.target.result)))
-        const [garments, images, outfits, tags] = await Promise.all(['garments', 'images', 'outfits', 'tags'].map(all))
+        const [garments, images, outfits, tags, worn] = await Promise.all(['garments', 'images', 'outfits', 'tags', 'worn'].map(all))
         db.close()
-        return { garments, images: images.length, outfits, tags: tags.length }
+        return { garments, images: images.length, outfits, tags: tags.length, worn: worn.map((w) => [w.id, w.items]) }
       })
     const before = await stored()
     await page.goto(`${url}#/settings`)
@@ -283,7 +290,8 @@ const checks = [
     await page.evaluate(async (own) => {
       const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
       const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
-      const t = db.transaction('outfits', 'readwrite')
+      const t = db.transaction(['outfits', 'worn'], 'readwrite')
+      for (const [id, items] of [['w-mixed', [own, 'sample-09-06']], ['w-samples', ['sample-01-01']]]) t.objectStore('worn').put({ id, day: '2026-11-02', items, name: '', created: 5, updated: 5, deleted: null })
       t.objectStore('outfits').put({ id: 'mixed', name: 'Mixed', items: [own, 'sample-09-06', 'sample-12-07'], occasions: [], favourite: false, created: 5, updated: 5, deleted: null })
       t.objectStore('outfits').put({ id: 'samples-only', name: 'Samples', items: ['sample-01-01', 'sample-09-06'], occasions: [], favourite: false, created: 5, updated: 5, deleted: null })
       await new Promise((r) => (t.oncomplete = r))
@@ -292,6 +300,7 @@ const checks = [
     const kept = JSON.parse(python("import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.read('data.json').decode() if not any('sample' in n for n in z.namelist()) else '{}')", await save(page)))
     assert.equal(kept.garments.length, 2, 'backups leave samples out')
     assert.deepEqual(kept.outfits.find((o) => o.id === 'mixed').items, [own])
+    assert.deepEqual(kept.worn.map((w) => [w.id, w.items]), [['w-mixed', [own]]])
     assert(!kept.outfits.some((o) => o.id === 'samples-only') && !JSON.stringify(kept).includes('sample-'))
 
     await page.goto(`${url}#/settings`)
@@ -304,6 +313,7 @@ const checks = [
     assert.equal(after.images, before.images)
     assert.equal(after.tags, before.tags)
     assert.deepEqual(after.outfits.map((o) => [o.id, o.items]), [['mixed', [own]]])
+    assert.deepEqual(after.worn, [['w-mixed', [own]]])
   }],
   ['refuses bad files, and changes nothing', async (box) => {
     const page = await start(box)
@@ -327,6 +337,7 @@ files['manifest.json']=json.dumps(m);files['data.json']=json.dumps(d)
       [put('photo.zip', Buffer.from('just some text')), 'This is not a wardrobe backup'],
       [put('cut.zip', good.subarray(0, good.length - 3000)), 'This is not a wardrobe backup'],
       [put('flipped.zip', flipped), 'damaged or incomplete'],
+      ...["'day':'2026-02-30'", "'day':'2026-02-03','items':['../x']", "'day':'2026-02-03','items':'x'"].map((bad, i) => [remake(`diary${i}.zip`, `d['worn']=[{'id':'w1','items':['a'],'name':'','created':1,'updated':1,'deleted':None,${bad}}]`), 'damaged']),
       [remake('newer.zip', "m['format']=99"), 'newer version of the app'],
       [remake('other.zip', "m['app']='x'"), 'This is not a wardrobe backup'],
       [remake('lost.zip', "del files[[n for n in files if n.startswith('images/')][0]]"), 'damaged or incomplete'],

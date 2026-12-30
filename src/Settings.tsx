@@ -8,6 +8,7 @@ import { ItemsSettings } from './Items'
 import { back } from './router'
 import { Bar, Chips } from './ui'
 import { SampleSettings } from './SampleSettings'
+import { setSuggestions, useSuggestions } from './suggestions'
 import { TagSettings } from './Tags'
 import { InstallHint } from './Wardrobe'
 import { useStored } from './store'
@@ -16,6 +17,7 @@ const size = (n: number) => (n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `
 
 export function SettingsScreen() {
   const appearance = useAppearance()
+  const suggestions = useSuggestions()
   const all = useStored(liveGarments)
   const [space, setSpace] = useState<StorageEstimate>()
   const [kept, setKept] = useState<boolean>()
@@ -52,6 +54,16 @@ export function SettingsScreen() {
             onToggle={setAppearance}
           />
           <p>Automatic follows your device.</p>
+        </section>
+        <section>
+          <h2>Outfit suggestions</h2>
+          <Chips
+            label="Show outfit ideas"
+            options={[['on', 'On'], ['off', 'Off']]}
+            chosen={[suggestions ? 'on' : 'off']}
+            onToggle={(to) => setSuggestions(to === 'on')}
+          />
+          <p>{suggestions ? 'The app shows outfit ideas by itself. If you turn this off, you can still ask for outfits.' : 'The app no longer shows outfit ideas by itself. Dress me for… and Surprise me still work when you tap them.'}</p>
         </section>
         <AiSettings />
         <ItemsSettings />

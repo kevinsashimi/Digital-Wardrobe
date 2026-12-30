@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { tint } from './Board'
 import { liveGarments, liveOutfits } from './db'
-import { Keep, Reel, swap } from './Idea'
+import { Act, Reel, swap } from './Idea'
 import { key, occasionsOf, slotOf, suggest, type Idea } from './match'
 import { OCCASIONS, isFilling, type Garment, type Occasion } from './model'
 import { OutfitCard } from './Outfits'
+import { go } from './router'
 import { useStored } from './store'
+import { useSuggestions } from './suggestions'
 import { Chance } from './ui'
+import { useHistory } from './Wearing'
+import { byWear } from './worn'
 
 /** On the page of an item: outfits built around it, and those it is in already */
 export function Wear({ g }: { g: Garment }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
+  const history = useHistory()
+  const on = useSuggestions()
   const [occasion, setOccasion] = useState<Occasion | null>(null)
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6))
   const [ideas, setIdeas] = useState<Idea[] | null>(null)
@@ -19,12 +25,13 @@ export function Wear({ g }: { g: Garment }) {
   const [fresh, setFresh] = useState<string>()
   const reel = useRef<HTMLDivElement>(null)
 
-  const ready = !!all && !!outfits
+  const ready = !!all && !!outfits && !!history
   // Only what matters for matching. A heart or a new name must not deal the cards again.
   const details = JSON.stringify([g.category, g.type, g.colours, g.pattern, g.warmth, g.occasions, g.condition])
   useEffect(() => {
-    if (!all || !outfits) return
-    setIdeas(suggest(all, { around: all.find((x) => x.id === g.id), occasion, seed, skip: outfits.map((o) => key(o.items)) }))
+    if (!all || !outfits || !history) return
+    // What is recorded while looking at them does not deal the cards again.
+    setIdeas(suggest(all, { around: all.find((x) => x.id === g.id), occasion, seed, tilt: byWear(history), skip: outfits.map((o) => key(o.items)) }))
     setAt(0)
     setFresh(undefined)
     reel.current?.scrollTo({ left: 0, behavior: 'instant' })
@@ -44,6 +51,13 @@ export function Wear({ g }: { g: Garment }) {
 
   return (
     <div className="wear">
+      {!on ? (
+        slotOf(g) && (
+          <button className="btn main with-this" onClick={() => go(`create/with/${g.id}`)}>
+            Create an outfit with this
+          </button>
+        )
+      ) : (
       <section className="with" style={now ? tint(now.items) : undefined} aria-label="Wear it with">
         <h2>Wear it with</h2>
         {!slotOf(g) ? (
@@ -63,13 +77,12 @@ export function Wear({ g }: { g: Garment }) {
             {now ? (
               <>
                 <Reel ref={reel} ideas={ideas} at={at} onAt={setAt} fixed={g.id} fresh={fresh} onSwap={change} />
-                <div className="duo">
+                <Act idea={now} outfits={outfits}>
                   <button className="btn" onClick={() => setSeed(seed + 1)}>
                     <Chance />
                     Shuffle
                   </button>
-                  <Keep idea={now} outfits={outfits} />
-                </div>
+                </Act>
               </>
             ) : (
               <p>
@@ -81,6 +94,7 @@ export function Wear({ g }: { g: Garment }) {
           </>
         )}
       </section>
+      )}
       {mine.length > 0 && (
         <section className="mine" aria-label="In your outfits">
           <h2>In your outfits</h2>

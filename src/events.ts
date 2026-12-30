@@ -1,5 +1,5 @@
 // What to wear for an event in a certain weather. Like match.ts it works from the details alone, offline.
-import { dress, is, judge, slotOf, suggest, type Idea, type Wish } from './match.ts'
+import { dress, is, judge, slotOf, suggest, type Idea, type Tilt, type Wish } from './match.ts'
 import { TYPES, type Colour, type Garment, type Occasion } from './model.ts'
 
 export const SKIES = { hot: 'Hot', warm: 'Warm', cool: 'Cool', cold: 'Cold' } as const
@@ -158,7 +158,7 @@ export function describe(items: Garment[], plan: Plan, wardrobe: Garment[]): { w
   return { why: `${cool}, ${fits}`, note: notes.length ? notes.join(' ') : undefined }
 }
 
-export function planOutfits(wardrobe: Garment[], plan: Plan, options: { seed?: number; count?: number; skip?: string[] } = {}): Idea[] {
+export function planOutfits(wardrobe: Garment[], plan: Plan, options: { seed?: number; count?: number; skip?: string[]; tilt?: Tilt } = {}): Idea[] {
   return suggest(wardrobe, { ...options, wish: wishFor(plan) }).map((o) => ({ ...o, ...describe(o.items, plan, wardrobe) }))
 }
 

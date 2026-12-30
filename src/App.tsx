@@ -9,6 +9,7 @@ import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { DuplicatesScreen } from './Items'
 import { Nav } from './Nav'
+import { DiaryScreen } from './Diary'
 import { DressScreen } from './Dress'
 import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
@@ -20,6 +21,7 @@ import { tidyUnsaved } from './unsaved'
 import { Catch, Trouble, Waiting } from './Trouble'
 import { useWide } from './ui'
 import { fetchNewest } from './update'
+import { DayWindow } from './Wearing'
 
 export function App() {
   const store = useStore()
@@ -42,6 +44,7 @@ export function App() {
       </Catch>
       <NoticeBar />
       <UpdateBar />
+      <DayWindow />
       <AskWindow />
     </>
   )
@@ -50,7 +53,7 @@ export function App() {
 function Screen() {
   const [screen, id, view] = useRoute()
   const wide = useWide()
-  const main = !screen || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : null
+  const main = !screen || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : null
   return (
     <>
       {main && <Nav on={main} />}
@@ -68,10 +71,12 @@ function Screen() {
         <OutfitsScreen />
       ) : screen === 'outfit' && id ? (
         <OutfitScreen key={id} id={id} />
+      ) : screen === 'diary' ? (
+        <DiaryScreen />
       ) : screen === 'dress' ? (
         <DressScreen part={id} />
       ) : screen === 'create' ? (
-        <CreateScreen key={`${id}/${view}`} id={id} vary={view === 'vary'} />
+        <CreateScreen key={`${id}/${view}`} id={id} view={view} />
       ) : screen === 'tags' ? (
         <TagsScreen />
       ) : screen === 'settings' ? (
@@ -87,18 +92,23 @@ function NoticeBar() {
   const n = useNotice()
   const here = useRoute().join('/')
   // Not needed by someone who is already looking at the item, and in the way while making an outfit
-  if (!n || here.startsWith(n.to) || here.startsWith('create')) return null
+  if (!n || (n.to && here.startsWith(n.to)) || here.startsWith('create')) return null
   return (
     <div className="update notice-bar" role="status">
       <span>{n.text}</span>
-      <button
-        onClick={() => {
-          tell(null)
-          go(n.to)
-        }}
-      >
-        {n.action}
-      </button>
+      <span className="acts">
+        {(n.actions ?? [[n.action!, () => go(n.to!)] as const]).map(([label, act]) => (
+          <button
+            key={label}
+            onClick={() => {
+              tell(null)
+              act()
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </span>
     </div>
   )
 }

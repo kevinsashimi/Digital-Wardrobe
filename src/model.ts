@@ -305,11 +305,26 @@ export interface Outfit {
   name: string
   /** Ids of garments. One that is no longer there leaves a gap. */
   items: string[]
-  occasions: Occasion[]
+  /** What it is for, see labels.ts. Not only the occasions of its items. */
+  occasions: string[]
   favourite: boolean
   created: number
   updated: number
   /** Kept as a mark when deleted, so that merging a backup does not bring it back */
+  deleted: number | null
+}
+
+/** One entry of the diary: what was worn on a day. There can be several for a day. */
+export interface Worn {
+  id: string
+  /** 2026-12-31, where the owner was */
+  day: string
+  /** Ids of garments. One alone is all right. */
+  items: string[]
+  /** What the outfit was called then. Empty when it was not a saved one. */
+  name: string
+  created: number
+  updated: number
   deleted: number | null
 }
 

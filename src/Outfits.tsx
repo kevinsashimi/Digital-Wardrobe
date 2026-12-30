@@ -1,22 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
 import { DressFor } from './Dress'
 import { addOutfit, db, deleteOutfit, editOutfit, liveGarments, liveOutfits } from './db'
-import { Keep, ids, missingText, swap } from './Idea'
+import { Act, Reminder, ids, missingText, swap } from './Idea'
+import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
 import { MOST, ORDER, SLOTS, freshIdeas, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
 import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
 import { back, behind, go, goInstead } from './router'
 import { findsOutfit } from './search'
 import { useStored } from './store'
+import { useSuggestions } from './suggestions'
 import { noteShown, useVisit, type Visit } from './today'
 import { keep, kept, useUnsaved } from './unsaved'
 import { Waiting } from './Trouble'
-import { Bar, Chance, Chips, Find, Heart, toggle } from './ui'
+import { Bar, Chance, Find, Heart, explain, toggle } from './ui'
+import { WearButton, record, useHistory } from './Wearing'
+import { byWear, isDay, tale } from './worn'
 
-const said = (o: Occasion[]) => o.map((x) => OCCASIONS[x]).join(', ')
 /** The items of an outfit that are still in the wardrobe */
-const present = (o: Outfit, wardrobe: Garment[]) => inOrder(o.items.flatMap((id) => wardrobe.find((g) => g.id === id && slotOf(g)) ?? []))
+export const present = (o: Outfit, wardrobe: Garment[]) => inOrder(o.items.flatMap((id) => wardrobe.find((g) => g.id === id && slotOf(g)) ?? []))
 
 export function OutfitCard({ o, wardrobe }: { o: Outfit; wardrobe: Garment[] }) {
   const items = present(o, wardrobe)
@@ -37,12 +40,16 @@ export function OutfitCard({ o, wardrobe }: { o: Outfit; wardrobe: Garment[] }) 
 }
 
 // Kept outside the screen, so coming back from an outfit returns to the same idea and filter.
-let last = { occasion: null as Occasion | null, turn: 0, seen: [] as string[], at: 0, visit: null as Visit | null, filter: 'all' as 'all' | 'favourites' | Occasion, find: '' }
+let last = { occasion: null as Occasion | null, turn: 0, seen: [] as string[], at: 0, visit: null as Visit | null, filter: 'all' /* or favourites, or an occasion */, more: false, find: '' }
 let lastScroll = 0
+/** So many occasions are offered at first, the most used ones */
+const FEW = 5
 
 export function OutfitsScreen() {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
+  const history = useHistory()
+  const on = useSuggestions()
   const visit = useVisit()
   const [picked, setView] = useState(last)
   // A new visit starts with a new idea. The filter and search stay.
@@ -51,7 +58,7 @@ export function OutfitsScreen() {
   const [ideas, setIdeas] = useState<Idea[] | null>(null)
   const [fresh, setFresh] = useState<string>()
 
-  const ready = !!all && !!outfits
+  const ready = !!all && !!outfits && !!history
   const loaded = !!ideas
   useLayoutEffect(() => {
     if (!loaded) return
@@ -61,10 +68,11 @@ export function OutfitsScreen() {
     return () => removeEventListener('scroll', keep)
   }, [loaded])
   useEffect(() => {
-    if (!all || !outfits) return
-    setIdeas(freshIdeas(all, { occasion: view.occasion, seed: visit.seed + view.turn, shown: [...visit.before, ...view.seen], skip: outfits.map((o) => key(o.items)) }))
+    if (!all || !outfits || !history) return
+    // What is recorded while looking at it does not change the idea.
+    setIdeas(!on ? [] : freshIdeas(all, { tilt: byWear(history), occasion: view.occasion, seed: visit.seed + view.turn, shown: [...visit.before, ...view.seen], skip: outfits.map((o) => key(o.items)) }))
     setFresh(undefined)
-  }, [ready, all?.length, view.occasion, visit, view.turn])
+  }, [ready, on, all?.length, view.occasion, visit, view.turn])
   const showing = ideas?.[Math.min(view.at, ideas.length - 1)]
   const shownKey = showing && key(ids(showing.items))
   useEffect(() => {
@@ -75,9 +83,10 @@ export function OutfitsScreen() {
   const at = Math.min(view.at, Math.max(0, ideas.length - 1))
   const idea = ideas[at] as Idea | undefined
   const known = (Object.keys(OCCASIONS) as Occasion[]).filter((o) => all.some((g) => g.occasions.includes(o)))
-  const used = (Object.keys(OCCASIONS) as Occasion[]).filter((o) => outfits.some((x) => x.occasions.includes(o)))
-  const filter = view.filter !== 'all' && view.filter !== 'favourites' && !used.includes(view.filter) ? 'all' : view.filter
+  const used = usedLabels(outfits)
+  const filter = view.filter !== 'all' && view.filter !== 'favourites' && !used.some(([l]) => l === view.filter) ? 'all' : view.filter
   const shown = outfits.filter((o) => filter === 'all' || (filter === 'favourites' ? o.favourite : o.occasions.includes(filter)))
+  const offered = used.filter(([l], i) => view.more || i < FEW || l === filter)
 
   const typed = view.find.trim()
   const byId = new Map(all.map((g) => [g.id, g]))
@@ -120,7 +129,7 @@ export function OutfitsScreen() {
         ) : (
           <>
         {all.some(slotOf) && <DressFor />}
-        {idea || view.occasion ? (
+        {!on ? null : idea || view.occasion ? (
           <section className="idea" style={idea ? tint(idea.items) : undefined} aria-label="An idea for today">
             <h2>An idea for today</h2>
             <p className="why">
@@ -148,13 +157,13 @@ export function OutfitsScreen() {
             {idea && (
               <>
                 <Board items={idea.items} fresh={fresh} onSwap={change1} />
-                <div className="duo">
+                <Reminder items={idea.items} />
+                <Act idea={idea} outfits={outfits}>
                   <button className="btn" onClick={() => (setFresh(undefined), change(at + 1 < ideas.length ? { at: at + 1 } : { at: 0, turn: view.turn + 1, seen: [...view.seen, ...ideas.map((o) => key(ids(o.items)))] }))}>
                     <Chance />
                     Another
                   </button>
-                  <Keep idea={idea} outfits={outfits} />
-                </div>
+                </Act>
               </>
             )}
           </section>
@@ -165,12 +174,18 @@ export function OutfitsScreen() {
           </section>
         )}
         {outfits.length > 0 && (
-          <div className="pills" role="group" aria-label="Show">
-            {(['all', 'favourites', ...used] as const).map((f) => (
+          <div className={view.more ? 'pills all' : 'pills'} role="group" aria-label="Show">
+            {[['all', 0] as const, ['favourites', 0] as const, ...offered].map(([f, n]) => (
               <button key={f} aria-pressed={filter === f} onClick={() => change({ filter: f })}>
-                {f === 'all' ? 'All' : f === 'favourites' ? 'Favourites' : OCCASIONS[f]}
+                {f === 'all' ? 'All' : f === 'favourites' ? 'Favourites' : labelName(f)}
+                {view.more && n > 0 && <small> {n}</small>}
               </button>
             ))}
+            {used.length > FEW && (
+              <button className="more" aria-expanded={view.more} onClick={() => change({ more: !view.more })}>
+                {view.more ? 'Fewer' : 'More'}
+              </button>
+            )}
           </div>
         )}
         <div className="outfit-grid">
@@ -205,6 +220,7 @@ export const SettingsButton = () => (
 export function OutfitScreen({ id }: { id: string }) {
   const o = useStored(async () => (await db.outfits.get(id)) ?? null, [id])
   const all = useStored(liveGarments)
+  const history = useHistory()
   useEffect(() => {
     scrollTo(0, 0)
   }, [id])
@@ -221,6 +237,7 @@ export function OutfitScreen({ id }: { id: string }) {
     )
   const items = present(o, all)
   const gone = o.items.length - items.length
+  const worn = history && items.length > 0 && tale(items.length === 1 ? history.item(items[0].id) : history.outfit(ids(items)), history.today)
   const varied = items.some((g) => others(all, items, g).length)
   return (
     <>
@@ -242,14 +259,16 @@ export function OutfitScreen({ id }: { id: string }) {
         <section className="outfit-side">
           <p className="saved">
             {[said(o.occasions), items.length === 1 ? '1 item' : `${items.length} items`].filter(Boolean).join(' · ')}
+            {worn && <small>{worn}</small>}
           </p>
           {gone > 0 && <p className="saved">{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</p>}
+          <WearButton items={items} name={o.name} />
           <div className="duo">
             <button className="btn" onClick={() => go(`create/${id}`)}>
               Edit
             </button>
             {varied && (
-              <button className="btn main" onClick={() => go(`create/${id}/vary`)}>
+              <button className="btn" onClick={() => go(`create/${id}/vary`)}>
                 <Chance />
                 Try a variation
               </button>
@@ -307,40 +326,71 @@ const ADD: Record<Slot, [first: string, more: string]> = {
 }
 const small = (s: Slot) => s === 'shoes' || s === 'bag' || s === 'extra'
 
-export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean }) {
+/** All that can be changed about an outfit */
+interface Made {
+  items: string[]
+  name: string
+  occasions: string[]
+}
+const written = (m: Made) => JSON.stringify([key(m.items), tidy(m.name), [...m.occasions].sort()])
+const tidy = (name: string) => name.trim().replace(/\s+/g, ' ')
+
+/**
+ * Makes or changes an outfit. The address says what it starts from: nothing, an outfit (and "vary" for a new one like
+ * it), "with" and an item, or "worn" and a day, when it is only for the diary.
+ */
+export function CreateScreen({ id: from1, view }: { id?: string; view?: string }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
+  const history = useHistory()
+  const on = useSuggestions()
+  const day = from1 === 'worn' && history ? (isDay(view) && view <= history.today ? view : history.today) : null
+  const around = from1 === 'with' ? view : undefined
+  const id = from1 === 'worn' || from1 === 'with' ? undefined : from1
+  const vary = !!id && view === 'vary'
   const [picks, setPicks] = useState<Pick[] | null>(null)
   const [locked, setLocked] = useState<number[]>([])
-  const [saving, setSaving] = useState(false)
+  const [name, setName] = useState('')
+  /** Null follows the items, until the owner decides */
+  const [chosen, setChosen] = useState<string[] | null>(null)
   // What it started with. Anything else is a change of the owner's.
   const [start, setStart] = useState<string | null>(null)
   const [returned, setReturned] = useState(false)
   const from = outfits?.find((o) => o.id === id)
   const editing = !!from && !vary
-  const store = `outfit/${id ?? 'new'}${vary ? '/vary' : ''}`
-  const leave = () => back(id ? `outfit/${id}` : 'outfits')
+  const store = `outfit/${from1 ?? 'new'}${view ? `/${view}` : ''}`
+  const leave = () => back(day ? 'diary' : around ? `garment/${around}` : id ? `outfit/${id}` : 'outfits')
   const loaded = !!picks
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [loaded])
-  const ready = !!all && !!outfits
+  const ready = !!all && !!outfits && !!history
 
   useEffect(() => {
-    if (!all || !outfits) return
+    if (!all || !outfits || !history) return
+    const last = kept<Partial<Made> & { start: string; own: boolean }>(store)
+    if (last && typeof last.name === 'string' && Array.isArray(last.items) && Array.isArray(last.occasions)) {
+      const before = last.items.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? [])
+      if ((before.length || !last.items.length) && written({ items: ids(before), name: last.name, occasions: last.occasions }) !== last.start) {
+        setPicks(inOrder(before).map(asPick))
+        setName(last.name)
+        setChosen(last.own ? last.occasions : null)
+        setStart(last.start)
+        return setReturned(true)
+      }
+    }
     const begin = (made: Pick[]) => {
+      const auto = sharedOccasions(made.flatMap((p) => all.find((g) => g.id === p.id) ?? []))
+      const own = from?.occasions.length || editing ? from!.occasions : null
+      const named = editing ? from.name : newName(own ?? auto, outfits.map((o) => o.name))
       setPicks(made)
-      setStart(key(made.map((p) => p.id)))
+      setName(named)
+      setChosen(own)
+      setStart(written({ items: made.map((p) => p.id), name: named, occasions: own ?? auto }))
     }
-    const last = kept<{ start: string; items: string[] }>(store)
-    const before = last?.items.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? []) ?? []
-    if (last && (before.length || !last.items.length) && key(ids(before)) !== last.start) {
-      setPicks(inOrder(before).map(asPick))
-      setStart(last.start)
-      return setReturned(true)
-    }
-    // Something to start from. Any part of it can go.
-    let items = from ? present(from, all) : (suggest(all, { seed: Date.now() })[0]?.items ?? all.filter(slotOf).slice(0, 1))
+    // Something to start from, if that is wanted. Any part of it can go.
+    const item = around && all.find((g) => g.id === around && slotOf(g))
+    let items = from ? present(from, all) : item ? [item] : day || !on ? [] : (suggest(all, { seed: Date.now(), tilt: byWear(history) })[0]?.items ?? all.filter(slotOf).slice(0, 1))
     if (vary) {
       // One piece makes way for one of the best others. The rest is locked, so that shuffling goes on with that place.
       const open = items.filter((g) => others(all, items, g).length)
@@ -354,31 +404,60 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
       }
     }
     begin(items.map(asPick))
-  }, [ready, id, vary])
+  }, [ready, from1, view])
 
-  const chosen = picks?.map((p) => p.id)
-  const changed = !!chosen && start !== null && key(chosen) !== start
+  const now: Made | null = !picks || !all ? null : {
+    items: picks.map((p) => p.id),
+    name,
+    occasions: chosen ?? sharedOccasions(picks.flatMap((p) => all.find((g) => g.id === p.id) ?? [])),
+  }
+  const changed = !!now && start !== null && (day ? now.items.length > 0 : written(now) !== start)
+  const left = useRef(false)
+  const busy = useRef(false)
+  /** Answers with the outfit, if it was saved. */
+  async function save(): Promise<string | null> {
+    if (!now || !items.length || busy.current) return null
+    busy.current = true
+    try {
+      let saved = 'diary'
+      if (day) await record(ids(items), '', day)
+      else {
+        const made = { name: tidy(name) || 'New Outfit', occasions: now.occasions, items: ids(items) }
+        if (editing) await editOutfit((saved = from.id), made)
+        else saved = (await addOutfit(made)).id
+      }
+      left.current = true
+      keep(store, null)
+      return saved
+    } catch (e) {
+      await ask({ title: 'The outfit could not be saved', text: explain(e), yes: 'OK', only: true })
+      return null
+    } finally {
+      busy.current = false
+    }
+  }
   const release = useUnsaved({
     changed,
-    // Saving asks for a name first, and leaves the page by itself.
-    save: () => {
-      if (chosen?.length) setSaving(true)
-      else ask({ title: 'There is nothing to save', text: 'Add at least one item to the outfit first.', yes: 'OK', only: true })
+    save: async () => {
+      if (items.length) return !!(await save())
+      ask({ title: 'There is nothing to save', text: 'Add at least one item to the outfit first.', yes: 'OK', only: true })
       return false
     },
-    drop: () => keep(store, null),
+    drop: () => ((left.current = true), keep(store, null)),
   })
-  const left = useRef(false)
+  const state = now && JSON.stringify(now)
   useEffect(() => {
-    if (chosen && !left.current) keep(store, changed ? { start, items: chosen } : null)
-  }, [store, changed && chosen?.join()])
+    if (now && !left.current) keep(store, changed ? { ...now, start, own: !!chosen } : null)
+  }, [store, changed, state])
 
-  const heading = editing ? 'Edit outfit' : 'New outfit'
-  if (!all || !outfits || !picks) return <Waiting title={heading} onBack={leave} />
+  const rows = ORDER.flatMap((s) => (picks ?? []).filter((p) => p.slot === s && all?.some((g) => g.id === p.id)))
+  const items = rows.map((p) => all!.find((g) => g.id === p.id)!)
+
+  const heading = day ? (day === history!.today ? 'What are you wearing?' : 'What did you wear?') : editing ? 'Edit outfit' : 'New outfit'
+  if (!all || !outfits || !picks || !now) return <Waiting title={heading} onBack={leave} />
+  const twin = outfits.find((o) => o.id !== (editing ? id : '') && items.length > 0 && key(o.items) === key(ids(items)))
   const of = (s: Slot) => all.filter((g) => slotOf(g) === s).sort((a, b) => b.created - a.created)
   const garment = (id: string) => all.find((g) => g.id === id)
-  const rows = ORDER.flatMap((s) => picks.filter((p) => p.slot === s && garment(p.id)))
-  const items = rows.map((p) => garment(p.id)!)
   const used = (s: Slot) => rows.filter((p) => p.slot === s).length
   const more = ORDER.filter((s) => of(s).length > used(s))
   const verdict = items.length > 1 ? judge(items) : null
@@ -423,6 +502,16 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
             Your unsaved changes from last time are back.
           </p>
         )}
+        {!day && (
+          <div className="create-name">
+            <label className="field">
+              Name
+              <input value={name} maxLength={40} autoComplete="off" enterKeyHint="done" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            </label>
+            {twin && <p className="saved">You already have these items together in “{twin.name}”.</p>}
+          </div>
+        )}
+        <div className="create-rows">
         {rows.map((p) => {
           const n = rows.filter((x) => x.slot === p.slot).indexOf(p)
           return (
@@ -452,6 +541,8 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
             <p className="saved">An outfit can have {MOST} items. Remove one to add another.</p>
           )}
         </div>
+        </div>
+        {!day && <ForWhat chosen={now.occasions} used={usedLabels(outfits).map(([l]) => l)} onChange={setChosen} />}
       </main>
       <div className="create-foot">
         <div>
@@ -464,40 +555,34 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
                 <span>{verdict.why}</span>
               </>
             ) : items.length ? (
-              'Add something to go with it, or save it as it is.'
+              day ? 'Add what else you wore, or save it as it is.' : 'Add something to go with it, or save it as it is.'
             ) : (
               'Nothing chosen yet.'
             )}
           </p>
-          <div className="duo">
-            <button className="btn" disabled={!rows.length} onClick={surprise}>
-              <Chance />
-              Surprise me
-            </button>
-            <button className="btn main" disabled={!items.length} onClick={() => setSaving(true)}>
-              Save outfit
+          <div className={day ? 'duo one' : 'duo'}>
+            {!day && (
+              <button className="btn" disabled={!rows.length} onClick={surprise}>
+                <Chance />
+                Surprise me
+              </button>
+            )}
+            <button
+              className="btn main"
+              disabled={!items.length}
+              onClick={async () => {
+                const saved = await save()
+                if (!saved) return
+                release()
+                if (day || editing) leave()
+                else goInstead(`outfit/${saved}`)
+              }}
+            >
+              {day ? 'Add to Diary' : 'Save outfit'}
             </button>
           </div>
         </div>
       </div>
-      {saving && (
-        <SaveWindow
-          heading={editing ? 'Save changes' : 'Save outfit'}
-          name={editing ? from.name : newName(sharedOccasions(items), outfits.map((o) => o.name))}
-          occasions={editing ? from.occasions : sharedOccasions(items)}
-          note={!editing || from.items.join() !== ids(items).join() ? outfits.find((o) => o.id !== (editing ? id : '') && key(o.items) === key(ids(items)))?.name : undefined}
-          onClose={() => setSaving(false)}
-          onSave={async (name, occasions) => {
-            const made = editing ? null : await addOutfit({ name, occasions, items: ids(items) })
-            if (editing) await editOutfit(from.id, { name, occasions, items: ids(items) })
-            left.current = true
-            release()
-            keep(store, null)
-            if (made) goInstead(`outfit/${made.id}`)
-            else leave()
-          }}
-        />
-      )}
     </>
   )
 }
@@ -559,40 +644,46 @@ function Row({ label, low, items, picked, onPick, locked, onLock, onRemove }: { 
   )
 }
 
-function SaveWindow({ heading, onSave, onClose, note, ...start }: { heading: string; name: string; occasions: Occasion[]; note?: string; onSave: (name: string, occasions: Occasion[]) => Promise<void>; onClose: () => void }): ReactNode {
-  const box = useRef<HTMLDialogElement>(null)
-  const [name] = useState(start.name)
-  const [occasions, setOccasions] = useState(start.occasions)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (!box.current?.open) box.current?.showModal()
-  }, [])
+/** The occasions of an outfit. A few at first, then all, and the owner's own. */
+function ForWhat({ chosen, used, onChange }: { chosen: string[]; used: string[]; onChange: (labels: string[]) => void }) {
+  const [wide, setWide] = useState(false)
+  // Those offered stay in their place while they are tapped.
+  const [first] = useState(() => [...new Set([...used, ...Object.keys(LABELS)])].slice(0, 7))
+  const own = useRef<HTMLInputElement>(null)
+  const shown = [...new Set([...first, ...(wide ? [...Object.keys(LABELS), ...used] : []), ...chosen])]
+  function add() {
+    const label = toLabel(own.current?.value ?? '', [...used, ...chosen])
+    if (own.current) own.current.value = ''
+    if (label && !chosen.includes(label)) onChange([...chosen, label])
+  }
   return (
-    <dialog ref={box} className="ask" aria-label={heading} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault()
-          const typed = String(new FormData(e.currentTarget).get('name')).trim().replace(/\s+/g, ' ')
-          setBusy(true)
-          await onSave(typed || name || 'New Outfit', occasions)
-        }}
-      >
-        <h2>{heading}</h2>
-        {note && <p>You already have these items together in “{note}”.</p>}
-        <label className="field">
-          Name
-          <input name="name" defaultValue={name} maxLength={40} autoComplete="off" />
-        </label>
-        <Chips label="Occasions" options={Object.entries(OCCASIONS) as [Occasion, string][]} chosen={occasions} onToggle={(o) => setOccasions(toggle(occasions, o))} />
-        <div className="ask-buttons">
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn main" disabled={busy}>
-            Save
+    <section className="for-what" aria-label="What is it for?">
+      <h2>What is it for?</h2>
+      <div className="chips">
+        <div>
+          {shown.map((l) => (
+            <button key={l} type="button" aria-pressed={chosen.includes(l)} onClick={() => onChange(toggle(chosen, l))}>
+              {labelName(l)}
+            </button>
+          ))}
+          {!wide && (
+            <button type="button" className="tag-plus" aria-label="More occasions, or your own" onClick={() => setWide(true)}>
+              <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+      {wide && (
+        <div className="own-label">
+          {/* What was typed counts, also without a tap on Add. */}
+          <input ref={own} maxLength={LABEL_LENGTH} autoComplete="off" enterKeyHint="done" placeholder="Your own, such as Church" aria-label="Your own occasion" onBlur={add} onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <button type="button" className="btn" onClick={add}>
+            Add
           </button>
         </div>
-      </form>
-    </dialog>
+      )}
+    </section>
   )
 }

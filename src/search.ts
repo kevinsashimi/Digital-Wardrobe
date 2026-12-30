@@ -1,4 +1,5 @@
 // Finds items and outfits by any words that describe them.
+import { said } from './labels.ts'
 import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, title, type Garment, type Outfit } from './model.ts'
 
 /** What people also call these types */
@@ -55,4 +56,4 @@ export function finds(typed: string, has: string[]): boolean {
 }
 
 export const findsOutfit = (typed: string, o: Outfit, wardrobe: Map<string, Garment>) =>
-  finds(typed, [...words(`${o.name} ${o.occasions.map((x) => OCCASIONS[x]).join(' ')}`), ...o.items.flatMap((id) => (wardrobe.has(id) ? wordsOf(wardrobe.get(id)!) : []))])
+  finds(typed, [...words(`${o.name} ${said(o.occasions)}`), ...o.items.flatMap((id) => (wardrobe.has(id) ? wordsOf(wardrobe.get(id)!) : []))])

@@ -71,13 +71,19 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
 export const removeSamples = () =>
   inTime(
     Promise.resolve(
-      db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart], async () => {
+      db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart, db.worn], async () => {
         const samples = await db.garments.filter((g) => isSample(g.id)).toArray()
         await db.images.bulkDelete(samples.flatMap((g) => [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb])))
         await db.images.where('id').startsWith(START).delete()
         await db.garments.bulkDelete(samples.map((g) => g.id))
         await db.tags.delete(tagKey(SAMPLE_TAG))
         await db.apart.filter((p) => p.id.split(' ').some(isSample)).delete()
+        for (const w of await db.worn.toArray()) {
+          const items = w.items.filter((id) => !isSample(id))
+          if (items.length === w.items.length) continue
+          if (items.length) await db.worn.update(w.id, { items, updated: Date.now() })
+          else await db.worn.delete(w.id)
+        }
         for (const o of await db.outfits.toArray()) {
           const items = o.items.filter((id) => !isSample(id))
           if (items.length === o.items.length) continue

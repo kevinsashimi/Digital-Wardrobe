@@ -1,0 +1,111 @@
+// The diary: what was worn when, and what follows from that for suggestions. Knows only what the owner records.
+import { key, slotOf } from './match.ts'
+import { title, type Garment, type Worn } from './model.ts'
+
+// --- Days are written as 2026-12-31, in the owner's own time zone. -----------------------------------
+
+const two = (n: number) => String(n).padStart(2, '0')
+export const dayOf = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+/** At noon, so that a change to summer time never moves it to another day */
+export const dateOf = (day: string) => new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), 12)
+export const isDay = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && dayOf(dateOf(x)) === x
+export const daysBetween = (from: string, to: string) => Math.round((dateOf(to).getTime() - dateOf(from).getTime()) / 86_400_000)
+const written = (day: string, today: string, style: Intl.DateTimeFormatOptions) =>
+  dateOf(day).toLocaleDateString('en-GB', { ...style, ...(day.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) }).replace(',', '')
+export function dayName(day: string, today: string): string {
+  const ago = daysBetween(day, today)
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : written(day, today, { weekday: 'long', day: 'numeric', month: 'long' })
+}
+/** For the end of a sentence: "today", "on 27 September" */
+export function onDay(day: string, today: string): string {
+  const ago = daysBetween(day, today)
+  return ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `on ${written(day, today, { day: 'numeric', month: 'long' })}`
+}
+
+// --- Looking back ------------------------------------------------------------------------------------
+
+export interface Times {
+  count: number
+  last: string | null
+}
+export interface History {
+  today: string
+  /** For how many days the diary has been kept */
+  kept: number
+  item: (id: string) => Times
+  outfit: (ids: string[]) => Times
+}
+const NEVER: Times = { count: 0, last: null }
+
+export function historyOf(worn: Worn[], today = dayOf()): History {
+  const items = new Map<string, Times>()
+  const outfits = new Map<string, Times>()
+  const note = (map: Map<string, Times>, id: string, day: string) => {
+    const t = map.get(id)
+    map.set(id, { count: (t?.count ?? 0) + 1, last: t?.last && t.last > day ? t.last : day })
+  }
+  let first = today
+  // An item worn morning and evening was worn on one day.
+  const seen = new Set<string>()
+  for (const w of worn) {
+    if (w.deleted || w.day > today) continue
+    if (w.day < first) first = w.day
+    for (const id of w.items) if (!seen.has(`${id} ${w.day}`)) (seen.add(`${id} ${w.day}`), note(items, id, w.day))
+    if (w.items.length > 1) note(outfits, key(w.items), w.day)
+  }
+  return { today, kept: daysBetween(first, today), item: (id) => items.get(id) ?? NEVER, outfit: (ids) => outfits.get(key(ids)) ?? NEVER }
+}
+
+export function tale({ count, last }: Times, today: string): string {
+  return last ? `Worn ${count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`}, last ${onDay(last, today)}` : 'Not worn yet'
+}
+
+// --- For suggestions ---------------------------------------------------------------------------------
+
+const AGAIN = 14 // days before the same outfit is suggested once more
+const WASH = 3
+const LONG = 60
+/** The parts that make an outfit look different */
+const shows = (g: Garment) => ['top', 'piece', 'bottom', 'outer'].includes(slotOf(g)!)
+const rested = (g: Garment, h: History): boolean => {
+  const { last } = h.item(g.id)
+  // Before the diary has been kept that long, nobody can tell.
+  return h.kept >= LONG && (last ? daysBetween(last, h.today) >= LONG : (Date.now() - g.created) / 86_400_000 >= LONG)
+}
+
+/** Points for an outfit: repeats come later, and what was not worn for long comes sooner. */
+export const byWear = (h: History) => (items: Garment[]) => {
+  let points = 0
+  const same = h.outfit(items.map((g) => g.id)).last
+  if (same && daysBetween(same, h.today) < AGAIN) points -= 60
+  for (const g of items) {
+    const { last } = h.item(g.id)
+    const ago = last ? daysBetween(last, h.today) : Infinity
+    if (ago < WASH && ['top', 'piece'].includes(slotOf(g)!)) points -= 16
+    else if (ago < 2 && shows(g)) points -= 3
+    if (shows(g) && rested(g, h)) points += 5
+  }
+  return points
+}
+/** Why it may be time for this one */
+export function reminder(items: Garment[], h: History): string | null {
+  const g = items.find((x) => shows(x) && h.item(x.id).last && rested(x, h))
+  return g ? `You last wore the ${title(g)} ${onDay(h.item(g.id).last!, h.today)}.` : null
+}
+
+// --- For the page ------------------------------------------------------------------------------------
+
+/** After so many days it counts as not worn for a while */
+export const WHILE = 90
+export function notWornLately(g: Garment, h: History): boolean {
+  if (h.kept < WHILE || !slotOf(g)) return false
+  const { last } = h.item(g.id)
+  return last ? daysBetween(last, h.today) >= WHILE : (Date.now() - g.created) / 86_400_000 >= WHILE
+}
+export const wornMost = (all: Garment[], h: History, count = 8) =>
+  all.filter((g) => h.item(g.id).count > 1).sort((a, b) => h.item(b.id).count - h.item(a.id).count || title(a).localeCompare(title(b))).slice(0, count)
+/** Those not worn for longest first, and those never worn before them */
+export const longAgo = (all: Garment[], h: History, count = 12) =>
+  all.filter((g) => notWornLately(g, h)).sort((a, b) => (h.item(a.id).last ?? '').localeCompare(h.item(b.id).last ?? '')).slice(0, count)
+/** How many of the items were worn in the last 30 days */
+export const inMonth = (all: Garment[], h: History) => all.filter((g) => (([last]) => last && daysBetween(last, h.today) < 30)([h.item(g.id).last])).length

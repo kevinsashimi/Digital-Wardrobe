@@ -12,6 +12,7 @@ import { Waiting } from './Trouble'
 import { Bar, Heart, Photo, Swatch, Turn } from './ui'
 import { Viewer, type Shot } from './Viewer'
 import { Wear } from './Wear'
+import { ItemWorn } from './Wearing'
 
 /** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
 export function GarmentScreen({ id, view }: { id: string; view?: string }) {
@@ -113,6 +114,7 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
             Edit
           </button>
         </div>
+        <ItemWorn g={g} />
         <Misfiled g={g} />
         <ItemWork g={g} />
       </section>
