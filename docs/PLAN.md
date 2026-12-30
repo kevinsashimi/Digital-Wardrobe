@@ -215,6 +215,12 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   two months. For a past day, the diary offers
   the outfits worn most first, and last those recorded within three days of it.
   Nothing is called "not worn" before the diary has been kept for three months.
+- **Search in the diary** (`findsWorn` in `src/search.ts`) lists the days with an item, an
+  outfit, or several items together. A day opened from there has its own place in the
+  history, so Back returns to the list.
+- **Choosing from a grid** (`src/Finding.tsx`): what was worn on a day is tapped together on
+  one page, or started from an outfit. In the outfit maker, Find and Add open the same grid
+  for one place, with the best match first. Locks matter only to Surprise me.
 - **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and
   the owner's own words. From Dress me for…, an outfit gets that event alone. An own one
   lasts as long as an outfit has it.

@@ -80,5 +80,5 @@ export const back = (path: string) =>
 /** From an item to where it was opened: the duplicates, an outfit or the diary, or else the wardrobe */
 export const leaveItem = () => {
   const from = trail().findLast((p) => !p.startsWith('garment/'))
-  back(from && /^(duplicates$|outfits$|diary$|outfit\/)/.test(from) ? from : '')
+  back(from && /^(duplicates$|outfits$|diary(\/day)?$|outfit\/)/.test(from) ? from : '')
 }

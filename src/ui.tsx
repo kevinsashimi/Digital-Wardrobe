@@ -99,7 +99,7 @@ export function Chips<K extends string>({
 }
 
 /** Finds things while you type. It has its own cross, because not every browser shows one. */
-export function Find({ label, value, onChange }: { label: string; value: string; onChange: (typed: string) => void }) {
+export function Find({ label, value, onChange, again = false }: { label: string; value: string; onChange: (typed: string) => void; /** For one search after the other: a tap selects what is there, so that typing replaces it. */ again?: boolean }) {
   const field = useRef<HTMLInputElement>(null)
   return (
     <div className="find" role="search">
@@ -117,6 +117,7 @@ export function Find({ label, value, onChange }: { label: string; value: string;
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={(e) => again && e.currentTarget.select()}
         // The results are there already. This puts the keyboard away.
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />

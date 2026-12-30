@@ -16,9 +16,13 @@ const set = (next: View) => {
 const subscribe = (f: () => void) => (listeners.add(f), () => listeners.delete(f))
 
 /** How far the page was scrolled */
-export const place = { scroll: 0 }
+export const place = { page: 0, results: 0 }
+/** What was typed in the search of the diary, and the one item it was narrowed down to */
+export const looking = { find: '', only: null as string | null }
 export const showToday = () => {
-  place.scroll = 0
+  place.page = place.results = 0
+  looking.find = ''
+  looking.only = null
   set({ day: null, month: null })
 }
 export const showDay = (day: string) => set({ day, month: day.slice(0, 7) })

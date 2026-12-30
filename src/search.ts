@@ -1,6 +1,6 @@
 // Finds items and outfits by any words that describe them.
 import { said } from './labels.ts'
-import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, title, type Garment, type Outfit } from './model.ts'
+import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, title, type Garment, type Outfit, type Worn } from './model.ts'
 
 /** What people also call these types */
 const ALSO: Record<string, string> = {
@@ -57,3 +57,17 @@ export function finds(typed: string, has: string[]): boolean {
 
 export const findsOutfit = (typed: string, o: Outfit, wardrobe: Map<string, Garment>) =>
   finds(typed, [...words(`${o.name} ${said(o.occasions)}`), ...o.items.flatMap((id) => (wardrobe.has(id) ? wordsOf(wardrobe.get(id)!) : []))])
+
+/** Which items were meant, and when they were worn. With `only`, one of those items alone. */
+export function findsWorn(typed: string, worn: Worn[], wardrobe: Map<string, Garment>, only: string | null = null): { items: Garment[]; days: Worn[]; marked: Set<string> } {
+  const items = [...wardrobe.values()].filter((g) => finds(typed, wordsOf(g)))
+  const one = items.some((g) => g.id === only) ? only : null
+  const marked = new Set(one ? [one] : items.map((g) => g.id))
+  const has = (w: Worn) => w.items.flatMap((id) => wardrobe.get(id) ?? [])
+  const days = worn.filter((w) => w.items.some((id) => marked.has(id)) || (!one && !!w.name && finds(typed, words(w.name))))
+  if (days.length || items.length) return { items, days, marked }
+  // No single item is all of it, as with "polo chinos": then days with something for every word
+  const together = worn.filter((w) => finds(typed, [...words(w.name), ...has(w).flatMap(wordsOf)]))
+  for (const g of together.flatMap(has)) if (typed.split(/\s+/).some((t) => words(t).length && finds(t, wordsOf(g)))) marked.add(g.id)
+  return { items, days: together, marked }
+}

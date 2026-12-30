@@ -3,6 +3,7 @@ import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
 import { DressFor } from './Dress'
 import { addOutfit, db, deleteOutfit, editOutfit, liveGarments, liveOutfits } from './db'
+import { FindWindow } from './Finding'
 import { Act, Reminder, ids, missingText, swap } from './Idea'
 import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
 import { MOST, ORDER, SLOTS, freshIdeas, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
@@ -15,8 +16,8 @@ import { noteShown, useVisit, type Visit } from './today'
 import { keep, kept, useUnsaved } from './unsaved'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Find, Heart, explain, toggle } from './ui'
-import { WearButton, record, useHistory } from './Wearing'
-import { byWear, isDay, tale } from './worn'
+import { WearButton, useHistory } from './Wearing'
+import { byWear, tale } from './worn'
 
 /** The items of an outfit that are still in the wardrobe */
 export const present = (o: Outfit, wardrobe: Garment[]) => inOrder(o.items.flatMap((id) => wardrobe.find((g) => g.id === id && slotOf(g)) ?? []))
@@ -337,20 +338,29 @@ const tidy = (name: string) => name.trim().replace(/\s+/g, ' ')
 
 /**
  * Makes or changes an outfit. The address says what it starts from: nothing, an outfit (and "vary" for a new one like
- * it), "with" and an item, or "worn" and a day, when it is only for the diary.
+ * it), or "with" and an item.
  */
 export function CreateScreen({ id: from1, view }: { id?: string; view?: string }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const history = useHistory()
   const on = useSuggestions()
-  const day = from1 === 'worn' && history ? (isDay(view) && view <= history.today ? view : history.today) : null
   const around = from1 === 'with' ? view : undefined
-  const id = from1 === 'worn' || from1 === 'with' ? undefined : from1
+  const id = from1 === 'with' ? undefined : from1
   const vary = !!id && view === 'vary'
   const [picks, setPicks] = useState<Pick[] | null>(null)
   const [locked, setLocked] = useState<number[]>([])
   const [name, setName] = useState('')
+  /** Looking for an item, for a row that is there or a new one */
+  const [finding, setFinding] = useState<{ slot: Slot; row?: number } | null>(null)
+  const [hint, setHint] = useState(false)
+  const fade = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const explainLock = (on: boolean) => {
+    setHint(on)
+    clearTimeout(fade.current)
+    if (on) fade.current = setTimeout(() => setHint(false), 4000)
+  }
+  useEffect(() => () => clearTimeout(fade.current), [])
   /** Null follows the items, until the owner decides */
   const [chosen, setChosen] = useState<string[] | null>(null)
   // What it started with. Anything else is a change of the owner's.
@@ -359,7 +369,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const from = outfits?.find((o) => o.id === id)
   const editing = !!from && !vary
   const store = `outfit/${from1 ?? 'new'}${view ? `/${view}` : ''}`
-  const leave = () => back(day ? 'diary' : around ? `garment/${around}` : id ? `outfit/${id}` : 'outfits')
+  const leave = () => back(around ? `garment/${around}` : id ? `outfit/${id}` : 'outfits')
   const loaded = !!picks
   useLayoutEffect(() => {
     scrollTo(0, 0)
@@ -390,7 +400,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
     }
     // Something to start from, if that is wanted. Any part of it can go.
     const item = around && all.find((g) => g.id === around && slotOf(g))
-    let items = from ? present(from, all) : item ? [item] : day || !on ? [] : (suggest(all, { seed: Date.now(), tilt: byWear(history) })[0]?.items ?? all.filter(slotOf).slice(0, 1))
+    let items = from ? present(from, all) : item ? [item] : !on ? [] : (suggest(all, { seed: Date.now(), tilt: byWear(history) })[0]?.items ?? all.filter(slotOf).slice(0, 1))
     if (vary) {
       // One piece makes way for one of the best others. The rest is locked, so that shuffling goes on with that place.
       const open = items.filter((g) => others(all, items, g).length)
@@ -411,7 +421,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
     name,
     occasions: chosen ?? sharedOccasions(picks.flatMap((p) => all.find((g) => g.id === p.id) ?? [])),
   }
-  const changed = !!now && start !== null && (day ? now.items.length > 0 : written(now) !== start)
+  const changed = !!now && start !== null && written(now) !== start
   const left = useRef(false)
   const busy = useRef(false)
   /** Answers with the outfit, if it was saved. */
@@ -419,13 +429,9 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
     if (!now || !items.length || busy.current) return null
     busy.current = true
     try {
-      let saved = 'diary'
-      if (day) await record(ids(items), '', day)
-      else {
-        const made = { name: tidy(name) || 'New Outfit', occasions: now.occasions, items: ids(items) }
-        if (editing) await editOutfit((saved = from.id), made)
-        else saved = (await addOutfit(made)).id
-      }
+      const made = { name: tidy(name) || 'New Outfit', occasions: now.occasions, items: ids(items) }
+      if (editing) await editOutfit(from.id, made)
+      const saved = editing ? from.id : (await addOutfit(made)).id
       left.current = true
       keep(store, null)
       return saved
@@ -453,7 +459,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const rows = ORDER.flatMap((s) => (picks ?? []).filter((p) => p.slot === s && all?.some((g) => g.id === p.id)))
   const items = rows.map((p) => all!.find((g) => g.id === p.id)!)
 
-  const heading = day ? (day === history!.today ? 'What are you wearing?' : 'What did you wear?') : editing ? 'Edit outfit' : 'New outfit'
+  const heading = editing ? 'Edit outfit' : 'New outfit'
   if (!all || !outfits || !picks || !now) return <Waiting title={heading} onBack={leave} />
   const twin = outfits.find((o) => o.id !== (editing ? id : '') && items.length > 0 && key(o.items) === key(ids(items)))
   const of = (s: Slot) => all.filter((g) => slotOf(g) === s).sort((a, b) => b.created - a.created)
@@ -462,10 +468,6 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const more = ORDER.filter((s) => of(s).length > used(s))
   const verdict = items.length > 1 ? judge(items) : null
   const free = (s: Slot, chosen: string[]) => of(s).filter((g) => !chosen.includes(g.id))
-  const add = (s: Slot) => {
-    const best = free(s, ids(items)).map((g) => ({ g, score: judge([...items, g]).score })).sort((a, b) => b.score - a.score)[0]
-    if (best) setPicks([...rows, asPick(best.g)])
-  }
   function surprise() {
     let best: { picks: Pick[]; rank: number } | null = null
     for (let i = 0; i < 150; i++) {
@@ -502,7 +504,6 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
             Your unsaved changes from last time are back.
           </p>
         )}
-        {!day && (
           <div className="create-name">
             <label className="field">
               Name
@@ -510,7 +511,6 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
             </label>
             {twin && <p className="saved">You already have these items together in “{twin.name}”.</p>}
           </div>
-        )}
         <div className="create-rows">
         {rows.map((p) => {
           const n = rows.filter((x) => x.slot === p.slot).indexOf(p)
@@ -524,7 +524,8 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
               picked={p.id}
               onPick={(g) => setPicks((all) => all!.map((x) => (x.key === p.key ? { ...x, id: g } : x)))}
               locked={locked.includes(p.key)}
-              onLock={() => setLocked(toggle(locked, p.key))}
+              onFind={() => setFinding({ slot: p.slot, row: p.key })}
+              onLock={() => (setLocked(toggle(locked, p.key)), explainLock(!locked.includes(p.key)))}
               onRemove={() => setPicks(rows.filter((x) => x !== p))}
             />
           )
@@ -533,7 +534,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
         <div className="create-more">
           {rows.length < MOST ? (
             more.map((s) => (
-              <button key={s} onClick={() => add(s)}>
+              <button key={s} onClick={() => setFinding({ slot: s })}>
                 {ADD[s][used(s) ? 1 : 0]}
               </button>
             ))
@@ -542,7 +543,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
           )}
         </div>
         </div>
-        {!day && <ForWhat chosen={now.occasions} used={usedLabels(outfits).map(([l]) => l)} onChange={setChosen} />}
+        <ForWhat chosen={now.occasions} used={usedLabels(outfits).map(([l]) => l)} onChange={setChosen} />
       </main>
       <div className="create-foot">
         <div>
@@ -555,18 +556,16 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
                 <span>{verdict.why}</span>
               </>
             ) : items.length ? (
-              day ? 'Add what else you wore, or save it as it is.' : 'Add something to go with it, or save it as it is.'
+              'Add something to go with it, or save it as it is.'
             ) : (
               'Nothing chosen yet.'
             )}
           </p>
-          <div className={day ? 'duo one' : 'duo'}>
-            {!day && (
-              <button className="btn" disabled={!rows.length} onClick={surprise}>
-                <Chance />
-                Surprise me
-              </button>
-            )}
+          <div className="duo">
+            <button className="btn" disabled={!rows.length} onClick={surprise}>
+              <Chance />
+              Surprise me
+            </button>
             <button
               className="btn main"
               disabled={!items.length}
@@ -574,15 +573,34 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
                 const saved = await save()
                 if (!saved) return
                 release()
-                if (day || editing) leave()
+                if (editing) leave()
                 else goInstead(`outfit/${saved}`)
               }}
             >
-              {day ? 'Add to Diary' : 'Save outfit'}
+              Save outfit
             </button>
           </div>
         </div>
       </div>
+      {hint && (
+        <div className="update notice-bar" role="status">
+          <span>Surprise me will keep this and change the rest.</span>
+        </div>
+      )}
+      {finding && (
+        <FindWindow
+          slot={finding.slot}
+          picked={rows.find((p) => p.key === finding.row)?.id}
+          // What another row has cannot be chosen twice.
+          items={of(finding.slot).filter((g) => !rows.some((p) => p.id === g.id && p.key !== finding.row))}
+          rest={rows.filter((p) => p.key !== finding.row).map((p) => garment(p.id)!)}
+          onClose={() => setFinding(null)}
+          onPick={(g) => {
+            setPicks(finding.row === undefined ? [...rows, asPick(g)] : rows.map((p) => (p.key === finding.row ? { ...p, id: g.id } : p)))
+            setFinding(null)
+          }}
+        />
+      )}
     </>
   )
 }
@@ -590,7 +608,7 @@ const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
 
 const WIDE = 148
 /** All items for one place, side by side. The one in the middle is chosen. */
-function Row({ label, low, items, picked, onPick, locked, onLock, onRemove }: { label: string; low: boolean; items: Garment[]; picked?: string; onPick: (id: string) => void; locked: boolean; onLock: () => void; onRemove: () => void }) {
+function Row({ label, low, items, picked, onPick, onFind, locked, onLock, onRemove }: { label: string; low: boolean; items: Garment[]; picked?: string; onPick: (id: string) => void; onFind: () => void; locked: boolean; onLock: () => void; onRemove: () => void }) {
   const track = useRef<HTMLDivElement>(null)
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const first = useRef(true)
@@ -601,7 +619,7 @@ function Row({ label, low, items, picked, onPick, locked, onLock, onRemove }: { 
     const t = track.current
     if (!t) return
     // When another row takes or returns an item, this one shifts without a show.
-    const still = first.current || count.current !== items.length
+    const still = first.current || count.current !== items.length || Math.abs(t.scrollLeft / WIDE - at) > 8
     if (Math.round(t.scrollLeft / WIDE) !== at || still) t.scrollTo({ left: at * WIDE, behavior: still ? 'instant' : 'smooth' })
     first.current = false
     count.current = items.length
@@ -609,7 +627,17 @@ function Row({ label, low, items, picked, onPick, locked, onLock, onRemove }: { 
   useEffect(() => () => clearTimeout(settle.current), [])
   return (
     <section className={low ? 'mix small' : 'mix'} aria-label={label}>
-      <span className="mix-label">{label}</span>
+      <span className="mix-label">
+        {label}
+        {locked && <em> · Kept</em>}
+      </span>
+      <button className="mix-find" aria-label={`Find ${label.toLowerCase()}`} onClick={onFind}>
+        <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.500" />
+          <path d="m16 16 4.500 4.500" />
+        </svg>
+        Find
+      </button>
       <div
         ref={track}
         className="mix-track"

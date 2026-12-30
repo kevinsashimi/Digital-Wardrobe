@@ -13,9 +13,13 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const run = promisify(execFile)
 const build = (dir, env) =>
   run('npx', ['vite', 'build', '--outDir', dir, '--emptyOutDir'], { env: { ...process.env, ...env } })
-await build('dist-check/test1', { VITE_CHANNEL: 'test', VITE_VERSION: 'one' })
-await build('dist-check/test2', { VITE_CHANNEL: 'test', VITE_VERSION: 'two' })
-await build('dist-check/real', { VITE_CHANNEL: 'real', VITE_VERSION: 'one' })
+// ONLY="diary|occasions" runs the steps whose names match, if they do not build on earlier ones. REUSE=1 keeps the
+// builds of the last run and does not make new ones, so that several can run side by side.
+if (!process.env.REUSE) {
+  await build('dist-check/test1', { VITE_CHANNEL: 'test', VITE_VERSION: 'one' })
+  await build('dist-check/test2', { VITE_CHANNEL: 'test', VITE_VERSION: 'two' })
+  await build('dist-check/real', { VITE_CHANNEL: 'real', VITE_VERSION: 'one' })
+}
 
 // Serves the folders as GitHub Pages does.
 let current = 'test1'
@@ -44,6 +48,7 @@ page.on('dialog', (d) => (errors.push(`The browser asked: ${d.message()}`), d.ac
 
 const shot = async (name) => process.env.SHOTS && page.waitForTimeout(150).then(() => page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }))
 const step = async (name, work) => {
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return
   try {
     await work()
     console.log(`OK    ${name}`)
@@ -813,6 +818,10 @@ try {
     await button('Save outfit').click()
     await page.getByRole('heading', { name: 'My own <b>one</b>' }).waitFor()
 
+    /** Adding opens a window to choose from, with the best match first. */
+    const finder = page.locator('dialog.finder')
+    const addOne = async (name) => (await button(name).click(), await finder.locator('.take button').first().click(), await finder.waitFor({ state: 'detached' }))
+
     // Free to leave out anything, down to one item
     await button('Edit').click()
     const rows = () => page.locator('.mix-label').allTextContents()
@@ -825,14 +834,16 @@ try {
     assert(await button('Save outfit').isDisabled())
     assert.deepEqual(await page.locator('.create-more button').allInnerTexts(), ['Add outerwear', 'Add top', 'Add bottom', 'Add shoes'], 'only what is in the wardrobe')
     // Two of a kind, never the same item twice
-    await button('Add top').click()
-    await button('Add another top').click()
+    await addOne('Add top')
+    await addOne('Add another top')
     assert.deepEqual(await rows(), ['Top', 'Top 2'])
     assert.notEqual(await picked('Top'), await picked('Top 2'))
     assert.equal(await page.getByRole('region', { name: 'Top', exact: true }).locator('.mix-track button').count(), 1, 'the other row has the other one')
     assert.equal(await page.locator('.create-more').getByRole('button', { name: /top/ }).count(), 0, 'no third top in the wardrobe')
-    await button('Add shoes').click()
+    await addOne('Add shoes')
     await button('Lock top 2').click()
+    await page.getByText('Surprise me will keep this and change the rest.').waitFor()
+    await page.getByRole('region', { name: 'Top 2' }).getByText('Top 2 · Kept').waitFor()
     await button('Surprise me').click()
     await button('Save outfit').click()
     await page.getByText('· 3 items').waitFor()
@@ -843,15 +854,15 @@ try {
     await button('Remove top').click()
     assert.deepEqual(await rows(), ['Top', 'Shoes'])
     for (const s of ['top', 'shoes']) await button(`Remove ${s}`).click()
-    await button('Add shoes').click()
-    await button('Add outerwear').click()
+    await addOne('Add shoes')
+    await addOne('Add outerwear')
     await button('Surprise me').click()
     await page.waitForTimeout(400)
     assert.deepEqual(await rows(), ['Outerwear', 'Shoes'], 'chance adds and removes nothing')
     await button('Save outfit').click()
     await page.getByText('· 2 items').waitFor()
     await button('Edit').click()
-    for (const s of ['top', 'bottom']) await button(`Add ${s}`).click()
+    for (const s of ['top', 'bottom']) await addOne(`Add ${s}`)
     await page.getByRole('region', { name: 'Shoes' }).getByRole('button', { name: 'White Trainers' }).click()
     await page.waitForFunction(() => document.querySelector('[aria-label=Shoes] .mix-track [aria-pressed=true]').getAttribute('aria-label') === 'White Trainers')
     await button('Save outfit').click()
@@ -1128,12 +1139,28 @@ try {
     await page.getByText('What are you wearing today?').waitFor()
     await button('Choose items').click()
     await page.getByRole('heading', { name: 'What are you wearing?' }).waitFor()
-    assert.equal(await page.getByLabel('Name', { exact: true }).count(), 0, 'no name for the diary')
-    await button('Add top').click()
+    const take = (name) => page.locator('.take').getByRole('button', { name, exact: true })
+    const chosen = page.getByRole('group', { name: 'Chosen' })
+    assert.equal(await page.getByRole('button', { name: /^Lock/ }).count(), 0)
+    assert(await button('Add to Diary').isDisabled())
+    await take('Navy Polo').click()
     await button('Back').click()
     await page.getByRole('dialog', { name: 'Save your changes?' }).getByRole('button', { name: 'Don’t save' }).click()
     await button('Choose items').click()
-    for (const s of ['top', 'bottom', 'shoes']) await button(`Add ${s}`).click()
+    await page.getByText('Tap everything you wore.').waitFor()
+    // One search after the other: what is there is replaced
+    const search = page.getByRole('searchbox')
+    for (const name of ['Navy Polo', 'Beige Chinos', 'White Leather Trainers', 'Navy Tee']) {
+      await search.tap()
+      await page.keyboard.type(name.toLowerCase())
+      await take(name).click()
+      await chosen.getByRole('button', { name: `Remove ${name}`, exact: true }).waitFor()
+    }
+    await chosen.getByRole('button', { name: 'Remove Navy Tee' }).click()
+    await button('Clear search').click()
+    await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: 'Shoes' }).click()
+    assert.deepEqual(await page.locator('.take [aria-pressed=true] b').allTextContents(), ['White Leather Trainers'])
+    assert.equal(await take('Navy Polo').count(), 0)
     await button('Add to Diary').click()
     await notice.getByText('Worn today').waitFor()
     await page.locator('.that .worn').waitFor()
@@ -1171,8 +1198,47 @@ try {
     assert.equal(await page.locator('.worn').count(), 1)
     await day('Yesterday').click()
     await page.locator('.picks').getByRole('button', { name: 'Something else' }).click()
-    await page.getByRole('dialog', { name: 'Yesterday' }).getByRole('button', { name }).click()
+    await page.getByRole('heading', { name: 'What did you wear?' }).waitFor()
+    await page.getByRole('region', { name: 'Your outfits' }).getByRole('button', { name }).click()
+    assert((await chosen.getByRole('button').count()) > 1, 'an outfit brings all its items')
+    await button(`Add to Diary as “${name}”`).click()
     await day('Yesterday, recorded').waitFor()
+    await page.locator('.worn b').getByText(name).waitFor()
+
+    // Search: the days with an item, one of them, and back to the list, also with the phone's Back
+    await page.locator('.diary-find').getByRole('searchbox').fill('navy polo')
+    const results = page.locator('.results')
+    await results.getByText('Worn on 1 day, last on 28 November').waitFor()
+    assert.equal(await page.locator('.cal').count(), 0)
+    assert.equal(await results.locator('.day-list strong').innerText(), 'Navy Polo')
+    await results.locator('.day-list button').click()
+    await page.locator('.that').getByRole('heading', { name: 'Saturday 28 November' }).waitFor()
+    await page.getByRole('heading', { name: 'November 2026' }).waitFor()
+    await button('Back to “navy polo”').click()
+    await results.locator('.day-list button').click()
+    await page.locator('.worn').waitFor()
+    await page.goBack()
+    await results.waitFor()
+    // Typing on a day that was opened goes on with the search
+    await results.locator('.day-list button').click()
+    await page.locator('.worn').waitFor()
+    const what = page.locator('.diary-find').getByRole('searchbox')
+    await what.tap()
+    await page.keyboard.type('polo chinos') // fast, while the way back is not finished
+    await page.waitForTimeout(400)
+    assert(page.url().endsWith('#/diary'), page.url())
+    assert.equal(await what.inputValue(), 'polo chinos')
+    await results.getByText('Worn on 1 day').waitFor() // two items together
+    assert.deepEqual((await results.locator('.day-list strong').allInnerTexts()).sort(), ['Beige Chinos', 'Navy Polo'])
+    await what.fill('polo')
+    assert((await results.locator('.hits button').count()) > 1)
+    await results.locator('.hits').getByRole('button', { name: /Not worn yet/ }).first().click()
+    await results.getByText('You have not recorded this in your diary yet.').waitFor()
+    await what.fill('xylophone')
+    await page.getByText('Nothing matches “xylophone”.').waitFor()
+    await page.locator('.none').getByRole('button', { name: 'Clear search' }).click()
+    await page.locator('.cal').waitFor()
+    await nav('Diary')
 
     // A past day starts with the outfit worn most, though another one is newer. Close to a day with it, it comes last.
     await nav('Outfits')
@@ -1255,6 +1321,23 @@ try {
     // While creating: ticked by itself, until the owner decides
     await button('Create your own outfit').click()
     await page.locator('.mix').first().waitFor()
+    // Find: straight to one item among many, which then stands in the row
+    const row = page.locator('.mix').filter({ has: page.locator('.mix-label', { hasText: /^Shoes$/ }) })
+    await row.getByRole('button', { name: 'Find shoes' }).click()
+    const finder = page.getByRole('dialog', { name: 'Choose shoes' })
+    await finder.getByText('What goes best with the rest comes first').waitFor()
+    await finder.getByRole('searchbox').fill('slippers')
+    const wanted = await finder.locator('.take b').first().textContent()
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/finder.png` })
+    await finder.locator('.take button').first().click()
+    await finder.waitFor({ state: 'detached' })
+    await page.waitForFunction((n) => document.querySelector('[aria-label=Shoes] .mix-track .on')?.getAttribute('aria-label') === n, wanted)
+    await page.waitForTimeout(300)
+    assert.equal(await row.locator('.mix-track [aria-pressed=true]').getAttribute('aria-label'), wanted, 'and stays')
+    await row.getByRole('button', { name: 'Find shoes' }).click()
+    assert.equal(await finder.locator('.take [aria-pressed=true] b').textContent(), wanted)
+    await finder.getByRole('button', { name: 'Close' }).click()
+    await finder.waitFor({ state: 'detached' })
     await page.getByLabel('Name', { exact: true }).fill('For Sundays')
     for (const l of await page.locator('.for-what [aria-pressed=true]').allInnerTexts()) await label(l).click()
     await label('Casual').click()
@@ -1687,5 +1770,5 @@ try {
 } finally {
   await browser.close()
   server.close()
-  if (!process.exitCode) await rm('dist-check', { recursive: true, force: true })
+  if (!process.exitCode && !process.env.ONLY) await rm('dist-check', { recursive: true, force: true })
 }

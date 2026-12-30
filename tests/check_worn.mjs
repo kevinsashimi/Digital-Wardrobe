@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { labelName, labelOfEvent, readLabels, toLabel, usedLabels } from '../src/labels.ts'
 import { freshIdeas, key, newName, slotOf } from '../src/match.ts'
+import { findsWorn } from '../src/search.ts'
 import { byWear, dateOf, dayName, dayOf, daysBetween, historyOf, inMonth, isDay, likely, longAgo, notWornLately, onDay, reminder, tale, wornMost } from '../src/worn.ts'
 
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
@@ -75,6 +76,21 @@ check('offers for a past day what was probably worn then', () => {
   assert.equal(on(9)[0], 'near', 'four days are far enough')
   assert.deepEqual(on(1).slice(0, 4), ['near', 'often', 'late', 'loved'], 'recent days count from the chosen day, not from today')
   assert.deepEqual(likely([], worn, T), [])
+})
+check('finds the days with an item, an outfit, or several items together', () => {
+  const byId = new Map(all.map((g) => [g.id, g]))
+  const ids = (...names) => names.map((n) => by(n).id)
+  const worn = [wear(1, ids('Navy Polo', 'Beige Chinos'), { name: 'Monday Meeting' }), wear(2, ids('Navy Tee', 'Indigo Jeans')), wear(3, ['gone', ...ids('Navy Polo')]), wear(4, ids('White Oxford Shirt', 'Beige Chinos'))]
+  const find = (typed, only) => findsWorn(typed, worn, byId, only)
+  const days = (typed, only) => find(typed, only).days.map((w) => daysBetween(w.day, T))
+  assert.deepEqual(days('navy polo'), [1, 3], 'one item has to be both')
+  assert.deepEqual(days('meeting'), [1], 'by the name of the outfit')
+  assert.deepEqual(days('polo chinos'), [1], 'two items together')
+  assert.deepEqual([...find('polo chinos').marked].sort(), ids('Navy Polo', 'Beige Chinos').sort())
+  assert.deepEqual(days('navy', by('Navy Tee').id), [2], 'narrowed down to one')
+  assert.deepEqual(days('polo', by('Navy Tee').id), [1, 3], 'but only to one that was found')
+  assert.deepEqual([find('xylophone').items.length, days('xylophone')], [0, []])
+  assert(find('gloves').items.length && !days('gloves').length, 'there, but not worn yet')
 })
 check('knows occasions, whatever the capitals', () => {
   assert.deepEqual(['party', ' PARTY ', 'work', 'church', 'date with  mum', '', '花园'].map((t) => toLabel(t)), ['party', 'party', 'work', 'Church', 'Date With Mum', null, '花园'])

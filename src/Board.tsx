@@ -77,7 +77,7 @@ function cut(id: string, clear: boolean): Promise<string | null> {
 }
 
 /** The picture that shows an item best beside others: a flat-lay of its front, or else its cover */
-const best = (g: Garment): { picture: Picture; flat: boolean } => {
+export const best = (g: Garment): { picture: Picture; flat: boolean } => {
   const flats = g.pictures.filter((p) => p.flat)
   const flat = flats.find((p) => p.view === 'front') ?? flats[0]
   return flat ? { picture: flat, flat: true } : { picture: cover(g), flat: false }

@@ -1,37 +1,64 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Board, Piece, tint } from './Board'
 import { liveGarments, liveOutfits } from './db'
-import { place, showDay, useDiary } from './chosenday'
+import { looking, place, showDay, useDiary } from './chosenday'
 import { inOrder, slotOf } from './match'
 import { title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'
-import { go } from './router'
+import { back, go } from './router'
+import { findsWorn } from './search'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Arrow, Bar } from './ui'
+import { Arrow, Bar, Find } from './ui'
+import { Shot } from './Finding'
 import { WEEK, changeDay, daysOf, monthName, monthOf, nextMonth, record, removeWorn, useHistory } from './Wearing'
 import { byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, wornMost, type History } from './worn'
 
-/** What was worn when: the whole month, and one day below or beside it */
-export function DiaryScreen() {
+/**
+ * What was worn when: the whole month, and one day below or beside it. A search lists days instead. A day that is
+ * `opened` from that list has a place of its own in the history, so that Back returns to the list.
+ */
+export function DiaryScreen({ opened }: { opened: boolean }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const h = useHistory()
   const { today, day, month, turn } = useDiary()
   /** The year whose months are shown to choose from */
   const [year, setYear] = useState<number | null>(null)
-  const [filling, setFilling] = useState(false)
   const [taps, setTaps] = useState(0)
   const that = useRef<HTMLElement>(null)
+  const [find, setFind] = useState(looking.find)
+  const [only, setOnly] = useState(looking.only)
+  /** Typing goes on with the search at once, also while the way back to the list is not finished */
+  const [typing, setTyping] = useState(false)
+  const returning = useRef(false)
+  useEffect(() => {
+    if (opened) return
+    setTyping(false)
+    returning.current = false
+  }, [opened])
+  const field = opened && !typing ? '' : find
+  const typed = field.trim()
+  const list = typed ? 'results' : 'page'
+  function search(text: string) {
+    setFind((looking.find = text))
+    setOnly((looking.only = null))
+    place.results = 0
+    // One step back, however fast the next letters come
+    if (!opened || returning.current) return
+    returning.current = true
+    setTyping(true)
+    back('diary')
+  }
 
   const loaded = !!all && !!outfits && !!h
   useLayoutEffect(() => {
     if (!loaded) return
-    scrollTo(0, place.scroll)
-    const keep = () => (place.scroll = scrollY)
+    scrollTo(0, place[list])
+    const keep = () => (place[list] = scrollY)
     addEventListener('scroll', keep, { passive: true })
     return () => removeEventListener('scroll', keep)
-  }, [loaded])
+  }, [loaded, list, opened])
   // On a phone the month fills most of the screen. After a tap the day comes into view, and its week stays there too.
   useEffect(() => {
     const tapped = document.querySelector('.cal [aria-pressed=true]')
@@ -69,6 +96,36 @@ export function DiaryScreen() {
         <SettingsButton />
       </Bar>
       <main className="diary">
+        <div className="diary-find">
+          <Find label="Search what you wore" value={field} onChange={search} />
+          {opened && !typed && looking.find.trim() && (
+            <button className="back-to" onClick={() => back('diary')}>
+              <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+                <path d="m14.500 5-7 7 7 7" />
+              </svg>
+              <span>Back to “{looking.find.trim()}”</span>
+            </button>
+          )}
+        </div>
+        {typed ? (
+          <Results
+            key={typed}
+            typed={typed}
+            only={only}
+            onOnly={(id) => setOnly((looking.only = id))}
+            wardrobe={byId}
+            h={h}
+            onDay={(d) => {
+              showDay(d)
+              place.page = 0
+              setYear(null)
+              setTaps(taps + 1)
+              go('diary/day')
+            }}
+            onClear={() => search('')}
+          />
+        ) : (
+          <>
         <section className="when" aria-label="Calendar">
           <div className="month">
             <button className="month-name" aria-expanded={year !== null} onClick={() => setYear(year === null ? +month.slice(0, 4) : null)}>
@@ -136,7 +193,7 @@ export function DiaryScreen() {
               {here.map((w) => (
                 <Entry key={w.id} w={w} items={of(w)} />
               ))}
-              <button className="btn" onClick={() => (outfits.length ? setFilling(true) : go(`create/worn/${day}`))}>
+              <button className="btn" onClick={() => go(`create/worn/${day}`)}>
                 <Plus />
                 Add another
               </button>
@@ -151,7 +208,7 @@ export function DiaryScreen() {
                     <b>{o.name}</b>
                   </button>
                 ))}
-                <button onClick={() => (outfits.length ? setFilling(true) : go(`create/worn/${day}`))}>
+                <button onClick={() => go(`create/worn/${day}`)}>
                   <span className="else">
                     <Plus />
                   </span>
@@ -185,8 +242,9 @@ export function DiaryScreen() {
             )}
           </section>
         )}
+          </>
+        )}
       </main>
-      {filling && <Fill day={day} today={today} outfits={outfits} all={all} onClose={() => setFilling(false)} />}
     </>
   )
 }
@@ -261,36 +319,73 @@ function Shelf({ name, items, say }: { name: string; items: Garment[]; say: (g: 
   )
 }
 
-/** All outfits to choose from, or items instead */
-function Fill({ day, today, outfits, all, onClose }: { day: string; today: string; outfits: Outfit[]; all: Garment[]; onClose: () => void }) {
-  const box = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (!box.current?.open) box.current?.showModal()
-  }, [])
+const MANY = 60
+/** The items that were meant, and every day with one of them */
+function Results({ typed, only, onOnly, wardrobe, h, onDay: open, onClear }: { typed: string; only: string | null; onOnly: (id: string | null) => void; wardrobe: Map<string, Garment>; h: History & { worn: Worn[] }; onDay: (day: string) => void; onClear: () => void }) {
+  const [count, setCount] = useState(MANY)
+  const { items, days, marked } = findsWorn(typed, h.worn, wardrobe, only)
+  const sorted = [...items].sort((a, b) => h.item(b.id).count - h.item(a.id).count)
+  if (!items.length && !days.length)
+    return (
+      <div className="none">
+        <p>Nothing matches “{typed}”.</p>
+        <button className="btn" onClick={onClear}>
+          Clear search
+        </button>
+      </div>
+    )
+  const n = new Set(days.map((w) => w.day)).size
+  const one = only && marked.has(only) && wardrobe.get(only)
+  let month = ''
   return (
-    <dialog ref={box} className="ask" aria-label={dayName(day, today)} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div>
-        <h2>{dayName(day, today)}</h2>
-        <div className="fill">
-          {outfits.map((o) => {
-            const items = present(o, all)
+    <section className="results" aria-label="Results">
+      {sorted.length > 0 && (
+        <div className="hits" role="group" aria-label="Items">
+          {sorted.slice(0, 30).map((g) => {
+            const { count } = h.item(g.id)
             return (
-              items.length > 0 && (
-                <button key={o.id} onClick={() => (onClose(), record(items.map((g) => g.id), o.name, day))}>
-                  <Board items={items} />
-                  {o.name}
-                </button>
-              )
+              <button key={g.id} aria-pressed={only === g.id} onClick={() => onOnly(only === g.id ? null : g.id)}>
+                <Shot g={g} />
+                <b>{title(g)}</b>
+                <small>{count ? (count === 1 ? '1 day' : `${count} days`) : 'Not worn yet'}</small>
+              </button>
             )
           })}
         </div>
-        <button className="btn main" onClick={() => (onClose(), go(`create/worn/${day}`))}>
-          Choose items instead
-        </button>
-        <button className="btn" onClick={onClose}>
-          Cancel
-        </button>
+      )}
+      <p className="sum" role="status">
+        {n ? `${one ? `${title(one)}: worn` : 'Worn'} on ${n === 1 ? '1 day' : `${n} days`}, last ${onDay(days[0].day, h.today)}` : 'You have not recorded this in your diary yet.'}
+      </p>
+      <div className="day-list">
+        {days.slice(0, count).map((w) => {
+          const parts = inOrder(w.items.flatMap((id) => wardrobe.get(id) ?? []))
+          const first = monthOf(w.day) !== month
+          month = monthOf(w.day)
+          return [
+            first && <h3 key={month}>{monthName(month)}</h3>,
+            <button key={w.id} onClick={() => open(w.day)}>
+              <Board items={parts.filter(slotOf)} />
+              <span>
+                <b>{dayName(w.day, h.today)}</b>
+                {w.name && <span>{w.name}</span>}
+                <small>
+                  {parts.map((g, i) => (
+                    <Fragment key={g.id}>
+                      {i > 0 && ', '}
+                      {marked.has(g.id) ? <strong>{title(g)}</strong> : title(g)}
+                    </Fragment>
+                  ))}
+                </small>
+              </span>
+            </button>,
+          ]
+        })}
       </div>
-    </dialog>
+      {days.length > count && (
+        <button className="btn" onClick={() => setCount(count + MANY)}>
+          Show more
+        </button>
+      )}
+    </section>
   )
 }

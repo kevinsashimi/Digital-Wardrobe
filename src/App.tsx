@@ -10,6 +10,7 @@ import { GarmentScreen } from './GarmentScreen'
 import { DuplicatesScreen } from './Items'
 import { Nav } from './Nav'
 import { DiaryScreen } from './Diary'
+import { ChooseScreen } from './Finding'
 import { DressScreen } from './Dress'
 import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
@@ -72,9 +73,11 @@ function Screen() {
       ) : screen === 'outfit' && id ? (
         <OutfitScreen key={id} id={id} />
       ) : screen === 'diary' ? (
-        <DiaryScreen />
+        <DiaryScreen opened={id === 'day'} />
       ) : screen === 'dress' ? (
         <DressScreen part={id} />
+      ) : screen === 'create' && id === 'worn' ? (
+        <ChooseScreen key={view} day={view} />
       ) : screen === 'create' ? (
         <CreateScreen key={`${id}/${view}`} id={id} view={view} />
       ) : screen === 'tags' ? (

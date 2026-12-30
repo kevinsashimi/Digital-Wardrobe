@@ -312,7 +312,10 @@ const checks = [
     assert.deepEqual(after.garments, before.garments, 'own items are exactly as they were')
     assert.equal(after.images, before.images)
     assert.equal(after.tags, before.tags)
-    assert.deepEqual(after.outfits.map((o) => [o.id, o.items]), [['mixed', [own]]])
+    // The idea that was added is made by chance. It stays if it had an own item in it, with only that.
+    const mine = before.garments.map((g) => g.id)
+    assert.deepEqual(after.outfits.find((o) => o.id === 'mixed').items, [own])
+    assert(after.outfits.every((o) => o.id !== 'samples-only' && o.items.length && o.items.every((id) => mine.includes(id))))
     assert.deepEqual(after.worn, [['w-mixed', [own]]])
   }],
   ['refuses bad files, and changes nothing', async (box) => {
