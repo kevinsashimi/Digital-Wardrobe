@@ -198,7 +198,8 @@ outfits. The bar is at the bottom of a phone and at the top of anything wider.
   that describe them, in any order. It also knows other names, such as sneakers.
 
 - **Find duplicates** compares photos, and category, type, colours, pattern, brand and
-  material. The owner can mark a group as not duplicates. That is kept for each pair of
+  material. The owner can mark a group as not duplicates, or in a larger one
+  only the items that are different from the rest. That is kept for each pair of
   items, so a new item that is like them brings the group back.
 
 Not built yet: weather from a forecast, learning from ideas that were turned down,

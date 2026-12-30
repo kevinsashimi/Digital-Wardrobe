@@ -354,6 +354,10 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .alike .grid.small { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-width: 760px; }
 
 .alike > .btn, .apart { justify-self: start; }
+.tick { position: absolute; z-index: 1; right: 8px; top: 8px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: transparent; box-shadow: inset 0 0 0 2px #5b6779; }
+[aria-pressed=true] .tick { background: var(--denim); color: var(--on-denim); box-shadow: none; }
+.tick svg { width: 21px; stroke-width: 2.6; }
+.alike [aria-pressed=true] .pic { box-shadow: 0 0 0 3px var(--denim); }
 .alike small { color: var(--mute); font-size: 14px; }
 
 /* The main screens */

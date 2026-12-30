@@ -119,6 +119,48 @@ const checks = [
       await ipad.getByText('already here').waitFor()
     })
   }],
+  ['separates some items of a larger group, and leaves the others together', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Shoes', 'Shoes', 'Shoes', 'Shoes')
+    await page.goto(`${url}#/duplicates`)
+    const tiles = (n = 0) => page.locator('.alike').nth(n).locator('.tile')
+    const groups = async (...sizes) => {
+      const now = () => page.evaluate(() => [...document.querySelectorAll('.alike')].map((a) => a.querySelectorAll('.tile').length).join())
+      await page.waitForFunction((want) => [...document.querySelectorAll('.alike')].map((a) => a.querySelectorAll('.tile').length).join() === want, sizes.join()).catch(async () => assert.equal(await now(), sizes.join()))
+    }
+    await groups(4)
+    assert.equal(await button(page, 'Not duplicates').count(), 0)
+    await button(page, 'Choose which are different').click()
+    assert(await button(page, 'Separate').isDisabled())
+    await tiles().nth(2).click()
+    await tiles().nth(3).click()
+    await tiles().nth(3).click() // a second tap takes it back
+    await button(page, 'Separate 1 item').waitFor()
+    await button(page, 'Cancel').click()
+    await groups(4)
+    // Two and two: neither pair is missed
+    await button(page, 'Choose which are different').click()
+    await tiles().nth(2).click()
+    await tiles().nth(3).click()
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/separate.png` })
+    await button(page, 'Separate 2 items').click()
+    await groups(2, 2)
+    await page.reload()
+    await groups(2, 2)
+    await button(page, 'Not duplicates').first().click()
+    await groups(2)
+    await button(page, 'Show 1 hidden group').click()
+    await button(page, 'Move back to duplicates').click()
+    await groups(4)
+    // One is different, and then it no longer matters
+    await button(page, 'Choose which are different').click()
+    await tiles().nth(0).click()
+    await button(page, 'Separate 1 item').click()
+    await groups(3)
+    await button(page, 'Choose which are different').click()
+    await button(page, 'All are different').click()
+    await page.getByText('No other duplicates found.').waitFor()
+  }],
   ['takes along which items are not duplicates, and the newest word on that wins', async (box) => {
     const page = await start(box)
     await dress(page, 'Shoes', 'Shoes')

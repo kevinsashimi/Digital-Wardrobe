@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ask } from './ask'
-import { liveGarments, lookAgain, pairsApart, setApart } from './db'
+import { liveGarments, lookAgain, pairsApart, separate, setApart } from './db'
 import { hasAi, useDevice, type Device } from './device'
 import { findDuplicates, type Group } from './duplicates'
 import { MATERIALS, cover, title, toRenew, type Garment } from './model'
@@ -8,7 +8,7 @@ import { hello } from './pc'
 import { back, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Photo, explain } from './ui'
+import { Bar, Photo, explain, toggle } from './ui'
 
 /** Settings: things to do with all items at once */
 export function ItemsSettings() {
@@ -87,11 +87,7 @@ export function DuplicatesScreen() {
           <p>{hidden.length ? 'No other duplicates found.' : 'No duplicates found.'}</p>
         )}
         {found.map((g) => (
-          <Alike key={g.same + g.items[0].id} group={g}>
-            <button className="btn" onClick={() => setApart(g.items, true)}>
-              Not duplicates
-            </button>
-          </Alike>
+          <Alike key={g.same + g.items.map((i) => i.id).join()} group={g} open />
         ))}
         {hidden.length > 0 && (
           <>
@@ -100,10 +96,10 @@ export function DuplicatesScreen() {
             </button>
             {showHidden && (
               <>
-                <p>You marked these as not duplicates.</p>
+                <p>In these groups you marked items as different from each other.</p>
                 {hidden.map((g) => (
-                  <Alike key={g.same + g.items[0].id} group={g}>
-                    <button className="btn" onClick={() => setApart(g.items, false)}>
+                  <Alike key={g.same + g.items.map((i) => i.id).join()} group={g}>
+                    <button className="btn" onClick={() => setApart(g.items, false).then(() => hidden.length === 1 && setShowHidden(false))}>
                       Move back to duplicates
                     </button>
                   </Alike>
@@ -120,16 +116,32 @@ export function DuplicatesScreen() {
 /** What may tell two items apart that look the same */
 const told = (g: Garment) => [g.brand.trim(), g.material && g.material !== 'other' && MATERIALS[g.material]].filter(Boolean).join(', ')
 
-function Alike({ group, children }: { group: Group; children: ReactNode }) {
+/** An `open` group can still be settled. In one of three or more the owner can say which items are different. */
+function Alike({ group: { same, items }, open = false, children }: { group: Group; open?: boolean; children?: ReactNode }) {
+  const [chosen, setChosen] = useState<string[] | null>(null)
+  const some = items.filter((i) => chosen?.includes(i.id))
+  const rest = items.filter((i) => !some.includes(i))
   return (
     <section className="alike">
-      <h2>{group.same === 'photo' ? 'Same photo' : 'Same type, colours and pattern'}</h2>
+      <h2>{same === 'photo' ? 'Same photo' : 'Same type, colours and pattern'}</h2>
+      {chosen && <p role="status">Tap the ones that are different from the rest.</p>}
       <ul className="grid small">
-        {group.items.map((i) => (
+        {items.map((i) => (
           <li key={i.id}>
-            <button className={i.pictures[0]?.flat ? 'tile flat' : 'tile'} onClick={() => go(`garment/${i.id}`)}>
+            <button
+              className={i.pictures[0]?.flat ? 'tile flat' : 'tile'}
+              aria-pressed={chosen ? some.includes(i) : undefined}
+              onClick={() => (chosen ? setChosen(toggle(chosen, i.id)) : go(`garment/${i.id}`))}
+            >
               <span className="pic">
                 <Photo thumb id={cover(i).thumb} alt="" />
+                {chosen && (
+                  <i className="tick" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" className="line">
+                      <path d="m6 12.500 4 4 8-9" />
+                    </svg>
+                  </i>
+                )}
               </span>
               <span className="name">{title(i)}</span>
               {told(i) && <small>{told(i)}</small>}
@@ -137,6 +149,30 @@ function Alike({ group, children }: { group: Group; children: ReactNode }) {
           </li>
         ))}
       </ul>
+      {open && items.length === 2 && (
+        <button className="btn" onClick={() => setApart(items, true)}>
+          Not duplicates
+        </button>
+      )}
+      {open && items.length > 2 && !chosen && (
+        <button className="btn" onClick={() => setChosen([])}>
+          Choose which are different
+        </button>
+      )}
+      {chosen && (
+        <div className="row">
+          {/* With every item chosen there is no rest: then all of them are different. */}
+          <button className="btn main" disabled={!some.length} onClick={() => (rest.length ? separate(some, rest) : setApart(items, true))}>
+            {some.length > 1 ? `Separate ${some.length} items` : some.length ? 'Separate 1 item' : 'Separate'}
+          </button>
+          <button className="btn" onClick={() => setApart(items, true)}>
+            All are different
+          </button>
+          <button className="link" onClick={() => setChosen(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
       {children}
     </section>
   )

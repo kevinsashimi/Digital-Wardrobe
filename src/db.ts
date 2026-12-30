@@ -191,12 +191,14 @@ export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], d
 
 // --- Duplicates ---
 
-/** Remembers for each pair of these items whether they are different things. */
-export const setApart = (items: Garment[], apart: boolean) => {
+const savePairs = (pairs: [Garment, Garment][], apart: boolean) => {
   const updated = Date.now()
-  const pairs = items.flatMap((a, i) => items.slice(i + 1).map((b): Apart => ({ id: pairId(a.id, b.id), apart, updated })))
-  return inTime(Promise.resolve(db.apart.bulkPut(pairs)), 20_000, 'saving')
+  return inTime(Promise.resolve(db.apart.bulkPut(pairs.map(([a, b]): Apart => ({ id: pairId(a.id, b.id), apart, updated })))), 20_000, 'saving')
 }
+/** Remembers for each pair of these items whether they are different things. */
+export const setApart = (items: Garment[], apart: boolean) => savePairs(items.flatMap((a, i) => items.slice(i + 1).map((b): [Garment, Garment] => [a, b])), apart)
+/** Takes some items out of a group. Those may still be duplicates of each other, and so may the rest. */
+export const separate = (some: Garment[], rest: Garment[]) => savePairs(some.flatMap((a) => rest.map((b): [Garment, Garment] => [a, b])), true)
 export const pairsApart = async () => new Set((await db.apart.toArray()).filter((p) => p.apart).map((p) => p.id))
 
 // --- Tags ---

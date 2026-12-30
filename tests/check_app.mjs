@@ -1045,7 +1045,7 @@ try {
     await button('Show 1 hidden group').or(button('Hide again')).waitFor()
     await button('Move back to duplicates').nth(0).click()
     await button('Move back to duplicates').waitFor({ state: 'detached' })
-    assert.equal(await page.locator('.alike').count(), 2)
+    await page.waitForFunction(() => document.querySelectorAll('.alike').length === 2)
     // Another material tells them apart, but only when both are known
     const made = async (n, material) => {
       await page.locator('.alike .tile').nth(n).click()
