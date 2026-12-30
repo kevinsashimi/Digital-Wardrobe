@@ -40,7 +40,7 @@ npm run check:helper     # the PC helper on its own
 | `src/match.ts`, `src/events.ts` | Which clothes go together, and suit an event and the weather |
 | `src/wish.ts`, `src/dressing.ts` | Asking the AI for outfits, and checking its answer |
 | `src/samples.ts`, `samples/` | Invented clothes for the test app, added and removed in Settings, and the script that made them |
-| `src/duplicates.ts` | Finds items that may be in the wardrobe twice |
+| `src/duplicates.ts`, `src/alike.ts` | Finds items that may be in the wardrobe twice, and says what matches |
 | `src/search.ts` | Finds items and outfits by any words |
 | `src/queue.ts` | Does the waiting AI work, one item at a time |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |

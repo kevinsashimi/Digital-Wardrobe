@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { ask } from './ask'
 import { liveGarments, lookAgain, pairsApart, separate, setApart } from './db'
 import { hasAi, useDevice, type Device } from './device'
 import { findDuplicates, type Group } from './duplicates'
-import { MATERIALS, cover, title, toRenew, type Garment } from './model'
+import { cover, title, toRenew } from './model'
 import { hello } from './pc'
 import { back, go } from './router'
 import { useStored } from './store'
@@ -71,6 +71,8 @@ function LookAgain({ device }: { device: Device }) {
   )
 }
 
+const LEVELS = { photo: 'Same photo', match: 'Every detail matches', differ: 'Some details differ' }
+
 export function DuplicatesScreen() {
   const all = useStored(async () => findDuplicates(await liveGarments(), await pairsApart()))
   const [showHidden, setShowHidden] = useState(false)
@@ -86,9 +88,19 @@ export function DuplicatesScreen() {
         ) : (
           <p>{hidden.length ? 'No other duplicates found.' : 'No duplicates found.'}</p>
         )}
-        {found.map((g) => (
-          <Alike key={g.same + g.items.map((i) => i.id).join()} group={g} open />
-        ))}
+        {(['photo', 'match', 'differ'] as const).map((level) => {
+          const groups = found.filter((g) => g.level === level)
+          return (
+            groups.length > 0 && (
+              <Fragment key={level}>
+                <h2 className="alike-part">{LEVELS[level]}</h2>
+                {groups.map((g) => (
+                  <Alike key={g.same + g.items.map((i) => i.id).join()} group={g} open />
+                ))}
+              </Fragment>
+            )
+          )
+        })}
         {hidden.length > 0 && (
           <>
             <button className="link apart" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>
@@ -113,18 +125,18 @@ export function DuplicatesScreen() {
   )
 }
 
-/** What may tell two items apart that look the same */
-const told = (g: Garment) => [g.brand.trim(), g.material && g.material !== 'other' && MATERIALS[g.material]].filter(Boolean).join(', ')
-
 /** An `open` group can still be settled. In one of three or more the owner can say which items are different. */
-function Alike({ group: { same, items }, open = false, children }: { group: Group; open?: boolean; children?: ReactNode }) {
+function Alike({ group: { items, title: heading, text, marks, odd }, open = false, children }: { group: Group; open?: boolean; children?: ReactNode }) {
   const [chosen, setChosen] = useState<string[] | null>(null)
   const some = items.filter((i) => chosen?.includes(i.id))
   const rest = items.filter((i) => !some.includes(i))
   return (
     <section className="alike">
-      <h2>{same === 'photo' ? 'Same photo' : 'Same type, colours and pattern'}</h2>
-      {chosen && <p role="status">Tap the ones that are different from the rest.</p>}
+      <div>
+        <h3>{heading}</h3>
+        <p>{text}</p>
+      </div>
+      {chosen && <p role="status">{odd.length ? 'The odd ones out are ticked. Tap any item to change that.' : 'Tap the ones that are different from the rest.'}</p>}
       <ul className="grid small">
         {items.map((i) => (
           <li key={i.id}>
@@ -144,7 +156,9 @@ function Alike({ group: { same, items }, open = false, children }: { group: Grou
                 )}
               </span>
               <span className="name">{title(i)}</span>
-              {told(i) && <small>{told(i)}</small>}
+              {marks.get(i.id)!.map((m) => (
+                <small key={m}>{m}</small>
+              ))}
             </button>
           </li>
         ))}
@@ -155,7 +169,7 @@ function Alike({ group: { same, items }, open = false, children }: { group: Grou
         </button>
       )}
       {open && items.length > 2 && !chosen && (
-        <button className="btn" onClick={() => setChosen([])}>
+        <button className="btn" onClick={() => setChosen(odd)}>
           Choose which are different
         </button>
       )}

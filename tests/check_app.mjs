@@ -1028,7 +1028,9 @@ try {
     await page.locator('.grid').waitFor()
     await look()
     await page.getByText('Same photo', { exact: true }).waitFor()
-    assert.deepEqual(await page.locator('.alike h2').allTextContents(), ['Same photo', 'Same type, colours and pattern'])
+    assert.deepEqual(await page.locator('.alike-part').allTextContents(), ['Same photo', 'Every detail matches'])
+    assert.deepEqual(await page.locator('.alike h3').allTextContents(), ['2 Tops', '2 Pairs of Grey Jeans'])
+    await page.getByText('Both have the same photo. Every detail matches.').waitFor()
     assert.deepEqual(await page.locator('.alike .name').allTextContents(), ['Top', 'Top', 'Grey Jeans', 'Grey Jeans'])
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/duplicates.png` })
     // Not duplicates: gone, still gone after a reload, and back when the owner thinks again
@@ -1056,7 +1058,9 @@ try {
       await button('Back').click()
     }
     await made(2, 'Cotton')
-    await page.locator('.alike small').getByText('Cotton').waitFor()
+    await page.locator('.alike small').getByText('Material: Cotton').waitFor()
+    await page.locator('.alike small').getByText('Material: Not set').waitFor()
+    assert.deepEqual(await page.locator('.alike-part').allTextContents(), ['Same photo', 'Some details differ'])
     assert.equal(await page.locator('.alike').count(), 2)
     await made(3, 'Linen')
     await page.getByText('Grey Jeans').first().waitFor({ state: 'detached' })
@@ -1080,7 +1084,7 @@ try {
     await page.waitForTimeout(150)
     await button('Done').click()
     await button('Back').click() // to the duplicates, not to the wardrobe
-    await page.locator('.alike small').getByText('Uniqlo').waitFor()
+    await page.locator('.alike small').getByText('Brand: Uniqlo').waitFor()
     assert.equal(await page.locator('.alike').count(), 2, 'a brand on one of them only settles nothing')
     await page.locator('.alike .tile').nth(1).click()
     await button('Edit').click()

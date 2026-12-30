@@ -1,8 +1,9 @@
 // Finds items that may be in the wardrobe twice. Works offline and changes nothing.
 import { db } from './db'
+import { tell, type Told } from './alike'
 import { brandKey, pairId, photosOf, type Garment } from './model'
 
-export interface Group {
+export interface Group extends Told {
   /** Why they are together */
   same: 'photo' | 'details'
   items: Garment[]
@@ -81,9 +82,12 @@ export async function findDuplicates(garments: Garment[], apart: Set<string>): P
     // Not shown a second time if they are together already
     const fresh = (g: Garment[]) => ![...shown, ...groups].some((x) => g.every((i) => x.items.includes(i)))
     for (const [same, alike] of [['photo', samePhoto], ['details', sameDetails]] as const)
-      for (const alikes of group(items, pair(alike))) if (fresh(alikes)) groups.push({ same, items: alikes })
+      for (const alikes of group(items, pair(alike))) if (fresh(alikes)) groups.push({ same, items: alikes, ...tell(same, alikes, (a, b) => !told && apart.has(pairId(a.id, b.id))) })
     return groups
   }
   const found = look(false, [])
+  // The likeliest first
+  const LEVELS = ['photo', 'match', 'differ']
+  found.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level))
   return { found, hidden: look(true, found) }
 }
