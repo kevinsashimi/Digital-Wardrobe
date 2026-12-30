@@ -9,6 +9,7 @@ import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './mo
 import { back, behind, go, goInstead } from './router'
 import { findsOutfit } from './search'
 import { useStored } from './store'
+import { keep, kept, useUnsaved } from './unsaved'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Chips, Find, Heart, toggle } from './ui'
 
@@ -304,8 +305,12 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
   const [picks, setPicks] = useState<Pick[] | null>(null)
   const [locked, setLocked] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
+  // What it started with. Anything else is a change of the owner's.
+  const [start, setStart] = useState<string | null>(null)
+  const [returned, setReturned] = useState(false)
   const from = outfits?.find((o) => o.id === id)
   const editing = !!from && !vary
+  const store = `outfit/${id ?? 'new'}${vary ? '/vary' : ''}`
   const leave = () => back(id ? `outfit/${id}` : 'outfits')
   const loaded = !!picks
   useLayoutEffect(() => {
@@ -315,6 +320,17 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
 
   useEffect(() => {
     if (!all || !outfits) return
+    const begin = (made: Pick[]) => {
+      setPicks(made)
+      setStart(key(made.map((p) => p.id)))
+    }
+    const last = kept<{ start: string; items: string[] }>(store)
+    const before = last?.items.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? []) ?? []
+    if (last && (before.length || !last.items.length) && key(ids(before)) !== last.start) {
+      setPicks(inOrder(before).map(asPick))
+      setStart(last.start)
+      return setReturned(true)
+    }
     // Something to start from. Any part of it can go.
     let items = from ? present(from, all) : (suggest(all, { seed: Date.now() })[0]?.items ?? all.filter(slotOf).slice(0, 1))
     if (vary) {
@@ -325,12 +341,29 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
       if (out) {
         const next = pick(others(all, items, out).slice(0, 3))
         const made = items.map((g) => asPick(g === out ? next : g))
-        setPicks(made)
+        begin(made)
         return setLocked(made.filter((p) => p.id !== next.id).map((p) => p.key))
       }
     }
-    setPicks(items.map(asPick))
+    begin(items.map(asPick))
   }, [ready, id, vary])
+
+  const chosen = picks?.map((p) => p.id)
+  const changed = !!chosen && start !== null && key(chosen) !== start
+  const release = useUnsaved({
+    changed,
+    // Saving asks for a name first, and leaves the page by itself.
+    save: () => {
+      if (chosen?.length) setSaving(true)
+      else ask({ title: 'There is nothing to save', text: 'Add at least one item to the outfit first.', yes: 'OK', only: true })
+      return false
+    },
+    drop: () => keep(store, null),
+  })
+  const left = useRef(false)
+  useEffect(() => {
+    if (chosen && !left.current) keep(store, changed ? { start, items: chosen } : null)
+  }, [store, changed && chosen?.join()])
 
   const heading = editing ? 'Edit outfit' : 'New outfit'
   if (!all || !outfits || !picks) return <Waiting title={heading} onBack={leave} />
@@ -377,6 +410,11 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
     <>
       <Bar title={heading} onBack={leave} />
       <main className="create">
+        {returned && changed && (
+          <p className="notice" role="status">
+            Your unsaved changes from last time are back.
+          </p>
+        )}
         {rows.map((p) => {
           const n = rows.filter((x) => x.slot === p.slot).indexOf(p)
           return (
@@ -442,13 +480,13 @@ export function CreateScreen({ id, vary = false }: { id?: string; vary?: boolean
           note={!editing || from.items.join() !== ids(items).join() ? outfits.find((o) => o.id !== (editing ? id : '') && key(o.items) === key(ids(items)))?.name : undefined}
           onClose={() => setSaving(false)}
           onSave={async (name, occasions) => {
-            if (editing) {
-              await editOutfit(from.id, { name, occasions, items: ids(items) })
-              leave()
-            } else {
-              const made = await addOutfit({ name, occasions, items: ids(items) })
-              goInstead(`outfit/${made.id}`)
-            }
+            const made = editing ? null : await addOutfit({ name, occasions, items: ids(items) })
+            if (editing) await editOutfit(from.id, { name, occasions, items: ids(items) })
+            left.current = true
+            release()
+            keep(store, null)
+            if (made) goInstead(`outfit/${made.id}`)
+            else leave()
           }}
         />
       )}

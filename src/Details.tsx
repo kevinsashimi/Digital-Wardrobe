@@ -8,7 +8,7 @@ import { TagField } from './Tags'
 import { Chips, toggle } from './ui'
 
 /** Everything the outfit picker needs to know. Used when adding a garment and when editing one. */
-export function Details({ g, save }: { g: Garment; save: (change: Editable) => void }) {
+export function Details({ g, save, saveTags }: { g: Garment; save: (change: Editable) => void; saveTags: (work: (names: string[]) => string[]) => void }) {
   return (
     <>
       <BrandField g={g} save={(brand) => save({ brand })} />
@@ -63,7 +63,7 @@ export function Details({ g, save }: { g: Garment; save: (change: Editable) => v
         chosen={g.condition ? [g.condition] : []}
         onToggle={(c) => save({ condition: c === g.condition ? null : c })}
       />
-      <TagField g={g} />
+      <TagField g={g} change={saveTags} />
       <label className="check">
         <input key={isFilling(g) ? 'waiting' : 'filled'} type="checkbox" defaultChecked={g.rain} onChange={(e) => save({ rain: e.target.checked })} />
         Good in the rain

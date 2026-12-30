@@ -16,10 +16,14 @@ export interface Option<T extends string> {
   label: string
   text?: string
   danger?: boolean
+  /** The one most people want */
+  main?: boolean
 }
 interface Choice {
   title?: string
   options: Option<string>[]
+  /** What the way out says */
+  no?: string
 }
 
 let open: { q: Question | Choice; answer: (value: string | null) => void } | null = null
@@ -49,8 +53,8 @@ const show = (q: Question | Choice): Promise<string | null> => {
 export const ask = async (q: Question): Promise<boolean> => (await show(q)) === 'yes'
 
 /** Offers a few things to do. Answers with the one that was tapped, or null. */
-export const choose = <T extends string>(title: string | undefined, options: Option<T>[]) =>
-  show({ title, options }) as Promise<T | null>
+export const choose = <T extends string>(title: string | undefined, options: Option<T>[], no?: string) =>
+  show({ title, options, no }) as Promise<T | null>
 
 /** Belongs once in the app, above every screen. */
 export function AskWindow() {
@@ -82,13 +86,13 @@ export function AskWindow() {
         <div>
           {q.title && <h2 id="ask-title">{q.title}</h2>}
           {q.options.map((o) => (
-            <button key={o.value} className={o.danger ? 'danger' : ''} onClick={() => answer(o.value)}>
+            <button key={o.value} className={o.danger ? 'danger' : o.main ? 'main' : ''} onClick={() => answer(o.value)}>
               {o.label}
               {o.text && <small>{o.text}</small>}
             </button>
           ))}
           <button className="menu-no" onClick={() => answer(null)}>
-            Cancel
+            {q.no ?? 'Cancel'}
           </button>
         </div>
       ) : (

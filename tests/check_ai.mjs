@@ -571,7 +571,8 @@ const checks = [
     assert.equal(await button(page, 'T-shirt').getAttribute('aria-pressed'), 'true', 'the AI fills in the type')
     await button(page, 'Polo').click()
     await page.getByLabel('Name').fill('my best tee')
-    await wait(200)
+    await button(page, 'Done').click()
+    await button(page, 'Edit').waitFor()
     pc.seen = { name: 'Something else', category: 'Tops', type: 'Tank Top', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', material: 'Linen', warmth: 3, occasions: ['home', 'Outdoor'] }
     pc.lists = 3
     await page.goto(`${url}#/settings`)
@@ -686,7 +687,8 @@ const checks = [
     await page.locator('.gallery-shot img').waitFor()
     await button(page, 'Edit').click()
     await button(page, 'Work').click()
-    await page.waitForTimeout(150)
+    await button(page, 'Done').click()
+    await button(page, 'Edit').waitFor()
     const saved = await page.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ask } from './ask'
-import { deleteGarment, editGarment, liveGarments } from './db'
+import { changeTags, deleteGarment, editGarment, liveGarments } from './db'
 import { Details } from './Details'
 import { CATEGORIES, cover, needsSorting, type Category } from './model'
 import { goInstead } from './router'
@@ -52,7 +52,7 @@ export function SortScreen() {
         </div>
         {g.category ? (
           <div className="details" key={g.id}>
-            <Details g={g} save={(change) => editGarment(g.id, change)} />
+            <Details g={g} save={(change) => editGarment(g.id, change)} saveTags={(work) => changeTags(g.id, work)} />
             <p className="saved">You can leave any of these for later. Changes are saved as you make them.</p>
             <div className="add">
               <button className="btn main" onClick={move}>

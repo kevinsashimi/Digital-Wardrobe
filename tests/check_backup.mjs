@@ -37,7 +37,6 @@ async function rename(page, from, to) {
   await page.getByRole('link', { name: from, exact: true }).click()
   await button(page, 'Edit').click()
   await page.getByLabel('Name').fill(to)
-  await page.waitForTimeout(150)
   await button(page, 'Done').click()
   await button(page, 'Edit').waitFor()
   await button(page, 'Back').click()
@@ -74,8 +73,11 @@ const checks = [
     await button(phone, 'Add a tag').click()
     await phone.getByLabel('New tag').fill('Gift, Lent out')
     await phone.getByLabel('New tag').press('Enter')
+    await button(phone, 'Done').click()
+    await button(phone, 'Edit').click()
     await button(phone, 'Lent out').click() // made, but not on any item
-    await phone.waitForTimeout(150)
+    await button(phone, 'Done').click()
+    await button(phone, 'Edit').waitFor()
     await phone.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))

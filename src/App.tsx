@@ -16,6 +16,7 @@ import { PairScreen } from './Pair'
 import { SettingsScreen } from './Settings'
 import { TagsScreen } from './Tags'
 import { openStore, useStore } from './store'
+import { tidyUnsaved } from './unsaved'
 import { Catch, Trouble, Waiting } from './Trouble'
 import { useWide } from './ui'
 import { fetchNewest } from './update'
@@ -24,6 +25,7 @@ export function App() {
   const store = useStore()
   useEffect(() => {
     openStore()
+    tidyUnsaved()
   }, [])
   const opened = store.is === 'ready' ? store.opened : 0
   useEffect(() => (opened ? watchQueue() : undefined), [opened])

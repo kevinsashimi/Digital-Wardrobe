@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { ask, choose, type Option } from './ask'
-import { addTag, db, deleteTag, liveGarments, renameTag, setTags } from './db'
+import { db, deleteTag, liveGarments, renameTag } from './db'
 import { TAG_LENGTH, cleanTag, tagKey, tagsOf, type Garment, type Tag } from './model'
 import { back, go } from './router'
 import { useStored } from './store'
@@ -15,25 +15,32 @@ export const useTags = (): Tag[] | undefined => useStored(async () => tagsOf(awa
 const FEW = 8
 export const mostUsed = (tags: Tag[]) => [...tags].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, FEW)
 
+const addName = (names: string[], name: string) => (names.some((n) => tagKey(n) === tagKey(name)) ? names : [...names, name])
+
 /** The tags of one item. The + makes a new one, or finds one that is not shown. */
-export function TagField({ g }: { g: Garment }) {
+export function TagField({ g, change }: { g: Garment; change: (work: (names: string[]) => string[]) => void }) {
   const tags = useTags()
   const [adding, setAdding] = useState(false)
   // What is shown once stays, so that nothing jumps away from under the finger.
   const shown = useRef<Set<string>>(null)
+  const typed = useRef(new Map<string, string>())
   const mine = g.tags.map(tagKey)
   if (tags && !shown.current) shown.current = new Set(mostUsed(tags.filter((t) => !mine.includes(t.key))).map((t) => t.key))
   mine.forEach((k) => shown.current?.add(k))
+  // One that was typed just now may not be saved yet. It stays on offer when it is taken off again.
+  g.tags.forEach((t) => typed.current.has(tagKey(t)) || typed.current.set(tagKey(t), t))
+  const known = [...(tags ?? []), ...[...typed.current.values()].filter((t) => !tags?.some((x) => x.key === tagKey(t))).map((name): Tag => ({ key: tagKey(name), name, count: 0 }))].sort((a, b) => a.name.localeCompare(b.name))
+  const nameOf = (key: string) => known.find((t) => t.key === key)?.name ?? key
 
   return (
     <Chips
       label="Tags"
-      options={(tags ?? []).filter((t) => shown.current?.has(t.key)).map((t) => [t.key, t.name])}
+      options={known.filter((t) => shown.current?.has(t.key)).map((t) => [t.key, t.name])}
       chosen={mine}
-      onToggle={(k) => setTags(g.id, toggle(mine, k))}
+      onToggle={(k) => change((names) => toggle(names.map(tagKey), k).map((x) => names.find((n) => tagKey(n) === x) ?? nameOf(x)))}
       more={
         adding ? (
-          <NewTag known={(tags ?? []).filter((t) => !mine.includes(t.key))} add={(name) => addTag(g.id, name)} onClose={() => setAdding(false)} />
+          <NewTag known={(tags ?? []).filter((t) => !mine.includes(t.key))} add={(typed) => change((names) => addName(names, known.find((t) => t.key === tagKey(typed))?.name ?? cleanTag(typed)))} onClose={() => setAdding(false)} />
         ) : (
           <button type="button" className="tag-plus" aria-label="Add a tag" onClick={() => setAdding(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -46,7 +53,7 @@ export function TagField({ g }: { g: Garment }) {
   )
 }
 
-function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => Promise<void>; onClose: () => void }) {
+function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => void; onClose: () => void }) {
   const [text, setText] = useState('')
   const [marked, setMarked] = useState(-1)
   const list = useId()
@@ -58,9 +65,9 @@ function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => 
     setText(value)
     setMarked(-1)
   }
-  async function addAll(names: string[]) {
+  function addAll(names: string[]) {
     write('')
-    for (const n of names) await add(n)
+    names.filter(tagKey).forEach(add)
   }
   const take = (t: Tag) => addAll([...text.split(',').slice(0, -1), t.name])
 
@@ -81,7 +88,7 @@ function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => 
         enterKeyHint="done"
         onChange={(e) => write(e.target.value)}
         // Leaving the field keeps what was typed, like everywhere else on this page.
-        onBlur={() => addAll(text.split(',')).then(onClose)}
+        onBlur={() => (addAll(text.split(',')), onClose())}
         onKeyDown={(e) => {
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && offers.length) {
             e.preventDefault()

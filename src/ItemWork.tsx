@@ -15,7 +15,7 @@ export function useAtWork(): boolean {
 }
 
 /** What is being done for an item, and what went wrong. Shown on its page and while editing it. */
-export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean }) {
+export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editing?: boolean; onReplace?: () => void }) {
   const device = useDevice()
   const online = useOnline()
   const pcProblem = usePcProblem()
@@ -38,6 +38,7 @@ export function ItemWork({ g, editing = false }: { g: Garment; editing?: boolean
           { value: 'everything', label: 'Everything', text: 'It replaces your own choices too. A name you typed, the brand and tags stay.' },
           { value: 'rest', label: 'Only what I have not set', text: 'Your own choices stay as they are.' },
         ])
+    if (what === 'everything') onReplace?.()
     if (what && source) await askAi(g.id, source.full, what === 'everything')
   }
 

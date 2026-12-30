@@ -1,22 +1,83 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ask } from './ask'
-import { db, deleteGarment, editGarment, proposeFlatlay, type Editable } from './db'
+import { db, deleteGarment, proposeFlatlay, saveEdits, type Editable, type Edits } from './db'
 import { Details } from './Details'
 import { hasAi, useDevice } from './device'
 import { ItemWork } from './ItemWork'
-import { isFilling, mainPhoto, title, type Garment } from './model'
+import { DETAILS, isFilling, mainPhoto, tagKey, title, type Garment } from './model'
 import { PhotoEditor } from './PhotoEditor'
 import { FLATLAY_PROMPT } from './prompt'
 import { back, leaveItem } from './router'
 import { useStored } from './store'
+import { keep, kept, useUnsaved } from './unsaved'
 import { Bar, PickPhotos, explain } from './ui'
 
+/** Whether two values of a detail mean the same. The order of colours, occasions and tags does not count as a change. */
+const same = (a: unknown, b: unknown): boolean =>
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && a.map((x) => tagKey(String(x))).sort().join('\n') === b.map((x) => tagKey(String(x))).sort().join('\n')
+    : typeof a === 'string' && typeof b === 'string'
+      ? a.trim() === b.trim()
+      : a === b
+/** What really differs from the item as it is stored */
+const realEdits = (g: Garment, edits: Edits): Edits => Object.fromEntries(Object.entries(edits).filter(([k, v]) => k in g && !same(v, g[k as keyof Garment])))
+
+/** Details are kept here until the owner is done. Pictures are saved at once, as they are made and removed one by one. */
 export function EditScreen({ g }: { g: Garment }) {
-  const save = (change: Editable) => editGarment(g.id, change)
-  const done = () => back(`garment/${g.id}`)
+  const key = `item/${g.id}`
+  const [edits, setEdits] = useState<Edits>(() => kept<Edits>(key) ?? {})
+  const [returned] = useState(() => Object.keys(realEdits(g, edits)).length > 0)
+  const real = realEdits(g, edits)
+  const changed = Object.keys(real).length > 0
+  const now: Garment = { ...g, ...real }
+  const written = changed ? JSON.stringify(real) : null
+
+  const save = (change: Editable) =>
+    setEdits((before) => {
+      const next = { ...before, ...change }
+      // A type belongs to its category. Back in the first one, the item has the type it had.
+      if ('category' in change && !('type' in change) && change.category !== { ...g, ...before }.category) {
+        if (change.category === g.category) delete next.type
+        else next.type = null
+      }
+      return next
+    })
+  const saveTags = (work: (names: string[]) => string[]) => setEdits((before) => ({ ...before, tags: work(before.tags ?? g.tags) }))
+
+  const left = useRef(false)
+  const leave = () => back(`garment/${g.id}`)
+  async function store(): Promise<boolean> {
+    const { type, ...rest } = real
+    try {
+      // A type that went with its category was not taken off by the owner, so the AI may still fill it in.
+      if (changed) await saveEdits(g.id, type === undefined || (type === null && 'category' in real) ? rest : real)
+      left.current = true
+      keep(key, null)
+      return true
+    } catch (e) {
+      await ask({ title: 'The changes could not be saved', text: explain(e), yes: 'OK', only: true })
+      return false
+    }
+  }
+  const release = useUnsaved({ changed, save: store, drop: () => keep(key, null) })
+  const settle = () => {
+    left.current = true
+    release()
+    keep(key, null)
+  }
+  // Kept in case the phone closes the app, for example while the camera is open
+  useEffect(() => {
+    if (!left.current) keep(key, written && JSON.parse(written))
+  }, [key, written])
+
+  async function done() {
+    if (!(await store())) return
+    settle()
+    leave()
+  }
   return (
     <>
-      <Bar title="Edit" onBack={done}>
+      <Bar title="Edit" onBack={leave}>
         <button className="link" onClick={done}>
           Done
         </button>
@@ -27,19 +88,29 @@ export function EditScreen({ g }: { g: Garment }) {
           <FlatlayTools g={g} />
         </section>
         <section className="details">
-          <ItemWork g={g} editing />
+          {returned && changed && (
+            <p className="notice" role="status">
+              Your unsaved changes from last time are back.
+            </p>
+          )}
+          <ItemWork
+            g={{ ...g, edited: [...new Set([...g.edited, ...DETAILS.filter((d) => d in real)])] }}
+            editing
+            // What the AI is asked to replace would otherwise hide its answers.
+            onReplace={() => setEdits(({ name, brand, tags, condition }) => JSON.parse(JSON.stringify({ name, brand, tags, condition })))}
+          />
           <label className="field" key={isFilling(g) ? 'waiting' : 'filled'}>
             Name
             <input
-              defaultValue={g.name}
-              placeholder={title({ ...g, name: '' })}
+              defaultValue={now.name}
+              placeholder={title({ ...now, name: '' })}
               maxLength={80}
               autoComplete="off"
               onChange={(e) => save({ name: e.target.value })}
             />
           </label>
-          <Details g={g} save={save} />
-          <p className="saved">Changes are saved as you make them.</p>
+          <Details g={now} save={save} saveTags={saveTags} />
+          <p className="saved">Tap Done to save these details. Pictures are saved straight away.</p>
           <button
             className="btn danger"
             onClick={async () => {
@@ -50,6 +121,7 @@ export function EditScreen({ g }: { g: Garment }) {
                 danger: true,
               })
               if (!sure) return
+              settle()
               await deleteGarment(g.id)
               leaveItem()
             }}

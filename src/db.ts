@@ -206,29 +206,26 @@ export const pairsApart = async () => new Set((await db.apart.toArray()).filter(
 const withTags = <T>(work: () => Promise<T>) => inTime(Promise.resolve(db.transaction('rw', db.garments, db.tags, work)), 20_000, 'saving')
 const nameOf = async (key: string) => (await db.tags.get(key))?.name ?? key
 
-/** Makes the tag if it is new, and gives it to the item. */
-export async function addTag(id: string, typed: string) {
-  const name = cleanTag(typed)
-  const key = tagKey(name)
-  if (!key) return
-  await withTags(async () => {
-    if (!(await db.tags.get(key))) await db.tags.put({ key, name })
-    const written = await nameOf(key)
-    await change(id, (g) => {
-      if (!g.tags.some((t) => tagKey(t) === key)) g.tags = [...g.tags, written].slice(0, 50)
-    })
+/** Gives the item these tags, and makes those that are new. */
+async function writeTags(id: string, names: string[]) {
+  const g = await db.garments.get(id)
+  // A tag that came with an item, without having been made here, must not vanish when it is taken off.
+  for (const name of [...(g?.tags ?? []), ...names]) if (tagKey(name) && !(await db.tags.get(tagKey(name)))) await db.tags.put({ key: tagKey(name), name: cleanTag(name) })
+  const written = await Promise.all([...new Set(names.map(tagKey))].filter(Boolean).slice(0, 50).map(nameOf))
+  await change(id, (x) => {
+    x.tags = written
   })
 }
+export const changeTags = (id: string, work: (names: string[]) => string[]) =>
+  withTags(async () => writeTags(id, work((await db.garments.get(id))?.tags ?? [])))
 
-export const setTags = (id: string, keys: string[]) =>
+/** What was changed on the page for editing an item, before it is saved */
+export type Edits = Editable & { tags?: string[] }
+/** Saves all of it, or nothing. */
+export const saveEdits = (id: string, { tags, ...edit }: Edits) =>
   withTags(async () => {
-    const g = await db.garments.get(id)
-    // A tag that came with an item, without having been made here, must not vanish when it is taken off.
-    for (const name of g?.tags ?? []) if (!(await db.tags.get(tagKey(name)))) await db.tags.put({ key: tagKey(name), name })
-    const names = await Promise.all(keys.map(nameOf))
-    await change(id, (x) => {
-      x.tags = names
-    })
+    if (Object.keys(edit).length) await editGarment(id, edit)
+    if (tags) await writeTags(id, tags)
   })
 
 const replaceTag = (key: string, by: string[]) =>

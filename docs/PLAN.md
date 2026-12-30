@@ -202,6 +202,11 @@ outfits. The bar is at the bottom of a phone and at the top of anything wider.
   only the items that are different from the rest. That is kept for each pair of
   items, so a new item that is like them brings the group back.
 
+- **Leaving with unsaved changes**, on the edit page of an item and in the outfit maker,
+  asks first, also with the phone's Back button (`src/router.ts`, `src/unsaved.ts`). If
+  the app is closed meanwhile, the changes are kept on the device for 14 days. Pictures,
+  answers from the AI and new items that are being sorted are saved at once.
+
 Not built yet: weather from a forecast, learning from ideas that were turned down,
 what was worn when.
 
