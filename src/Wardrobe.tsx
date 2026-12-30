@@ -3,8 +3,8 @@ import { backupDue } from './backup'
 import { addPhotos, useAdding } from './adding'
 import { liveGarments } from './db'
 import {
-  CATEGORIES, COLOURS, CONDITIONS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
-  type Category, type Colour, type Condition, type Garment, type Occasion,
+  CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
+  type Category, type Colour, type Condition, type Garment, type Material, type Occasion,
 } from './model'
 import { go } from './router'
 import { hasAi, useDevice } from './device'
@@ -26,13 +26,14 @@ interface View {
   /** Brand keys. An empty one means no brand. */
   brands: string[]
   conditions: Condition[]
+  materials: Material[]
   /** Tag keys */
   tags: string[]
   only: 'all' | 'favourites' | 'details' | 'review'
   /** What was typed in the search field */
   find: string
 }
-const everything: View = { category: null, types: [], colours: [], occasions: [], brands: [], conditions: [], tags: [], only: 'all', find: '' }
+const everything: View = { category: null, types: [], colours: [], occasions: [], brands: [], conditions: [], materials: [], tags: [], only: 'all', find: '' }
 
 // Kept outside the screen, so coming back from a garment returns to the same place.
 let lastView = everything
@@ -53,6 +54,7 @@ function matches(g: Garment, v: View) {
   if (v.colours.length && !v.colours.some((c) => g.colours.includes(c))) return false
   if (v.brands.length && !v.brands.includes(brandKey(g.brand))) return false
   if (v.conditions.length && !(g.condition && v.conditions.includes(g.condition))) return false
+  if (v.materials.length && !(g.material && v.materials.includes(g.material))) return false
   if (v.tags.length && !g.tags.some((t) => v.tags.includes(tagKey(t)))) return false
   if (v.occasions.length && !v.occasions.some((o) => g.occasions.includes(o))) return false
   return !v.find || finds(v.find, wordsOf(g))
@@ -70,11 +72,13 @@ export function WardrobeScreen() {
     ? Object.entries(TYPES[picked.category]).filter(([k]) => all?.some((g) => g.category === picked.category && g.type === k))
     : []
   const conditions = (Object.keys(CONDITIONS) as Condition[]).filter((c) => all?.some((g) => g.condition === c))
-  // A tag, type or condition that no item has any more no longer filters.
+  const materials = (Object.keys(MATERIALS) as Material[]).filter((m) => all?.some((g) => g.material === m))
+  // A tag, type, material or condition that no item has any more no longer filters.
   const view = !all || !tags ? picked : {
     ...picked,
     tags: picked.tags.filter((k) => tags.some((t) => t.key === k)),
     conditions: picked.conditions.filter((c) => conditions.includes(c)),
+    materials: picked.materials.filter((m) => materials.includes(m)),
     types: picked.types.filter((k) => types.some(([t]) => t === k)),
   }
   const [open, setOpen] = useState(false)
@@ -105,7 +109,7 @@ export function WardrobeScreen() {
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
-  const filters = view.types.length + view.conditions.length + view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
+  const filters = view.types.length + view.materials.length + view.conditions.length + view.tags.length + view.brands.length + view.colours.length + view.occasions.length + (view.only === 'all' ? 0 : 1)
 
   // The category or the filters are why nothing was found.
   const elsewhere = !shown.length && !!view.find.trim() && all.some((g) => finds(view.find, wordsOf(g)))
@@ -177,6 +181,14 @@ export function WardrobeScreen() {
                   options={colours.map((c) => [c, COLOURS[c][0]])}
                   chosen={view.colours}
                   onToggle={(c) => change({ colours: toggle(view.colours, c) })}
+                />
+              )}
+              {materials.length > 0 && (
+                <Chips
+                  label="Material"
+                  options={materials.map((m) => [m, MATERIALS[m]])}
+                  chosen={view.materials}
+                  onToggle={(m) => change({ materials: toggle(view.materials, m) })}
                 />
               )}
               <Chips

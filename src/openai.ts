@@ -1,6 +1,6 @@
 // The two requests the app makes to OpenAI, straight from this device with the owner's own key.
 import {
-  CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
+  CATEGORIES, COLOURS, MATERIALS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
   type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
 } from './model'
 import { DETAILS_PROMPT, FLATLAY_PROMPT, OUTFITS_PROMPT } from './prompt'
@@ -77,7 +77,7 @@ const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[]
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['is_clothing', 'view', 'name', 'category', 'type', 'colours', 'pattern', 'warmth', 'occasions', 'rain'],
+  required: ['is_clothing', 'view', 'name', 'category', 'type', 'colours', 'pattern', 'material', 'warmth', 'occasions', 'rain'],
   properties: {
     is_clothing: { type: 'boolean' },
     view: { type: 'string', enum: keys(VIEWS) },
@@ -94,6 +94,7 @@ const SCHEMA = {
       },
     },
     pattern: { type: 'string', enum: keys(PATTERNS) },
+    material: { type: 'string', enum: keys(MATERIALS) },
     warmth: { type: 'integer', enum: [1, 2, 3] },
     occasions: { type: 'array', items: { type: 'string', enum: keys(OCCASIONS) } },
     rain: { type: 'boolean' },
@@ -230,6 +231,7 @@ export function tidy(text: string): Omit<Seen, 'dollars'> | null {
         type: typeIn(category, a.type),
         colours: mainColours(a.colours),
         pattern: one(a.pattern, PATTERNS),
+        material: one(a.material, MATERIALS),
         warmth: [1, 2, 3].includes(a.warmth) ? (a.warmth as Warmth) : null,
         occasions: Array.isArray(a.occasions) ? [...new Set(a.occasions.flatMap((o: unknown) => one(o, OCCASIONS) ?? []))] as Occasion[] : [],
         rain: a.rain === true,

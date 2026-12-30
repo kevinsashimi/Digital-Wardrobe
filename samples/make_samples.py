@@ -229,6 +229,24 @@ Brown Wallet|wallet|brown|plain|1|cw|brown leather bifold wallet, closed|
 ''']
 
 
+# What the pictures show is made of. The first word that is found in the description decides, then the type.
+WORDS = dict(linen='linen', denim='denim', suede='suede', leather='leather', silk='silk', satin='silk', chiffon='synthetic', wool='wool', cashmere='wool', tweed='wool',
+             tartan='wool', felt='wool', fleece='synthetic', puffer='synthetic', quilted='synthetic', mesh='synthetic', nylon='synthetic', rubber='synthetic', canvas='cotton',
+             cotton='cotton', corduroy='cotton', gold='other', silver='other', steel='other', pearl='other', straw='other')
+BY_TYPE = dict(sweater='wool', cardigan='wool', blazer='wool', coat='wool', trousers='wool', swimsuit='synthetic', leggings='synthetic', jeans='denim', sunglasses='other',
+               dressshoes='leather', loafers='leather', heels='leather', boots='leather', travelbag='cotton', backpack='synthetic', gloves='wool', scarf='wool', watch='other', belt='cotton')
+EXACT = {'Black Training Vest': 'synthetic', 'Black Running Shorts': 'synthetic', 'Blue Swim Shorts': 'synthetic', 'Navy Track Pants': 'synthetic', 'Yellow Raincoat': 'synthetic',
+         'Navy Windbreaker': 'synthetic', 'Olive Bomber': 'synthetic', 'Beige Trench Coat': 'cotton', 'Olive Parka': 'cotton', 'Black Leggings': 'synthetic', 'Black Sport Sandals': 'synthetic',
+         'Black Trainers': 'leather', 'Black Tuxedo Jacket': 'wool', 'Navy Baseball Cap': 'cotton', 'Silver Dress Watch': 'other', 'Gold Watch': 'other', 'Red High-tops': 'cotton',
+         'Gold Strappy Heels': 'leather', 'Hiking Boots': 'leather', 'Camel Wide-leg Trousers': 'wool', 'Red Wrap Dress': 'synthetic', 'Little Black Dress': 'synthetic',
+         'Black Jumpsuit': 'synthetic', 'Beige Pleated Skirt': 'synthetic', 'Black Pencil Skirt': 'wool', 'Navy Shift Dress': 'wool', 'Black Leather Belt': 'leather', 'Woven Belt': 'cotton',
+         'Brown Batik Shirt': 'cotton', 'Navy Weekend Bag': 'cotton'}
+
+
+def material(name, type, drawn):
+    return EXACT.get(name) or next((m for w, m in WORDS.items() if w in drawn.replace('-', ' ').split()), None) or BY_TYPE.get(type, 'cotton')
+
+
 def items():
     found = []
     for s, sheet in enumerate(SHEETS):
@@ -238,6 +256,7 @@ def items():
             category = next(c for c, types in WHERE.items() if type in types.split())
             found.append({'id': f'{s + 1:02}-{n + 1:02}', 'draw': draw, 'details': {
                 'name': name, 'category': category, 'type': 'other' if type == 'flats' else type, 'colours': colours.split(), 'pattern': pattern,
+                'material': material(name, type, draw),
                 'warmth': int(warmth), 'occasions': [OCCASIONS[o] for o in when], 'rain': 'rain' in words,
                 'condition': 'worn' if 'worn' in words else 'new' if 'new' in words else 'good', 'tags': [t for t in tags.split(',') if t]}})
     return found

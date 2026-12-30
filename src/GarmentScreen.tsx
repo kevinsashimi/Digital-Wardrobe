@@ -3,7 +3,8 @@ import { db, decideFlatlay, editGarment, setJob } from './db'
 import { hasAi, useDevice } from './device'
 import { EditScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
-import { CATEGORIES, COLOURS, CONDITIONS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
+import { isSample } from './samples'
+import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
 import { back, go, leaveItem } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
@@ -211,6 +212,8 @@ function Facts({ g }: { g: Garment }) {
       </dd>
       <dt>Pattern</dt>
       <dd>{g.pattern ? PATTERNS[g.pattern] : none}</dd>
+      <dt>Material</dt>
+      <dd>{g.material ? MATERIALS[g.material] : none}</dd>
       <dt>{g.occasions.length > 1 ? 'Occasions' : 'Occasion'}</dt>
       <dd>{g.occasions.length ? g.occasions.map((o) => OCCASIONS[o]).join(', ') : none}</dd>
       <dt>Warmth</dt>
@@ -227,8 +230,12 @@ function Facts({ g }: { g: Garment }) {
       )}
       <dt>Brand</dt>
       <dd>{g.brand.trim() || none}</dd>
-      <dt>Added</dt>
-      <dd>{new Date(g.created).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+      {!isSample(g.id) && (
+        <>
+          <dt>Added</dt>
+          <dd>{new Date(g.created).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+        </>
+      )}
     </dl>
   )
 }

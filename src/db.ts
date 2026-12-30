@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, nameCase, photosOf, tagKey, toFillIn, toRenew,
-  type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, nameCase, pairId, photosOf, tagKey, toFillIn, toRenew,
+  type Apart, type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import { inTime } from './time'
@@ -13,6 +13,8 @@ class WardrobeDB extends Dexie {
   /** Tags the owner has made. Kept apart from the clothes, so that one nobody wears yet is not lost. */
   tags!: Table<{ key: string; name: string }, string>
   outfits!: Table<Outfit, string>
+  /** Pairs that the owner has said are not duplicates */
+  apart!: Table<Apart, string>
   /** Settings for this device only, the AI key included. Never part of a backup. */
   device!: Table<{ id: string; value: unknown }, string>
 
@@ -77,6 +79,13 @@ class WardrobeDB extends Dexie {
       }),
     )
     this.version(11).stores({ outfits: 'id' })
+    this.version(12)
+      .stores({ apart: 'id' })
+      .upgrade((t) =>
+        t.table('garments').toCollection().modify((g: Garment) => {
+          g.material ??= null
+        }),
+      )
   }
 }
 
@@ -112,6 +121,7 @@ export async function addGarment(file: Blob, kind: Job['kind'] | null = null): P
       type: null,
       colours: [],
       pattern: null,
+      material: null,
       warmth: null,
       occasions: [],
       rain: false,
@@ -178,6 +188,16 @@ export async function addOutfit(o: Pick<Outfit, 'name' | 'items' | 'occasions'>)
 export const editOutfit = (id: string, change: Partial<Pick<Outfit, 'name' | 'items' | 'occasions' | 'favourite'>>) =>
   db.outfits.update(id, { ...change, updated: Date.now() })
 export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
+
+// --- Duplicates ---
+
+/** Remembers for each pair of these items whether they are different things. */
+export const setApart = (items: Garment[], apart: boolean) => {
+  const updated = Date.now()
+  const pairs = items.flatMap((a, i) => items.slice(i + 1).map((b): Apart => ({ id: pairId(a.id, b.id), apart, updated })))
+  return inTime(Promise.resolve(db.apart.bulkPut(pairs)), 20_000, 'saving')
+}
+export const pairsApart = async () => new Set((await db.apart.toArray()).filter((p) => p.apart).map((p) => p.id))
 
 // --- Tags ---
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { add, check, finish, png, url } from './lib.mjs'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const tee = { is_clothing: true, view: 'front', name: 'Navy striped tee', category: 'tops', type: 'tshirt', colours: [{ colour: 'white', share: 35 }, { colour: 'navy', share: 60 }, { colour: 'red', share: 5 }], pattern: 'stripes', warmth: 1, occasions: ['casual'], rain: false }
+const tee = { is_clothing: true, view: 'front', name: 'Navy striped tee', category: 'tops', type: 'tshirt', colours: [{ colour: 'white', share: 35 }, { colour: 'navy', share: 60 }, { colour: 'red', share: 5 }], pattern: 'stripes', material: 'cotton', warmth: 1, occasions: ['casual'], rain: false }
 
 /** Answers in place of OpenAI. `calls` records what was asked. */
 function standIn(box, over = {}) {
@@ -47,7 +47,7 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits'])], lists: pc.lists ?? 3 }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits'])], lists: pc.lists ?? 4 }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
@@ -223,7 +223,7 @@ const checks = [
     await page.getByText('Is it the same item?').waitFor()
     await button(page, 'Edit').click()
     await page.getByLabel('Name').waitFor()
-    for (const b of ['Tops', 'Navy', 'White', 'Stripes', 'Light', 'Casual'])
+    for (const b of ['Tops', 'Navy', 'White', 'Stripes', 'Cotton', 'Light', 'Casual'])
       assert.equal(await button(page, b).getAttribute('aria-pressed'), 'true', b)
     assert.equal(await button(page, 'Red').getAttribute('aria-pressed'), 'false', 'a colour on 5% of the item is left out')
     await button(page, 'Done').click()
@@ -545,10 +545,10 @@ const checks = [
     assert.equal(pc.sent.length, 2)
   }],
   ['the AI, the PC helper and the app know the same choices', async () => {
-    const { CATEGORIES, COLOURS, OCCASIONS, PATTERNS, TYPES } = await import('../src/model.ts')
+    const { CATEGORIES, COLOURS, MATERIALS, OCCASIONS, PATTERNS, TYPES } = await import('../src/model.ts')
     const { readFile } = await import('node:fs/promises')
     const helper = await readFile('pc-helper/helper.py', 'utf8')
-    for (const list of [CATEGORIES, COLOURS, PATTERNS, OCCASIONS]) {
+    for (const list of [CATEGORIES, COLOURS, PATTERNS, MATERIALS, OCCASIONS]) {
       const keys = Object.keys(list)
       const line = helper.match(new RegExp(`"(${keys[0]}\\|[a-z|]+)"`))[1]
       assert.deepEqual(line.split('|').sort(), keys.sort())
@@ -572,13 +572,13 @@ const checks = [
     await button(page, 'Polo').click()
     await page.getByLabel('Name').fill('my best tee')
     await wait(200)
-    pc.seen = { name: 'Something else', category: 'Tops', type: 'Tank Top', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', warmth: 3, occasions: ['home', 'Outdoor'] }
-    pc.lists = 2
+    pc.seen = { name: 'Something else', category: 'Tops', type: 'Tank Top', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', material: 'Linen', warmth: 3, occasions: ['home', 'Outdoor'] }
+    pc.lists = 3
     await page.goto(`${url}#/settings`)
     await button(page, 'Update details with AI').click()
     await page.getByText('needs an update').waitFor()
     assert.equal(await page.getByRole('alertdialog').count(), 0)
-    pc.lists = 3
+    pc.lists = 4
     await button(page, 'Update details with AI').click()
     await page.getByText('Update details of 2 items?').waitFor()
     await shot(page, 'again')
@@ -589,9 +589,9 @@ const checks = [
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
       const get = db.transaction('garments').objectStore('garments').getAll()
-      return new Promise((r) => (get.onsuccess = () => r(get.result.map((g) => [g.name, g.category, g.type, g.colours.join(), g.pattern, g.warmth, g.occasions.join(), g.pending.length].join(' / ')).sort())))
+      return new Promise((r) => (get.onsuccess = () => r(get.result.map((g) => [g.name, g.category, g.type, g.colours.join(), g.pattern, g.material, g.warmth, g.occasions.join(), g.pending.length].join(' / ')).sort())))
     })
-    assert.deepEqual(saved, ['Navy Striped Tee / tops / tanktop / lightblue / textured / 1 / home,outdoor / 1', 'my best tee / tops / polo / lightblue / textured / 1 / casual,sport / 1'])
+    assert.deepEqual(saved, ['Navy Striped Tee / tops / tanktop / lightblue / textured / linen / 1 / home,outdoor / 1', 'my best tee / tops / polo / lightblue / textured / linen / 1 / casual,sport / 1'])
     assert.equal(pc.sent.length, 4)
   }],
   ['AI by PC: fills in from the edit page, all of it or only what the owner has not set', async (box) => {

@@ -1,7 +1,7 @@
 // What the AI is told when it is asked for outfits, and how its answer is read. No photos are involved.
 import { type Weather } from './events.ts'
 import { MOST, inOrder, judge, key, sharedOccasions, slotOf, type Idea } from './match.ts'
-import { CATEGORIES, COLOURS, CONDITIONS, OCCASIONS, PATTERNS, TYPES, WARMTH, title, type Garment } from './model.ts'
+import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, title, type Garment } from './model.ts'
 
 export interface WishText {
   event: string
@@ -23,6 +23,7 @@ export function lineOf(g: Garment): string {
     g.category && g.type && g.type !== 'other' ? TYPES[g.category][g.type] : g.category && CATEGORIES[g.category],
     g.colours.map((c) => COLOURS[c][0]).join(' and '),
     g.pattern && g.pattern !== 'plain' && g.pattern !== 'other' && PATTERNS[g.pattern],
+    g.material && g.material !== 'other' && MATERIALS[g.material].toLowerCase(),
     g.warmth && `${WARMTH[g.warmth]} warmth`,
     g.occasions.length && `for ${g.occasions.map((o) => OCCASIONS[o]).join(', ')}`,
     g.rain && 'good in the rain',

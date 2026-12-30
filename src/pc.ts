@@ -72,8 +72,8 @@ export const inPlainWords = (note: string) =>
         .replace(/ on the PC\b/g, '')
         .replace(/\bHermes\b/g, 'The AI on the Host PC')
 
-/** Raise this, here and in helper.py, when the AI on the PC must know more categories, types, colours, patterns or occasions. */
-const LISTS = 3
+/** Raise this, here and in helper.py, when the AI on the PC must know more categories, types, colours, patterns, materials or occasions. */
+const LISTS = 4
 
 /** Answers with what is wrong on the PC, or null when all is well. */
 export async function hello(pc: Pc): Promise<string | null> {

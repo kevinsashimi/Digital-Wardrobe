@@ -63,6 +63,20 @@ export const PATTERNS = {
 } as const
 export type Pattern = keyof typeof PATTERNS
 
+/** What it is mostly made of. Tells apart what looks the same, such as a cotton and a linen shirt. */
+export const MATERIALS = {
+  cotton: 'Cotton',
+  linen: 'Linen',
+  wool: 'Wool',
+  silk: 'Silk',
+  denim: 'Denim',
+  leather: 'Leather',
+  suede: 'Suede',
+  synthetic: 'Synthetic',
+  other: 'Other',
+} as const
+export type Material = keyof typeof MATERIALS
+
 export const WARMTH = { 1: 'Light', 2: 'Medium', 3: 'Warm' } as const
 export type Warmth = 1 | 2 | 3
 
@@ -93,6 +107,8 @@ export interface Garment {
   type: string | null
   colours: Colour[]
   pattern: Pattern | null
+  /** Nice to have, like the type, so it never counts as missing. */
+  material: Material | null
   warmth: Warmth | null
   occasions: Occasion[]
   rain: boolean
@@ -147,7 +163,7 @@ export const anew = ({ kind, fill, renew, everything }: Job): Job => ({
   kind, fill, state: 'queued', ...(renew && { renew }), ...(everything && { everything }),
 })
 
-export const DETAILS = ['name', 'category', 'type', 'colours', 'pattern', 'warmth', 'occasions', 'rain'] as const
+export const DETAILS = ['name', 'category', 'type', 'colours', 'pattern', 'material', 'warmth', 'occasions', 'rain'] as const
 export type Detail = (typeof DETAILS)[number]
 
 /** Ids of rows in the images table */
@@ -240,7 +256,7 @@ export function toFillIn(g: Garment): ItemPicture | undefined {
 }
 
 /** What is picked from a list, and so may have a better answer once a list has grown */
-export const LISTED = ['category', 'type', 'colours', 'pattern', 'occasions'] as const
+export const LISTED = ['category', 'type', 'colours', 'pattern', 'material', 'occasions'] as const
 /** The photo to look at again, unless the owner has set all of it or something is still being done */
 export const toRenew = (g: Garment): ItemPicture | undefined =>
   g.deleted || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
@@ -272,6 +288,15 @@ export function brandsOf(garments: Garment[]): Brand[] {
   }
   return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
+
+/** The owner's word that two items are not duplicates of each other, or that they may be after all */
+export interface Apart {
+  /** Both item ids, see pairId */
+  id: string
+  apart: boolean
+  updated: number
+}
+export const pairId = (a: string, b: string) => [a, b].sort().join(' ')
 
 export interface Outfit {
   id: string

@@ -9,7 +9,7 @@ const START = 'sample-'
 export const isSample = (id: string) => id.startsWith(START)
 const SAMPLE_TAG = 'Sample'
 
-type Sample = Pick<Garment, 'id' | 'name' | 'category' | 'type' | 'colours' | 'pattern' | 'warmth' | 'occasions' | 'rain' | 'condition' | 'tags'>
+type Sample = Pick<Garment, 'id' | 'name' | 'category' | 'type' | 'colours' | 'pattern' | 'material' | 'warmth' | 'occasions' | 'rain' | 'condition' | 'tags'>
 
 export async function addSamples(onProgress: (text: string) => void): Promise<void> {
   onProgress('Downloading')
@@ -65,11 +65,12 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
 export const removeSamples = () =>
   inTime(
     Promise.resolve(
-      db.transaction('rw', db.garments, db.images, db.outfits, db.tags, async () => {
+      db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart], async () => {
         const samples = await db.garments.filter((g) => isSample(g.id)).toArray()
         await db.images.bulkDelete(samples.flatMap((g) => [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb])))
         await db.garments.bulkDelete(samples.map((g) => g.id))
         await db.tags.delete(tagKey(SAMPLE_TAG))
+        await db.apart.filter((p) => p.id.split(' ').some(isSample)).delete()
         for (const o of await db.outfits.toArray()) {
           const items = o.items.filter((id) => !isSample(id))
           if (items.length === o.items.length) continue

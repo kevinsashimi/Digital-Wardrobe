@@ -107,12 +107,15 @@ export function wishFor({ event, sky, rain, inside }: Plan): Wish {
       const outer = part(items, 'outer')
       const warmth = part(items, 'top', 'piece').map((g) => g.warmth ?? (is(g, 'sweater', 'hoodie') ? 3 : 1))
       const thick = Math.max(0, ...warmth)
+      const made = (m: string) => worn.filter((g) => g.material === m && slotOf(g) !== 'shoes').length
       if (sky === 'hot') {
+        p += 7 * made('linen') - 9 * made('wool') - 9 * made('leather') - 4 * made('synthetic') * (event === 'beach' || event === 'outdoors' ? 0 : 1)
         p -= (inside ? 6 : 14) * Math.max(0, thick - 1)
         if (has('sweater', 'hoodie')) p -= inside ? 8 : 26
         // A blazer may be expected. It can come off.
         for (const g of outer) p -= is(g, 'blazer') && e.from > 2 ? (inside ? 0 : 7) : inside && (g.warmth ?? 2) < 3 ? 4 : 28
       } else if (sky === 'warm') {
+        p += 3 * made('linen') - 5 * made('wool')
         p -= 9 * Math.max(0, thick - 2)
         for (const g of outer) p -= (g.warmth ?? 2) > 2 ? 22 : is(g, 'blazer', 'cardigan', 'gilet') || inside ? 0 : 5
       } else if (sky === 'cool') {
@@ -121,6 +124,7 @@ export function wishFor({ event, sky, rain, inside }: Plan): Wish {
         if (outer.some((g) => (g.warmth ?? 2) > 2) && thick > 2) p -= 8
       } else {
         p += outer.some((g) => is(g, 'coat', 'jacket') || (g.warmth ?? 2) > 2) ? 18 : outer.length ? 4 : -34
+        p += 5 * made('wool') - 10 * made('linen')
         p += 5 * (thick - 1) - (has('shorts') ? 45 : 0) + (has('scarf', 'gloves') ? 6 : 0) + (has('boots') ? 4 : 0)
       }
       if (rain) p += 7 * [...outer, ...part(items, 'shoes')].filter((g) => g.rain).length - (has('heels') ? 8 : 0)
@@ -135,8 +139,9 @@ export function describe(items: Garment[], plan: Plan, wardrobe: Garment[]): { w
   const outer = part(items, 'outer')[0]
   const tops = part(items, 'top', 'piece')
   const light = tops.every((g) => (g.warmth ?? 1) === 1 && !is(g, 'sweater', 'hoodie'))
+  const linen = [...tops, ...part(items, 'bottom')].some((g) => g.material === 'linen')
   const cool = {
-    hot: outer ? `The ${typeName(outer)} can come off in the heat` : light ? 'Light pieces for the heat' : 'As light as it gets',
+    hot: outer ? `The ${typeName(outer)} can come off in the heat` : linen ? 'Linen stays cool in the heat' : light ? 'Light pieces for the heat' : 'As light as it gets',
     warm: outer ? `A light layer over it, in case it gets cooler` : 'Comfortable in the warmth',
     cool: outer ? `The ${typeName(outer)} keeps the cool air out` : light ? 'Enough if you keep moving' : 'Warm enough without a jacket',
     cold: outer ? `The ${typeName(outer)} keeps the cold out` : 'As warm as it gets',

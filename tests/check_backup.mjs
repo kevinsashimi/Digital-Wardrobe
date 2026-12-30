@@ -119,6 +119,36 @@ const checks = [
       await ipad.getByText('already here').waitFor()
     })
   }],
+  ['takes along which items are not duplicates, and the newest word on that wins', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Shoes', 'Shoes')
+    const look = async () => {
+      await page.goto(`${url}#/settings`)
+      await button(page, 'Find duplicates').click()
+    }
+    const get = async (file, how) => {
+      await open(page, file)
+      await button(page, how).click()
+      if (how !== 'Merge') await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+      await button(page, how).waitFor({ state: 'detached' })
+    }
+    const before = await save(page)
+    await look()
+    await button(page, 'Not duplicates').click()
+    await page.getByText('No other duplicates found.').waitFor()
+    const marked = await save(page)
+    await get(before, 'Replace everything')
+    await look()
+    await button(page, 'Not duplicates').waitFor()
+    await get(marked, 'Merge')
+    await look()
+    await button(page, 'Show 1 hidden group').click()
+    await button(page, 'Move back to duplicates').click()
+    await button(page, 'Not duplicates').waitFor()
+    await get(marked, 'Merge')
+    await look()
+    await button(page, 'Not duplicates').waitFor() // the older word does not come back
+  }],
   ['merges: newest change wins, and deletions travel', async (box) => {
     const page = await start(box)
     await dress(page, 'Tops', 'Bottoms', 'Shoes')

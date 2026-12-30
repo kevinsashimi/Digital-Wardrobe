@@ -78,6 +78,15 @@ check('dresses for the weather', () => {
   assert(wet.filter((o) => has(o, 'raincoat')).length > wet.length / 3)
   assert(wet.filter((o) => !has(o, 'raincoat')).every((o) => /umbrella/.test(o.note)))
 })
+check('knows what clothes are made of', () => {
+  const two = (m) => ({ ...w.white, id: m, material: m })
+  const from = [two('linen'), two('cotton'), two('wool'), w.trousers, w.chinos, w.loafers, w.oxford, w.coat]
+  const first = (sky) => Array.from({ length: 20 }, (_, seed) => planOutfits(from, { event: 'office', sky, rain: false, inside: false }, { seed })[0].items.find((g) => g.material)?.material)
+  assert(first('hot').filter((m) => m === 'linen').length > 12 && !first('hot').includes('wool'), first('hot').join())
+  assert(first('cold').filter((m) => m === 'wool').length > 10 && !first('cold').includes('linen'), first('cold').join())
+  assert(planOutfits(from, { event: 'office', sky: 'hot', rain: false, inside: false }).some((o) => /^Linen stays cool/.test(o.why)))
+  assert(finds('linen', wordsOf(two('linen'))) && finds('cashmere', wordsOf(two('wool'))) && / linen; Light warmth/.test(lineOf(two('linen'))))
+})
 check('says what is missing', () => {
   const few = [w.tee, w.white, w.jeans, w.trousers, w.trainers]
   assert(ideas('wedding', 'warm', {}, few).every((o) => /no dressy shoes yet, so this uses trainers/.test(o.note)))

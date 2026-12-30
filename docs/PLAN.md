@@ -197,6 +197,10 @@ outfits. The bar is at the bottom of a phone and at the top of anything wider.
 - **Search** (`src/search.ts`) finds items and outfits by the beginnings of any words
   that describe them, in any order. It also knows other names, such as sneakers.
 
+- **Find duplicates** compares photos, and category, type, colours, pattern, brand and
+  material. The owner can mark a group as not duplicates. That is kept for each pair of
+  items, so a new item that is like them brings the group back.
+
 Not built yet: weather from a forecast, learning from ideas that were turned down,
 what was worn when.
 

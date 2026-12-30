@@ -1,6 +1,6 @@
 // Finds items that may be in the wardrobe twice. Works offline and changes nothing.
 import { db } from './db'
-import { brandKey, photosOf, type Garment } from './model'
+import { brandKey, pairId, photosOf, type Garment } from './model'
 
 export interface Group {
   /** Why they are together */
@@ -47,7 +47,9 @@ function sameDetails(a: Garment, b: Garment) {
     a.type === b.type &&
     a.pattern === b.pattern &&
     [...a.colours].sort().join() === [...b.colours].sort().join() &&
-    (!x || !y || x === y)
+    (!x || !y || x === y) &&
+    // Not knowing one of them settles nothing.
+    (!a.material || !b.material || a.material === b.material)
   )
 }
 
@@ -64,12 +66,24 @@ function group(items: Garment[], alike: (a: Garment, b: Garment) => boolean): Ga
   return groups
 }
 
-export async function findDuplicates(garments: Garment[]): Promise<Group[]> {
+/**
+ * Items that look alike. Pairs the owner has said are different no longer join each other, but a new item that is
+ * like them brings them back, as it could be a duplicate of any. `hidden` are the groups that stay away.
+ */
+export async function findDuplicates(garments: Garment[], apart: Set<string>): Promise<{ found: Group[]; hidden: Group[] }> {
   const items = [...garments].sort((a, b) => a.created - b.created)
   await Promise.all(items.flatMap(photosOf).map((p) => shrink(p.thumb)))
   const pictures = (g: Garment) => photosOf(g).map((p) => tiny.get(p.thumb))
-  const photo = group(items, (a, b) => pictures(a).some((x) => pictures(b).some((y) => samePicture(x, y))))
-  // Not shown a second time if the same photo already put them together
-  const details = group(items, sameDetails).filter((d) => !photo.some((p) => d.every((g) => p.includes(g))))
-  return [...photo.map((items): Group => ({ same: 'photo', items })), ...details.map((items): Group => ({ same: 'details', items }))]
+  const samePhoto = (a: Garment, b: Garment) => pictures(a).some((x) => pictures(b).some((y) => samePicture(x, y)))
+  const look = (told: boolean, shown: Group[]) => {
+    const pair = (alike: typeof sameDetails) => (a: Garment, b: Garment) => apart.has(pairId(a.id, b.id)) === told && alike(a, b)
+    const groups: Group[] = []
+    // Not shown a second time if they are together already
+    const fresh = (g: Garment[]) => ![...shown, ...groups].some((x) => g.every((i) => x.items.includes(i)))
+    for (const [same, alike] of [['photo', samePhoto], ['details', sameDetails]] as const)
+      for (const alikes of group(items, pair(alike))) if (fresh(alikes)) groups.push({ same, items: alikes })
+    return groups
+  }
+  const found = look(false, [])
+  return { found, hidden: look(true, found) }
 }

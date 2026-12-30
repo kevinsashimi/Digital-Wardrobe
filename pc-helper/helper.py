@@ -31,7 +31,7 @@ VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' /
 # outfits: put outfits together from a list of items. It comes with a wish (see read_wish) in place of a photo
 KINDS = ('details', 'flatlay', 'photo', 'outfits')
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
-LISTS = 3
+LISTS = 4
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
 log = logging.getLogger('helper')
@@ -175,7 +175,7 @@ def describe(config, job, photo):
     text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
         '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|bags|accessories", "type": "tshirt", ' \
         '"colours": [{"colour": "black|white|cream|grey|beige|brown|navy|blue|lightblue|green|olive|yellow|orange|red|burgundy|pink|purple|metallic", "share": 90}], ' \
-        '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
+        '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "material": "cotton|linen|wool|silk|denim|leather|suede|synthetic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
     found = find_json(ask(config, job, 'describe', text, photo), 'category')

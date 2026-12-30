@@ -352,6 +352,8 @@ figcaption { margin-top: 6px; color: var(--mute); }
 /* Items that may be duplicates */
 .alike { display: grid; gap: 14px; padding-top: 10px; }
 .alike .grid.small { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-width: 760px; }
+
+.alike > .btn, .apart { justify-self: start; }
 .alike small { color: var(--mute); font-size: 14px; }
 
 /* The main screens */
