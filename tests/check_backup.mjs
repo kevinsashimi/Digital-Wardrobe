@@ -243,9 +243,31 @@ const checks = [
     const before = await stored()
     await page.goto(`${url}#/settings`)
     await button(page, 'Add sample items').click()
-    await page.getByRole('button', { name: 'Remove sample items (192)' }).waitFor({ timeout: 40_000 })
-    await home(page, 194)
+    await page.getByRole('button', { name: 'Remove sample items (204)' }).waitFor({ timeout: 40_000 })
+    await home(page, 206)
     assert.deepEqual((await page.locator('.grid .name').allTextContents()).slice(0, 2).sort(), ['My Own Shirt', 'Shoes'], 'own items stay on top')
+    // With only some of them here, as from an earlier version, the rest can be added. What was changed or deleted stays so.
+    const change = (work) =>
+      page.evaluate(async (work) => {
+        const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+        const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+        const t = db.transaction('garments', 'readwrite').objectStore('garments')
+        for (const [id, part] of work) {
+          if (!part) t.delete(id)
+          else t.get(id).onsuccess = (e) => t.put({ ...e.target.result, ...part })
+        }
+        await new Promise((r) => (t.transaction.oncomplete = r))
+        db.close()
+      }, work)
+    await change([...Array.from({ length: 12 }, (_, i) => [`sample-17-${String(i + 1).padStart(2, '0')}`, null]), ['sample-01-01', { name: 'Changed Tee' }], ['sample-01-02', { deleted: 5, pictures: [] }]])
+    await page.goto(`${url}#/settings`)
+    await page.reload()
+    await page.getByRole('button', { name: 'Remove sample items (191)' }).waitFor()
+    await button(page, 'Add 12 new samples').click()
+    await page.getByRole('button', { name: 'Remove sample items (203)' }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /new sample/ }).count(), 0, 'one the owner deleted is not offered again')
+    assert((await stored()).garments.some((g) => g.name === 'Changed Tee'))
+    await home(page, 205)
     await page.getByRole('searchbox').fill('batik')
     await page.getByText('2 items', { exact: true }).waitFor()
     await page.getByRole('searchbox').fill('')
@@ -271,7 +293,7 @@ const checks = [
     assert(!kept.outfits.some((o) => o.id === 'samples-only') && !JSON.stringify(kept).includes('sample-'))
 
     await page.goto(`${url}#/settings`)
-    await page.getByRole('button', { name: 'Remove sample items (192)' }).click()
+    await page.getByRole('button', { name: 'Remove sample items (203)' }).click()
     await page.getByRole('alertdialog').getByText('made only of samples will go too').waitFor()
     await button(page.getByRole('alertdialog'), 'Remove').click()
     await button(page, 'Add sample items').waitFor()

@@ -74,6 +74,7 @@ export const removeSamples = () =>
       db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart], async () => {
         const samples = await db.garments.filter((g) => isSample(g.id)).toArray()
         await db.images.bulkDelete(samples.flatMap((g) => [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb])))
+        await db.images.where('id').startsWith(START).delete()
         await db.garments.bulkDelete(samples.map((g) => g.id))
         await db.tags.delete(tagKey(SAMPLE_TAG))
         await db.apart.filter((p) => p.id.split(' ').some(isSample)).delete()
