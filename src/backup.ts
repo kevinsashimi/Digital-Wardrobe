@@ -29,8 +29,7 @@ export const backupName = () => {
 /** Settings of this device, the connection to the PC and any key included, are deliberately left out. */
 export async function makeBackup(onProgress: (text: string) => void): Promise<Blob> {
   // Sample items stay out of it, and so do outfits made only of them.
-  // What is still being checked is not on the wishlist yet.
-  const garments = (await db.garments.toArray()).filter((g) => !isSample(g.id) && (g.wish !== 'checking' || g.deleted)).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
+  const garments = (await db.garments.toArray()).filter((g) => !isSample(g.id)).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
   const ids = garments.flatMap(imageIds)
   const outfits = (await db.outfits.toArray())
     .filter((o) => !o.items.length || !o.items.every(isSample))
@@ -239,7 +238,7 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
     return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.batches, db.profile], async () => {
       const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0, profile: false, wishes: 0 }
       const alive = (g?: Garment) => !!g && !g.deleted && !g.wish
-      const wished = (g?: Garment) => !!g && !g.deleted && g.wish === 'kept'
+      const wished = (g?: Garment) => !!g && !g.deleted && !!g.wish
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
       const next = how === 'replace' ? new Map<string, Garment>() : new Map(now)
       for (const g of b.garments) {

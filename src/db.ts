@@ -112,6 +112,12 @@ class WardrobeDB extends Dexie {
     this.version(13).stores({ worn: 'id, day' })
     this.version(14).stores({ batches: 'id, created' })
     this.version(15).stores({ profile: 'id' })
+    // Things used to be checked before they came onto the wishlist. Now they are on it at once.
+    this.version(16).upgrade((t) =>
+      t.table('garments').toCollection().modify((g) => {
+        if (g.wish === 'checking') g.wish = 'kept'
+      }),
+    )
   }
 }
 
@@ -458,10 +464,6 @@ export const liveGarments = () => db.garments.filter((g) => !g.deleted && !g.wis
 // --- Wishlist ---
 
 export const liveWishes = async () => (await db.garments.filter((g) => !g.deleted && !!g.wish).toArray()).sort((a, b) => b.created - a.created)
-export const keepWish = (id: string) =>
-  change(id, (g) => {
-    g.wish = 'kept'
-  })
 /** It was bought, or was the owner's all along. With `draw` it gets a flat-lay, like any new item. */
 export const nowMine = (id: string, draw: boolean) =>
   change(id, (g) => {

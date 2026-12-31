@@ -42,8 +42,6 @@ function alike(a: Garment, b: Garment): 0 | 1 | 2 {
   return NEAR.some((n) => n.includes(x) && n.includes(y)) ? 1 : 0
 }
 
-const KIND: Partial<Record<Slot, string>> = { top: 'bottoms and shoes', bottom: 'tops and shoes', piece: 'shoes' }
-
 /** What goes with it, out of all it could be worn with */
 export function goesWith(g: Garment, wardrobe: Garment[]): NonNullable<Advice['goes']> {
   const slot = slotOf(g)!
@@ -56,9 +54,10 @@ export function goesWith(g: Garment, wardrobe: Garment[]): NonNullable<Advice['g
     : slot === 'bottom' ? (shoes.length ? pairs(tops, shoes) : tops.map((t) => [t]))
     : slot === 'piece' ? shoes.map((s) => [s])
     : bodies
+  const kind = slot === 'top' ? 'bottoms and shoes' : slot === 'bottom' ? 'tops and shoes' : slot === 'piece' ? 'shoes' : pieces.length ? 'tops, bottoms and one-pieces' : 'tops and bottoms'
   const enough = slot === 'outer' ? GOOD_OVER : GOOD
   const good = sets.filter((s) => judge([...s, g]).score >= enough)
-  return { with: new Set(good.flat()).size, of: new Set(sets.flat()).size, outfits: good.length, kind: KIND[slot] ?? 'items' }
+  return { with: new Set(good.flat()).size, of: new Set(sets.flat()).size, outfits: good.length, kind }
 }
 
 const colour = (c: Colour) => COLOURS[c][0].toLowerCase()
@@ -100,7 +99,8 @@ export function advise(g: Garment, all: Garment[], h: History, profile: Profile)
   return { level, title, why, like: like.map(({ x }) => x), goes, monthly, mine }
 }
 
-export const outfitsText = (n: number) => (n > MANY ? `More than ${MANY} new outfits` : n === 1 ? '1 new outfit' : `${n} new outfits`)
+/** For the end of a sentence: "You could make 12 new outfits" */
+export const makes = (n: number) => (n > MANY ? `more than ${MANY} new outfits` : n === 1 ? '1 new outfit' : `${n} new outfits`)
 export const oftenText = (monthly: number) => (monthly < 0.75 ? 'less than once a month' : monthly < 1.5 ? 'once a month' : `${Math.round(monthly)} times a month`)
 
 // --- What would help most ------------------------------------------------------------------------------

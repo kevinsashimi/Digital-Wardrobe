@@ -1,11 +1,10 @@
 // The other half of the wardrobe: things the owner is thinking of buying. They never mix with what they have.
 import { useEffect, useMemo } from 'react'
 import { BADGE, isKnown } from './Check'
-import { advise, basicName, helpful, outfitsText, type Advice } from './buying'
-import { useCheck } from './checking'
+import { advise, basicName, helpful, makes, MANY, type Advice } from './buying'
+import { useAddWish } from './checking'
 import { liveGarments, liveWishes } from './db'
 import { useAtWork } from './ItemWork'
-import { Shot } from './Finding'
 import { useProfile } from './mine'
 import { cover, isFilling, title, type Garment } from './model'
 import { SettingsButton } from './Outfits'
@@ -15,11 +14,10 @@ import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
 import { useHistory } from './Wearing'
-import { longAgo, onDay } from './worn'
 
 /** Switches between the two halves of the wardrobe */
 export function Halves({ on, items, all }: { on: 'items' | 'wishes'; items: number; all?: Garment[] }) {
-  const wishes = all?.filter((g) => g.wish === 'kept').length
+  const wishes = all?.length
   return (
     <div className="halves" role="group" aria-label="What to show">
       <button aria-pressed={on === 'items'} onClick={() => back('')}>
@@ -39,7 +37,7 @@ export function WishlistScreen() {
   const wishes = useStored(liveWishes)
   const profile = useProfile()
   const history = useHistory()
-  const check = useCheck()
+  const add = useAddWish()
   const ready = !!all && !!wishes && !!profile && !!history
   useEffect(() => {
     scrollTo(0, 0)
@@ -52,9 +50,6 @@ export function WishlistScreen() {
   }, [all, wishes, profile, history])
   const basics = useMemo(() => (all && wishes && profile ? helpful(all, wishes, profile) : []), [all, wishes, profile])
   if (!all || !wishes || !profile || !history) return <Waiting title="Wardrobe" />
-  const open = rows.filter(({ g }) => g.wish === 'checking')
-  const list = rows.filter(({ g }) => g.wish === 'kept')
-  const rested = longAgo(all, history, 3)
   return (
     <>
       <Bar title="Wardrobe">
@@ -62,28 +57,14 @@ export function WishlistScreen() {
       </Bar>
       <main className="wishlist">
         <Halves on="wishes" items={all.length} all={wishes} />
-        <button className="btn main" disabled={check.busy} onClick={check.start}>
+        <button className="btn main" disabled={add.busy} onClick={add.start}>
           <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-            <path d="M4 8.500h3.500L9 6h6l1.500 2.500H20V19H4Z" />
-            <circle cx="12" cy="13.300" r="3.300" />
+            <path d="M12 5v14M5 12h14" />
           </svg>
-          {check.busy ? 'Adding photo' : 'Check before you buy'}
+          {add.busy ? 'Adding photo' : 'Add to Wishlist'}
         </button>
-        {check.field}
-        {open.length > 0 && (
-          <section aria-label="To decide">
-            <h2>To decide</h2>
-            <Rows rows={open} />
-          </section>
-        )}
-        {list.length > 0 ? (
-          <section aria-label="On your wishlist">
-            {open.length > 0 && <h2>On your wishlist</h2>}
-            <Rows rows={list} />
-          </section>
-        ) : (
-          !open.length && <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>
-        )}
+        {add.field}
+        {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
         {basics.length > 0 && (
           <section aria-label="What would help most">
             <h2>What would help most</h2>
@@ -93,28 +74,10 @@ export function WishlistScreen() {
                 <li key={basicName(basic)}>
                   <Drawing basic={basic} />
                   <b>{basicName(basic)}</b>
-                  <small>{outfitsText(goes.outfits)}</small>
+                  <small>{goes.outfits > MANY ? `More than ${MANY} new outfits` : makes(goes.outfits)}</small>
                 </li>
               ))}
             </ul>
-          </section>
-        )}
-        {rested.length > 0 && (
-          <section className="shelf" aria-label="Wear these again first">
-            <h2>Wear these again first</h2>
-            <p>Your own items that you have not worn for a while.</p>
-            <div className="side-row">
-              {rested.map((g) => {
-                const { last } = history.item(g.id)
-                return (
-                  <button key={g.id} onClick={() => go(`garment/${g.id}`)}>
-                    <Shot g={g} />
-                    <b>{title(g)}</b>
-                    <small>{last ? `Last worn ${onDay(last, history.today)}` : 'Not worn yet'}</small>
-                  </button>
-                )
-              })}
-            </div>
           </section>
         )}
       </main>
@@ -148,5 +111,5 @@ function inShort(a: Advice): string {
   if (a.like.length) return `${a.like.length} similar in your wardrobe`
   const against = a.mine.find((m) => !m.good)
   if (against) return against.text
-  return a.goes?.with ? `${outfitsText(a.goes.outfits)}, goes with ${a.goes.with === 1 ? '1 item' : `${a.goes.with} items`}` : a.why
+  return a.goes?.with ? `Makes ${makes(a.goes.outfits)}, goes with ${a.goes.with === 1 ? '1 item' : `${a.goes.with} items`}` : a.why
 }

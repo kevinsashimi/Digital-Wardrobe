@@ -1,9 +1,9 @@
 // Something the owner might buy: what they have that is like it, what it goes with, and what to do about it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ask } from './ask'
-import { advise, oftenText, outfitsText, type Advice, type Level } from './buying'
+import { advise, makes, oftenText, type Advice, type Level } from './buying'
 import { tint } from './Board'
-import { db, deleteGarment, keepWish, liveGarments, liveWishes, nowMine } from './db'
+import { db, deleteGarment, liveGarments, nowMine } from './db'
 import { newPhotoJob } from './device'
 import { Shot } from './Finding'
 import { Reel } from './Idea'
@@ -23,7 +23,7 @@ import type { History } from './worn'
 /** Enough is known to compare it with the wardrobe */
 export const isKnown = (g: Garment) => !!g.category && g.colours.length > 0
 
-const TITLE = 'Check before you buy'
+const TITLE = 'Wishlist'
 
 export function CheckScreen({ id, view }: { id: string; view?: string }) {
   const g = useStored(async () => (await db.garments.get(id)) ?? null, [id])
@@ -65,9 +65,8 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
   const about = [g.category && g.type && g.type !== 'other' && TYPES[g.category][g.type], g.colours.map((c) => COLOURS[c][0]).join(' and ')].filter(Boolean).join(' · ')
   const edit = () => go(`garment/${g.id}/edit`)
   async function notForMe() {
+    if (!(await ask({ title: 'Not for you?', text: `“${known || g.name.trim() ? title(g) : 'New photo'}” and its photo are removed from your Wishlist.`, yes: 'Remove', danger: true }))) return
     await deleteGarment(g.id)
-    // On to the others that wait for a decision
-    if ((await liveWishes()).some((x) => x.wish === 'checking')) return behind() === 'wishlist' ? back('wishlist') : goInstead('wishlist')
     onLeave()
   }
   return (
@@ -90,45 +89,17 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
             </div>
           </div>
           {advice ? <Verdict g={g} a={advice} count={all.length} /> : <Unknown g={g} onEdit={edit} />}
-          {g.wish === 'checking' && (
-            <p className="yours">
-              Is it yours already?{' '}
-              <button className="link" onClick={() => own(g)}>
-                Add to my items
-              </button>
-            </p>
-          )}
         </div>
         {advice && <Outfits g={g} all={all} profile={profile} />}
       </main>
       <div className="match-foot">
         <div className="duo even">
-          {g.wish === 'kept' ? (
-            <>
-              <button
-                className="btn"
-                onClick={async () => {
-                  if (!(await ask({ title: `Remove “${title(g)}” from your wishlist?`, text: 'Its photo and details are deleted.', yes: 'Remove', danger: true }))) return
-                  await deleteGarment(g.id)
-                  onLeave()
-                }}
-              >
-                Remove
-              </button>
-              <button className="btn main" onClick={() => own(g)}>
-                I bought it
-              </button>
-            </>
-          ) : (
-            <>
-              <button className="btn" onClick={notForMe}>
-                Not for me
-              </button>
-              <button className="btn main" onClick={async () => (await keepWish(g.id), behind() === 'wishlist' ? back('wishlist') : goInstead('wishlist'))}>
-                Add to Wishlist
-              </button>
-            </>
-          )}
+          <button className="btn" onClick={notForMe}>
+            Not for me
+          </button>
+          <button className="btn main" onClick={() => own(g)}>
+            I bought it
+          </button>
         </div>
       </div>
     </>
@@ -220,13 +191,13 @@ function Verdict({ g, a, count }: { g: Garment; a: Advice; count: number }) {
           ))}
         {some && (
           <Fact is={well ? 'yes' : 'so'}>
-            Goes with <b>{a.goes!.with === a.goes!.of ? `all ${a.goes!.of}` : `${a.goes!.with} of ${a.goes!.of}`}</b> {a.goes!.kind} you have
+            Goes with <b>{a.goes!.with || 'none'}</b> of your {a.goes!.kind}
           </Fact>
         )}
         {some && a.goes!.outfits > 0 && (
           <Fact is={well && !a.like.length ? 'yes' : 'so'}>
-            <b>{outfitsText(a.goes!.outfits)}</b>
-            {a.like.length ? `, but ${a.like.length === 1 && a.like[0].name ? title(a.like[0]) : 'what you have'} already gives you most of them` : ' with what you have'}
+            You could make <b>{makes(a.goes!.outfits)}</b>
+            {a.like.length > 0 && `, but ${a.like.length === 1 && a.like[0].name ? title(a.like[0]) : 'what you have'} already gives you most of them`}
           </Fact>
         )}
         {a.monthly !== null && (

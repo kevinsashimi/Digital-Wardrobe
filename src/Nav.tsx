@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { addPhotos, useAdding } from './adding'
 import { choose, type Option } from './ask'
 import { showToday } from './chosenday'
-import { useCheck } from './checking'
+import { useAddWish } from './checking'
 import { go } from './router'
 import { canTakePhotos } from './ui'
 
@@ -10,20 +10,20 @@ import { canTakePhotos } from './ui'
 export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' }) {
   const { progress } = useAdding()
   const input = useRef<HTMLInputElement>(null)
-  const check = useCheck()
+  const wish = useAddWish()
 
   async function plus() {
-    type What = 'camera' | 'gallery' | 'check' | 'outfit'
+    type What = 'camera' | 'gallery' | 'wish' | 'outfit'
     const options: Option<What>[] = [
       { value: 'gallery', label: canTakePhotos() ? 'Choose from gallery' : 'Choose photos' },
-      { value: 'check', label: 'Check before you buy', text: 'Stays apart from your items', under: 'Something you might buy' },
+      { value: 'wish', label: 'Add to Wishlist', text: 'Stays apart from your items', under: 'Something you might buy' },
       { value: 'outfit', label: 'Create your own outfit', under: 'An outfit' },
     ]
     if (canTakePhotos()) options.unshift({ value: 'camera', label: 'Take photo' })
     options[0].under = 'Something you have'
     const what = await choose('Add', options)
     if (what === 'outfit') return go('create')
-    if (what === 'check') return check.start()
+    if (what === 'wish') return wish.start()
     if (!what || !input.current) return
     input.current.multiple = what === 'gallery'
     if (what === 'camera') input.current.setAttribute('capture', 'environment')
@@ -55,12 +55,12 @@ export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' }) {
         </svg>
         Diary
       </button>
-      <button className="plus" aria-label="Add" disabled={!!progress || check.busy} onClick={plus}>
+      <button className="plus" aria-label="Add" disabled={!!progress || wish.busy} onClick={plus}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
       </button>
-      {check.field}
+      {wish.field}
       <input
         ref={input}
         type="file"

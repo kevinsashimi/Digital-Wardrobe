@@ -243,21 +243,19 @@ const checks = [
     await page.getByText('Batik Shirt').waitFor()
     const check = async () => {
       await page.goto(`${url}#/wishlist`)
-      const start = page.locator('main').getByRole('button', { name: 'Check before you buy', exact: true })
+      const start = page.locator('main').getByRole('button', { name: 'Add to Wishlist', exact: true })
       await start.click()
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('dialog').getByRole('button', { name: /^Choose from gallery/ }).click()])
       await chooser.setFiles([{ name: 'shop.png', mimeType: 'image/png', buffer: png }])
     }
     await check()
+    await page.locator('.wishes').getByText('Looking at the photo').click()
     await page.getByText('Looking at the photo.').waitFor()
-    await shot(page, 'check-looking')
     pc.finish = true
     await page.locator('.verdict').waitFor()
     await page.getByText('Too early to say').waitFor()
     await wait(300)
     assert.deepEqual(pc.kinds, ['details'], 'only its details are asked for')
-    await button(page, 'Add to Wishlist').click()
-    await page.locator('.wishes li').waitFor()
     await page.goto(`${url}#/`)
     await page.getByText('5 items', { exact: true }).waitFor()
     await page.goto(`${url}#/wishlist`)
@@ -271,36 +269,34 @@ const checks = [
     pc.finish = false
     pc.each = { [n]: { name: 'White shirt', type: 'shirt', colours: [{ colour: 'white', share: 100 }], pattern: 'plain' }, [n + 1]: { name: 'Lilac polo', type: 'polo', colours: [{ colour: 'purple', share: 100 }], pattern: 'plain' } }
     await page.goto(`${url}#/wishlist`)
-    await page.locator('main').getByRole('button', { name: 'Check before you buy', exact: true }).click()
+    await page.locator('main').getByRole('button', { name: 'Add to Wishlist', exact: true }).click()
     const [many] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('dialog').getByRole('button', { name: /^Choose from gallery/ }).click()])
     await many.setFiles([1, 2].map((i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
-    const undecided = page.getByRole('region', { name: 'To decide' })
-    await undecided.locator('li').nth(1).waitFor()
-    await undecided.locator('.spin').nth(1).waitFor()
+    const list = page.locator('.wishes')
+    await list.locator('.spin').nth(1).waitFor()
     await shot(page, 'check-several')
     pc.finish = true
-    await undecided.getByRole('button', { name: 'White Shirt 1 similar in your wardrobe Maybe not', exact: true }).waitFor({ timeout: 20000 })
-    await undecided.getByRole('button', { name: /^Lilac Polo .*Too early to say$/ }).click()
-    await button(page, 'Add to Wishlist').click()
-    await page.getByRole('region', { name: 'On your wishlist' }).getByText('Lilac Polo').waitFor()
-    await undecided.getByText('White Shirt').click()
-    await button(page, 'Not for me').click()
-    await undecided.waitFor({ state: 'detached' })
+    await list.getByRole('button', { name: 'White Shirt 1 similar in your wardrobe Maybe not', exact: true }).waitFor({ timeout: 20000 })
+    await list.getByRole('button', { name: /^Lilac Polo Makes \d+ new outfits?, goes with \d items? Too early to say$/ }).waitFor()
+    for (const name of ['White Shirt', 'Lilac Polo']) await (await list.getByText(name).click(), await button(page, 'Not for me').click(), await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click(), list.getByText(name).waitFor({ state: 'detached' }))
     pc.each = null
 
     // Without the PC the photo waits, and the details can be filled in by hand.
     pc.off = true
     await check()
+    await page.locator('.wishes button').click()
     await page.getByText(/The AI will look at it later|Looking at the photo\./).waitFor()
     await button(page, 'Fill in the details yourself').click()
     for (const c of ['Shoes', 'Boots', 'Black']) await button(page, c).click()
     await button(page, 'Done').click()
     await page.locator('.verdict').waitFor()
     await button(page, 'Not for me').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
     // One the AI cannot make out
     pc.off = false
     pc.seen = { is_clothing: false }
     await check()
+    await page.locator('.wishes button').click()
     await page.getByText('No clothing, shoes, bag or accessory was recognised').waitFor({ timeout: 30000 })
     await button(page, 'Fill in the details').waitFor()
     assert.equal(await page.locator('.verdict').count(), 0)

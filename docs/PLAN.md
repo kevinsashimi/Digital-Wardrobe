@@ -249,14 +249,15 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   only one of the chosen styles, so more of them give more variety. In Dress me for…, the
   event and the weather come first. The AI is told the choices, never the name. The profile
   is part of the backup.
-- **Check before you buy** (`src/buying.ts`, `src/Check.tsx`, `src/Wishlist.tsx`): a photo
-  from a shop or a screenshot is described by the AI, or by hand, and then compared with
-  the wardrobe by the app's own rules, offline: what is like it and how often that is worn,
-  how much it goes with, and what the profile says. It is stored like an item but marked as a wish, so nothing that works with the
-  owner's items ever sees it. Several photos can be chosen at once, each of one item. Undecided
-  ones wait on the wishlist page under "To decide", with the answer for each, and stay out of
-  backups. "I bought it" makes it an item, which then gets its flat-lay. The app never
-  guesses whether something is owned: the + says so first, and a shared picture asks.
+- **Wishlist** (`src/Wishlist.tsx`, `src/Check.tsx`, `src/buying.ts`), beside the owner's items
+  in Wardrobe: photos from a shop or screenshots, one or several at once, each of one item.
+  They are on the list straight away. The AI describes them, or the owner does, and the app's
+  own rules compare them with the wardrobe, offline: what is like it and how often that is
+  worn, how much it goes with, and what the profile says. "Not for me" removes one, and "I
+  bought it" makes it an item, which then gets its flat-lay. Left alone, it stays. It is stored
+  like an item but marked as a wish, so nothing that works with the owner's items ever sees it.
+  The app never guesses whether something is owned: the + says so first, and a shared picture
+  asks.
 - **Outfit suggestions** can be turned off for a device. Then ideas are shown only when
   asked for.
 

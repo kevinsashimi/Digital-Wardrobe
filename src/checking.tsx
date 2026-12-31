@@ -1,4 +1,4 @@
-// Starts to check things that are not owned yet, from photos in a shop or screenshots.
+// Puts things that are not owned yet onto the wishlist, from photos in a shop or screenshots.
 import { useRef, useState } from 'react'
 import { ask, choose, type Option } from './ask'
 import { addGarment } from './db'
@@ -7,13 +7,13 @@ import { go } from './router'
 import { canTakePhotos, explain } from './ui'
 
 /** Stored at once, so that nothing is lost while the AI looks at it. Answers with its id. */
-export async function startCheck(photo: Blob): Promise<string> {
+export async function addWish(photo: Blob): Promise<string> {
   navigator.storage?.persist?.().catch(() => {})
-  return addGarment(photo, (await newPhotoJob()) && 'details', 'checking')
+  return addGarment(photo, (await newPhotoJob()) && 'details', 'kept')
 }
 
 /** For a button: `start` asks where the photo is, and `field` has to be on the page. */
-export function useCheck() {
+export function useAddWish() {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   async function start() {
@@ -22,7 +22,7 @@ export function useCheck() {
       { value: 'camera', label: 'Take photo', text: 'Of the item itself, in the shop' },
       { value: 'gallery', label: 'Choose from gallery', text: 'Such as a screenshot from an online store' },
     ]
-    const from = canTakePhotos() ? await choose('Check before you buy', options) : 'gallery'
+    const from = canTakePhotos() ? await choose('Add to Wishlist', options) : 'gallery'
     if (!from || !input.current) return
     input.current.multiple = from === 'gallery'
     if (from === 'camera') input.current.setAttribute('capture', 'environment')
@@ -34,20 +34,19 @@ export function useCheck() {
       ref={input}
       type="file"
       accept="image/*"
-      aria-label="Photos of things to check"
+      aria-label="Photos for your wishlist"
       hidden
       onChange={async (e) => {
         const files = [...(e.target.files ?? [])]
         e.target.value = ''
         if (!files.length) return
         setBusy(true)
-        // Several are listed on the wishlist page, one item for each. A single one opens at once.
-        if (files.length > 1) go('wishlist')
+        // They are listed there at once, one item for each photo. The answers follow.
+        go('wishlist')
         const failed: string[] = []
         for (const file of files)
           try {
-            const id = await startCheck(file)
-            if (files.length === 1) go(`check/${id}`)
+            await addWish(file)
           } catch (x) {
             failed.push(files.length > 1 ? `${file.name}: ${explain(x)}` : explain(x))
           }

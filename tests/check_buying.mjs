@@ -1,7 +1,7 @@
 // Checks the advice on what to buy, without a browser.  node tests/check_buying.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { MANY, advise, basicName, goesWith, helpful, oftenText, outfitsText } from '../src/buying.ts'
+import { MANY, advise, basicName, goesWith, helpful, makes, oftenText } from '../src/buying.ts'
 import { NOBODY } from '../src/taste.ts'
 import { dateOf, dayOf, historyOf } from '../src/worn.ts'
 
@@ -36,6 +36,8 @@ check('has doubts about what goes with little', () => {
 })
 check('does not judge from a few items, or what is no part of an outfit', () => {
   assert.equal(about(by('White Polo'), { from: own.slice(0, 3) }).level, 'early')
+  const kind = (name, from = all) => about(by(name), { from }).goes.kind
+  assert.deepEqual([kind('Indigo Jeans'), kind('Red Wrap Dress'), kind('Red High-tops'), kind('Camel Wool Coat', own)], ['tops and shoes', 'shoes', 'tops, bottoms and one-pieces', 'tops and bottoms'])
   assert.equal(about(by('White Polo'), { from: [] }).level, 'early')
   assert.equal(about(by('Navy Tee'), { from: own.slice(0, 3) }).level, 'no', 'a double can be told at once')
   const wallet = about(by('Brown Wallet'))
@@ -64,7 +66,7 @@ check('knows from the diary how often such things are worn', () => {
   assert.deepEqual(about(by('Navy Tee'), { h, from: [...own, { ...by('Navy Tee'), id: 'other' }] }).like.map((g) => g.id), [by('Navy Tee').id, 'other'])
 })
 check('says how many and how often in words', () => {
-  assert.deepEqual([outfitsText(1), outfitsText(12), outfitsText(MANY + 1)], ['1 new outfit', '12 new outfits', 'More than 50 new outfits'])
+  assert.deepEqual([makes(1), makes(12), makes(MANY + 1)], ['1 new outfit', '12 new outfits', 'more than 50 new outfits'])
   assert.deepEqual([0.2, 1, 5.6].map(oftenText), ['less than once a month', 'once a month', '6 times a month'])
 })
 check('names basics that would help, and none that are there, wished for or avoided', () => {

@@ -762,7 +762,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .own-or-not small { display: block; font-size: 15px; font-weight: 400; color: var(--mute); }
 
 /* Before buying something */
-@media (max-width: 759px) { .bar:has(+ .checking) h1 { font-size: 21px; } }
 .checking { display: grid; gap: 26px; align-content: start; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 .checking-side { display: grid; gap: 16px; align-content: start; }
 .checking-side > .btn { justify-self: start; }
@@ -786,7 +785,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .similar button { flex: none; display: flex; align-items: center; gap: 10px; max-width: 230px; padding: 7px 13px 7px 7px; border-radius: 12px; background: var(--tile); text-align: left; font-size: 14px; font-weight: 550; line-height: 1.3; }
 .similar .shot { flex: none; width: 50px; }
 .similar small { display: block; font-size: 13px; font-weight: 400; color: var(--mute); }
-.yours { font-size: 15px; line-height: 1.4; color: var(--mute); }
 .checking .with { margin-inline: calc(-1 * var(--side)); }
 .wishlist { display: grid; gap: 14px; align-content: start; padding-top: 0; }
 .wishlist > *, .wishlist section { min-width: 0; }
@@ -794,7 +792,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .wishlist > .notice { margin: 0; }
 .wishlist p { color: var(--mute); }
 .wishlist section { padding-top: 16px; }
-.wishlist section:has(> .wishes:first-child) { padding-top: 0; }
 .wishlist h2 { font-size: 19px; }
 .wishes li { border-bottom: 1px solid var(--line); }
 .wishes button { display: flex; align-items: center; gap: 13px; width: 100%; padding: 10px 0; text-align: left; }
@@ -867,7 +864,6 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .wishlist > * { grid-column: 1 / -1; }
   .wishlist > .btn { justify-self: start; min-width: 320px; }
   .wishlist > section { grid-column: auto; }
-  .wishlist > section:has(.wishes) { grid-column: 1 / -1; }
   .profile { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1200px; margin-inline: var(--left) auto; }
   .example { grid-column: 2; grid-row: 1; position: sticky; top: calc(88px + var(--clock)); display: grid; justify-items: center; margin: 0; padding: 22px; border-radius: 20px; }
   .example .board { width: min(100%, 320px); border-radius: 16px; }

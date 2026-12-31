@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
 import { addPhotos } from './adding'
-import { startCheck } from './checking'
+import { addWish } from './checking'
 import { newPhotoJob } from './device'
 import { readInbox, removeFromInbox } from './inbox'
 import { cover, mainPhoto, title } from './model'
@@ -112,12 +112,11 @@ export function SharedScreen() {
           disabled={busy}
           onClick={() =>
             run(async () => {
-              let id = ''
               for (const i of items) {
-                id = await startCheck(i.blob)
+                await addWish(i.blob)
                 await removeFromInbox([i.key])
               }
-              return single ? `check/${id}` : 'wishlist'
+              return 'wishlist'
             })
           }
         >
@@ -127,7 +126,7 @@ export function SharedScreen() {
           </svg>
           <span>
             {single ? 'No, I might buy it' : 'No, I might buy them'}
-            <small>{single ? 'Checks it against your wardrobe first' : 'Checks them against your wardrobe first'}</small>
+            <small>{single ? 'Adds it to your Wishlist' : 'Adds them to your Wishlist'}</small>
           </span>
         </button>
         {single && choices.length > 0 && (
