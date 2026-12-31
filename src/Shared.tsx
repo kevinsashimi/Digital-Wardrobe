@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
+import { addPhotos } from './adding'
 import { newPhotoJob } from './device'
 import { readInbox, removeFromInbox } from './inbox'
 import { cover, mainPhoto, title } from './model'
@@ -77,7 +78,14 @@ export function SharedScreen() {
         <button
           className="btn main"
           disabled={busy}
-          onClick={() =>
+          onClick={async () => {
+            if (!single) {
+              // Several may show the same item, so they go the same way as photos from the gallery.
+              const blobs = items.map((i) => i.blob)
+              await clear()
+              goInstead('')
+              return addPhotos(blobs)
+            }
             run(async () => {
               navigator.storage?.persist?.().catch(() => {})
               const job = await newPhotoJob()
@@ -87,7 +95,7 @@ export function SharedScreen() {
               }
               return job ? '' : 'sort'
             })
-          }
+          }}
         >
           {single ? 'Add as a new item' : 'Add all as new items'}
         </button>

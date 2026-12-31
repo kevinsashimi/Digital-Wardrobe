@@ -5,8 +5,8 @@
     python helper.py pair      show the link that connects a phone or iPad
     python helper.py newcode   change the connection code, which disconnects every device
 
-It accepts only requests to describe a garment, to make its flat-lay and to put outfits together for an
-event, always with the prompts in shared/prompts.json. The key to Hermes stays on this PC. Photos,
+It accepts only requests to describe a garment, to make its flat-lay, to find out which photos show the
+same item, and to put outfits together for an event, always with the prompts in shared/prompts.json. The key to Hermes stays on this PC. Photos,
 pictures and descriptions of events are deleted once the app has collected the answer, or after a week.
 Needs nothing but Python.
 """
@@ -29,7 +29,9 @@ KEEP_SECONDS = 7 * 24 * 3600
 # Tells this version from an older one that was never stopped
 VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' / 'prompts.json').read_bytes()).hexdigest()[:12]
 # outfits: put outfits together from a list of items. It comes with a wish (see read_wish) in place of a photo
-KINDS = ('details', 'flatlay', 'photo', 'outfits')
+# match: which photos of a numbered overview show the same item. matchany: the same, when their order says nothing
+KINDS = ('details', 'flatlay', 'photo', 'outfits', 'match', 'matchany')
+AT_ONCE = ('outfits', 'match', 'matchany')     # someone is waiting for these
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
 LISTS = 4
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
@@ -111,8 +113,8 @@ class Jobs:
 
     def next(self):
         waiting = [j for j in self.all() if j['state'] == 'queued']
-        # Someone is waiting for outfits. Details are quick, flat-lays are not.
-        return min(waiting, key=lambda j: (j['kind'] != 'outfits', j['kind'] == 'flatlay', j['added']), default=None)
+        # Details are quick, flat-lays are not.
+        return min(waiting, key=lambda j: (j['kind'] not in AT_ONCE, j['kind'] == 'flatlay', j['added']), default=None)
 
     def clear_old(self):
         for job in self.all():
@@ -224,6 +226,18 @@ def dress(config, job, wish):
     return found
 
 
+def match(config, job, photo):
+    text = PROMPTS['match'] + ('\n' + PROMPTS['matchInOrder'] if job['kind'] == 'match' else '')
+    text += '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
+            '{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "name": "White Oxford shirt"}, ' \
+            '{"photos": [{"n": 3, "view": "front"}], "sure": true, "category": "shoes", "name": "Brown loafers"}]}'
+    text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
+    found = find_json(ask(config, job, 'match', text, photo, timeout=300), 'items')
+    if not found:
+        raise Failed('Hermes could not compare the photos.')
+    return found
+
+
 PICTURE = re.compile(r'data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)')
 MEDIA = re.compile(r'MEDIA:\s*[`"\']?([^\n`"\']+?\.(?:png|jpe?g|webp))', re.I)
 
@@ -308,6 +322,9 @@ class Worker(threading.Thread):
             result = job.get('result')
             if job['kind'] == 'outfits':
                 self.jobs.update(job['id'], result=dress(self.config, job, read_wish(photo)))
+                result = {}
+            elif job['kind'] in ('match', 'matchany'):
+                self.jobs.update(job['id'], result=match(self.config, job, photo))
                 result = {}
             elif job['kind'] != 'flatlay' and not result:
                 result = describe(self.config, job, photo)

@@ -1,10 +1,26 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, nameCase, pairId, photosOf, tagKey, toFillIn, toRenew,
-  type Apart, type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, tagKey, toFillIn, toRenew,
+  type Apart, type Category, type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
+import type { Match, Part } from './pairs'
 import { inTime } from './time'
+
+/** New photos that are not items yet, because several may show the same one */
+export interface Batch {
+  id: string
+  created: number
+  state: 'adding' | 'asking' | 'ready'
+  /** How many are being added */
+  expected: number
+  photos: (Picture & { view: View | null; category: Category | null; name: string })[]
+  /** What is asked of the AI */
+  parts: Part[]
+  matches: Match[]
+  /** Why the AI could not do it. Nothing goes on until the owner says so. */
+  note: string | null
+}
 
 // The test and real versions share one web address, so each needs its own database name.
 class WardrobeDB extends Dexie {
@@ -15,6 +31,8 @@ class WardrobeDB extends Dexie {
   outfits!: Table<Outfit, string>
   /** The diary */
   worn!: Table<Worn, string>
+  /** For this device only, until they are items. Never part of a backup. */
+  batches!: Table<Batch, string>
   /** Pairs that the owner has said are not duplicates */
   apart!: Table<Apart, string>
   /** Settings for this device only, the AI key included. Never part of a backup. */
@@ -89,6 +107,7 @@ class WardrobeDB extends Dexie {
         }),
       )
     this.version(13).stores({ worn: 'id, day' })
+    this.version(14).stores({ batches: 'id, created' })
   }
 }
 
@@ -116,31 +135,45 @@ export async function addGarment(file: Blob, kind: Job['kind'] | null = null): P
   const now = Date.now()
   const id = crypto.randomUUID()
   await inBoth(async () => {
-    await db.garments.add({
-      id,
-      name: '',
-      brand: '',
-      category: null,
-      type: null,
-      colours: [],
-      pattern: null,
-      material: null,
-      warmth: null,
-      occasions: [],
-      rain: false,
-      condition: null,
-      tags: [],
-      pictures: [photo(await save(made), kind && { kind, state: 'queued', fill: true })],
-      pending: [],
-      arranged: false,
-      edited: [],
-      favourite: false,
-      created: now,
-      updated: now,
-      deleted: null,
-    })
+    await db.garments.add(empty(id, now, [photo(await save(made), kind && { kind, state: 'queued', fill: true })]))
   })
   return id
+}
+const empty = (id: string, now: number, pictures: ItemPicture[]): Garment => ({
+  id,
+  name: '',
+  brand: '',
+  category: null,
+  type: null,
+  colours: [],
+  pattern: null,
+  material: null,
+  warmth: null,
+  occasions: [],
+  rain: false,
+  condition: null,
+  tags: [],
+  pictures,
+  pending: [],
+  arranged: false,
+  edited: [],
+  favourite: false,
+  created: now,
+  updated: now,
+  deleted: null,
+})
+
+/** An item from photos that are stored already. It is filled in from its front, and each side gets a flat-lay. */
+export function itemFrom(photos: Batch['photos'], kind: Job['kind'] | null, now: number): Garment {
+  const pictures = inOrder(photos.map((p): ItemPicture => ({ full: p.full, thumb: p.thumb, flat: false, view: p.view, of: null, mine: false, job: null })))
+  const g = empty(crypto.randomUUID(), now, pictures)
+  const main = mainPhoto(g)
+  for (const p of kind ? pictures : [])
+    if (p === main) p.job = { kind: kind!, state: 'queued', fill: true }
+    else if (kind === 'photo' && (p.view === 'front' || p.view === 'back')) p.job = { kind: 'flatlay', state: 'queued', fill: false }
+    // Joined by hand, without the AI having seen it
+    else if (kind === 'photo' && !p.view) p.job = { kind, state: 'queued', fill: false }
+  return g
 }
 
 export type Editable = Partial<Pick<Garment, Detail | 'brand' | 'favourite' | 'condition'>>

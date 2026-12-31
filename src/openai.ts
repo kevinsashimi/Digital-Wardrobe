@@ -3,7 +3,7 @@ import {
   CATEGORIES, COLOURS, MATERIALS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
   type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
 } from './model'
-import { DETAILS_PROMPT, FLATLAY_PROMPT, OUTFITS_PROMPT } from './prompt'
+import { DETAILS_PROMPT, FLATLAY_PROMPT, IN_ORDER_PROMPT, MATCH_PROMPT, OUTFITS_PROMPT } from './prompt'
 
 const API = 'https://api.openai.com/v1'
 export const DETAILS_MODEL = 'gpt-6-luna'
@@ -187,6 +187,50 @@ export async function dressMe(wish: { event: string; weather: string; items: str
     }
   }
   throw new AiError('other', 'OpenAI could not put an outfit together.')
+}
+
+/** Asks which photos of a numbered overview show the same item. Whoever calls this checks the answer. */
+export async function matchPhotos(picture: Blob, count: number, ordered: boolean, key: string): Promise<{ answer: unknown; dollars: number }> {
+  const object = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties })
+  const item = object({
+    photos: { type: 'array', items: object({ n: { type: 'integer' }, view: { type: 'string', enum: ['front', 'back', 'other'] } }) },
+    sure: { type: 'boolean' },
+    category: { type: 'string', enum: keys(CATEGORIES) },
+    name: { type: 'string' },
+  })
+  const body = await ask(
+    'responses',
+    key,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: DETAILS_MODEL,
+        store: false,
+        reasoning: { effort: 'low' },
+        input: [
+          {
+            role: 'user',
+            content: [
+              { type: 'input_text', text: `${MATCH_PROMPT}${ordered ? `\n${IN_ORDER_PROMPT}` : ''}\nThere are ${count} photos.` },
+              { type: 'input_image', image_url: await dataUrl(picture), detail: 'high' },
+            ],
+          },
+        ],
+        text: { format: { type: 'json_schema', name: 'matches', strict: true, schema: object({ items: { type: 'array', items: item } }) } },
+      }),
+    },
+    150,
+  )
+  for (const text of textsOf(body)) {
+    try {
+      const answer = JSON.parse(text)
+      if (answer?.items) return { answer, dollars: cost('details', body.usage) }
+    } catch {
+      // Not the message with the answer
+    }
+  }
+  throw new AiError('other', 'OpenAI could not compare the photos.')
 }
 
 const plain = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '')

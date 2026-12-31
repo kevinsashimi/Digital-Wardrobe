@@ -58,6 +58,14 @@ export async function check(name, work) {
 export const add = async (page, count = 1, button = 'Add photos') => {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()])
   await chooser.setFiles(Array.from({ length: count }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
+  if (count > 1) await createAll(page)
+}
+/** Several photos at once are matched first. Here each is an item of its own. */
+export async function createAll(page) {
+  const create = page.getByRole('button', { name: /^Create \d+ items?$/ })
+  await create.waitFor()
+  await create.click()
+  await page.locator('.match-foot').waitFor({ state: 'detached' })
 }
 
 export function finish() {

@@ -689,7 +689,54 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .day-list small { display: block; font-size: 14px; color: var(--mute); }
 .day-list strong { color: var(--ink); font-weight: 650; }
 
+/* Matching new photos */
+.duo.even { grid-template-columns: 1fr 1fr; }
+.looking, .matching { display: grid; gap: 22px; justify-items: start; align-content: start; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.looking > *, .matching > * { min-width: 0; }
+.looking section { display: grid; gap: 11px; width: 100%; max-width: 620px; }
+.along { display: block; height: 8px; border-radius: 4px; background: var(--tile); overflow: hidden; }
+.along i { display: block; height: 100%; border-radius: 4px; background: var(--denim); transition: width .3s; }
+.along.moving i { width: 32%; animation: along 1.5s ease-in-out infinite alternate; }
+@keyframes along { from { translate: -15% 0; } to { translate: 230% 0; } }
+.looking .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.looking-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; width: 100%; }
+.looking-grid img, .looking-grid .blank { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; }
+.matching section { width: 100%; }
+.matching h2 { margin-bottom: 11px; font-size: 19px; }
+.matching h2 small { margin-left: 5px; font-size: 14px; font-weight: 400; color: var(--mute); }
+.sides { display: flex; gap: 5px; }
+.sides > * { flex: 1; min-width: 0; border-radius: 9px; overflow: hidden; }
+.sides img, .sides .blank { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+.unsure { display: grid; gap: 12px; }
+.unsure > div { padding: 13px; border-radius: 18px; background: var(--tile); }
+.unsure .sides { max-width: 280px; margin: auto; }
+.unsure p { margin: 11px 2px 13px; line-height: 1.35; }
+.unsure b { display: block; font-weight: 600; }
+.unsure .btn { padding-inline: 6px; }
+.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.match-grid.ones { grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+.match-card { min-width: 0; text-align: left; }
+.match-card > div { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.match-card b { flex: 1; min-width: 0; font-size: 14px; font-weight: 550; line-height: 1.2; overflow-wrap: anywhere; }
+.match-card .link { min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.ones .match-card > div { display: block; padding-top: 6px; }
+.ones .match-card b { display: block; }
+.fresh .sides > * { box-shadow: 0 0 0 3px var(--denim); }
+button.match-card b { display: block; margin-top: 6px; }
+button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
+.join-this { display: flex; align-items: center; gap: 14px; }
+.join-this .sides { flex: none; width: 84px; }
+.join-this b { font-weight: 600; }
+.finder:has(.join-this) > div { grid-template-rows: auto auto minmax(0, 1fr); }
+.match-foot { position: fixed; inset: auto 0 0; z-index: 4; padding: 12px var(--side) calc(14px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
+.match-foot .btn { display: flex; width: 100%; max-width: 560px; margin: auto; }
+:root:has(.match-foot) { --nav-low: 76px; }
+
 @media (min-width: 760px) {
+  .unsure { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .match-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  .match-grid.ones { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+  .looking-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .diary-find, .results, .diary > .none { grid-column: 1 / -1; }
   .take { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
   .choosing { max-width: 1200px; margin-inline: var(--left) auto; padding-bottom: 130px; }
@@ -742,3 +789,4 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
   .second, .looks-trouble { margin-inline: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .spot, .spot.pop, .mix-track button, .with, .idea { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .along.moving i { animation-duration: 6s; } }

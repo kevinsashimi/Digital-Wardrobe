@@ -38,6 +38,8 @@ class Hermes(BaseHTTPRequestHandler):
             say = 'Sorry, the image tool is not set up.'
         elif 'Items:' in text:
             say = 'Sure!\n```json\n{"outfits": [{"items": [1, 2, 3], "why": "Fits {the} theme."}]}\n```'
+        elif 'numbered photos' in text:
+            say = 'Of course.\n{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "name": "Tee"}]}'
         elif 'image_generate' not in text:
             say = 'Here you are:\n```json\n{"is_clothing": true, "view": "%s", "name": "Navy tee", "category": "tops"}\n```' % mode.get('view', 'front')
         elif mode['is'] == 'large':
@@ -123,15 +125,20 @@ test('keeps nothing of it', not list(jobs.folder.iterdir()))
 test('accepts only a proper list', all(call('PUT', f'/jobs/{new()}?kind=outfits', b)[0] == 400 for b in [
     JPEG, b'[]', b'{}', b'\xff', wish(event=''), wish(event='x' * 401), wish(items=[]), wish(items=[1]), wish(items=['a'] * 401), wish(items=['x' * 301]), wish(prompt='more'), wish(weather=None)])
     and call('PUT', f'/jobs/{new()}?kind=photo', wish())[0] == 400)
-first = [{'id': k, 'kind': k, 'state': 'queued', 'added': i} for i, k in enumerate(('flatlay', 'photo', 'outfits'))]
-test('does outfits first, because someone is waiting', h.Jobs.next(type('All', (), {'all': lambda self: first})())['kind'] == 'outfits')
+for kind, ordered in (('match', True), ('matchany', False)):
+    m = new(); sent = call('PUT', f'/jobs/{m}?kind={kind}', JPEG)[0]; job = until(m, 'done'); asking = asked[-1][2]['messages'][0]['content']
+    test(f'finds photos of the same item, {"in the order they were taken" if ordered else "in any order"}', sent == 202 and job['result']['items'][0]['photos'][1] == {'n': 2, 'view': 'back'}
+         and not job['picture'] and len(asking) == 2 and ('order in which they were taken' in asking[0]['text']) == ordered)
+    call('DELETE', f'/jobs/{m}')
+first = [{'id': k, 'kind': k, 'state': 'queued', 'added': i} for i, k in enumerate(('flatlay', 'photo', 'match', 'outfits'))]
+test('does first what someone is waiting for', h.Jobs.next(type('All', (), {'all': lambda self: first})())['kind'] == 'match')
 h.PORT = server.server_port
 test('knows whether the helper that runs is this version', h.check(config) is True)
 import subprocess
 old = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, "pc-helper"); import helper as h; h.PORT={server.server_port}; h.VERSION="newer"; print(h.check({config!r}))'], capture_output=True, text=True).stdout
 test('says so when an old helper still answers', 'OLD helper' in old and old.strip().endswith('False'))
-test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits')) for k in keys))
-test('says what it can do', {'photo', 'outfits'} <= set(json.loads(call('GET', '/hello')[1])['kinds']))
+test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits', '-match')) for k in keys))
+test('says what it can do', {'photo', 'outfits', 'match', 'matchany'} <= set(json.loads(call('GET', '/hello')[1])['kinds']))
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
 job = json.loads(call('GET', f'/jobs/{c}')[1])

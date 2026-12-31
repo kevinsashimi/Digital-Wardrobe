@@ -7,6 +7,8 @@ import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { DuplicatesScreen } from './Items'
+import { MatchScreen } from './Match'
+import { watchMatching } from './matching'
 import { Nav } from './Nav'
 import { DiaryScreen } from './Diary'
 import { ChooseScreen } from './Finding'
@@ -31,6 +33,7 @@ export function App() {
   }, [])
   const opened = store.is === 'ready' ? store.opened : 0
   useEffect(() => (opened ? watchQueue() : undefined), [opened])
+  useEffect(() => (opened ? watchMatching() : undefined), [opened])
   return (
     <>
       <Catch>
@@ -60,6 +63,8 @@ function Screen() {
         <GarmentScreen key={id} id={id} view={view} />
       ) : screen === 'sort' ? (
         <SortScreen />
+      ) : screen === 'match' && id ? (
+        <MatchScreen key={id} id={id} view={view} />
       ) : screen === 'shared' ? (
         <SharedScreen />
       ) : screen === 'pair' && id ? (

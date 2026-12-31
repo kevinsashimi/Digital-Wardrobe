@@ -45,6 +45,7 @@ npm run check:helper     # the PC helper on its own
 | `src/worn.ts`, `src/chosenday.ts` | What was worn when, and what follows from it for suggestions |
 | `src/Finding.tsx` | Choosing items from a grid with a search |
 | `src/labels.ts` | The occasions of outfits |
+| `src/matching.ts`, `src/pairs.ts`, `src/taken.ts` | Finds out which of many new photos show the same item |
 | `src/search.ts` | Finds items and outfits by any words |
 | `src/queue.ts` | Does the waiting AI work, one item at a time |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |

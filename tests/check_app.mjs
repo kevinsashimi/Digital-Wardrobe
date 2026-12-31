@@ -87,6 +87,8 @@ async function picture(name, cloth, back, type = 'image/png') {
   }, [cloth, back, type])
   return { name, mimeType: type, buffer: Buffer.from(url.split(',')[1], 'base64') }
 }
+/** Several photos at once are matched first. Here each becomes an item. */
+const createAll = (page, n) => page.getByRole('button', { name: `Create ${n} items`, exact: true }).click()
 const choose = async (trigger, files) => {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), trigger.click()])
   await chooser.setFiles(files)
@@ -108,6 +110,11 @@ try {
   await step('adds several photos at once, and reports one it cannot read', async () => {
     await choose(button('Add photos'), [...photos, { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no') }])
     await page.getByText('broken.jpg: This picture could not be read').waitFor()
+    await page.getByText('3 photos, 3 items').waitFor()
+    await createAll(page, 3)
+    await page.getByText('What is this?').waitFor()
+    await page.goto(`${site}/test/#/`)
+    await page.locator('.grid').waitFor()
     assert.equal(await page.locator('.grid li').count(), 3)
   })
 
@@ -703,6 +710,7 @@ try {
     const clothes = [['Tops', 'Shirt', 'White'], ['Tops', 'Polo', 'Navy'], ['Bottoms', 'Chinos', 'Beige'], ['Bottoms', 'Jeans', 'Grey'], ['Shoes', 'Loafers', 'Brown'], ['Shoes', 'Trainers', 'White'], ['Outerwear', 'Blazer', 'Navy']]
     const [c] = await Promise.all([page.waitForEvent('filechooser'), button('Add photos').click()])
     await c.setFiles(await Promise.all(clothes.map((_, i) => picture(`${i}.png`, `hsl(${i * 47} 40% 45%)`, '#ddd'))))
+    await createAll(page, 7)
     for (const [category, type, colour] of clothes) {
       await page.getByText('What is this?').waitFor()
       for (const b of [category, type, colour, 'Plain', 'Casual', 'Smart', 'Light']) await button(b).click()
@@ -1718,6 +1726,7 @@ try {
       return btoa(String.fromCharCode(...out))
     }, photos[0].buffer.toString('base64'))
     await c.setFiles([photos[0], { name: 'again.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(again, 'base64') }, await picture('x.png', '#777a80', '#d9d2c4'), await picture('y.png', '#686b73', '#5e7f6f')])
+    await createAll(page, 4)
     for (const [kind, ...more] of [['Tops'], ['Tops'], ['Bottoms', 'Jeans', 'Grey', 'Plain'], ['Bottoms', 'Jeans', 'Grey', 'Plain']]) {
       await page.getByText('What is this?').waitFor()
       await button(kind).click()

@@ -92,6 +92,13 @@ export async function send(pc: Pc, id: string, kind: Job['kind'], photo: Blob) {
   }
 }
 
+/** Asks which photos of an overview show the same item. */
+export async function sendOverview(pc: Pc, id: string, ordered: boolean, picture: Blob) {
+  const { kinds } = await (await call(pc, '/hello')).json()
+  if (!kinds?.includes('match')) throw new PcError('other', OLD)
+  await call(pc, `/jobs/${id}?kind=${ordered ? 'match' : 'matchany'}`, { method: 'PUT', body: picture })
+}
+
 /** Asks for outfits. A PC that has not been updated for that says so. */
 export async function sendWish(pc: Pc, id: string, wish: { event: string; weather: string; items: string[] }) {
   const { kinds } = await (await call(pc, '/hello')).json()

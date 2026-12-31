@@ -18,6 +18,14 @@ function standIn(box, over = {}) {
       ai.calls[kind]++
       if (req.headers().authorization !== 'Bearer sk-good-1234') return send(401, { error: { code: 'invalid_api_key' } })
       if (kind === 'models') return send(200, { data: [] })
+      // Which photos show the same item: each by itself, unless a check says otherwise
+      if (kind === 'details' && req.postData().includes('numbered photos')) {
+        ai.calls.details--
+        ai.matched = (ai.matched ?? 0) + 1
+        const n = +/There are (\d+) photos/.exec(req.postData())[1]
+        const answer = ai.match?.(n) ?? { items: Array.from({ length: n }, (_, i) => ({ photos: [{ n: i + 1, view: 'front' }], sure: true, category: 'tops', name: 'Tee' })) }
+        return send(200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }], usage: {} })
+      }
       ai.bodies.push([kind, req.postDataBuffer()])
       const special = await ai[kind]?.(ai.calls[kind])
       if (special === 'drop') return route.abort()
@@ -47,7 +55,7 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits'])], lists: pc.lists ?? 4 }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany'])], lists: pc.lists ?? 4 }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
@@ -57,6 +65,11 @@ async function standInPc(box) {
           return send(202, { state: 'queued' })
         }
         assert.equal(req.postDataBuffer().subarray(0, 3).toString('hex'), 'ffd8ff', 'photos are sent as JPEG')
+        if (searchParams.get('kind').startsWith('match')) {
+          ;(pc.overviews ??= []).push([searchParams.get('kind'), req.postDataBuffer()])
+          pc.jobs.set(id, searchParams.get('kind'))
+          return send(202, { state: 'queued' })
+        }
         pc.sent.push(id)
         pc.jobs.set(id, searchParams.get('kind'))
         return send(202, { state: 'queued' })
@@ -66,6 +79,7 @@ async function standInPc(box) {
       if (req.method() === 'DELETE') return pc.jobs.delete(id), send(200, {})
       if (picture) return route.fulfill({ status: 200, headers, contentType: 'application/octet-stream', body: png })
       if (kind === 'outfits') return send(200, pc.dress ?? { state: 'working' })
+      if (kind.startsWith('match')) return send(200, pc.match === null ? { state: 'working' } : { state: 'done', result: pc.match?.(kind) ?? { items: [{ photos: [{ n: 1, view: 'front' }] }] } })
       if (!pc.finish) return send(200, { state: 'working' })
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
       const result = kind === 'flatlay' ? null : { ...tee, view, ...pc.seen }
@@ -498,6 +512,124 @@ const checks = [
     await button(page, 'Try again').first().click()
     await page.getByText('Is it the same item?').waitFor()
   }],
+  ['AI by PC: finds the photos of the same item, lets the owner check, and makes one item of each', async (box) => {
+    const pc = await standInPc(box)
+    const page = await box.page()
+    await page.goto(url)
+    await connect(page)
+    await page.goto(`${url}#/`)
+    const several = async (n) => {
+      const first = await button(page, 'Add photos').count()
+      if (!first) await button(page, 'Add').click()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, first ? 'Add photos' : 'Choose from gallery').click()])
+      await chooser.setFiles(Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
+    }
+    const stored = () => page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const all = (s) => new Promise((r) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => r(e.target.result)))
+      const out = { garments: await all('garments'), images: (await all('images')).length, batches: await all('batches') }
+      db.close()
+      return out
+    })
+    pc.match = null // it takes its time
+    await several(7)
+    await page.getByText('Looking at your 7 photos').waitFor()
+    await shot(page, 'match-looking')
+    await button(page, 'Continue in the background').click()
+    await page.getByRole('button', { name: /Looking at 7 new photos/ }).waitFor()
+    assert.equal(await page.locator('.grid li').count(), 0, 'nothing is created yet')
+    const it = (ns, more) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category: 'tops', name: 'navy tee', ...more })
+    pc.match = () => ({ items: [it([[1, 'front'], [2, 'back']]), it([[3, 'front'], [4, 'back']], { sure: false, name: 'black tee' }), it([[5, 'front'], [6, 'back']], { name: 'grey jeans', category: 'bottoms' }), it([[7, 'front']], { name: 'black belt', category: 'accessories' })] })
+    await page.getByRole('button', { name: /7 new photos to match/ }).click()
+    await page.getByText('7 photos, 4 items').waitFor()
+    assert.deepEqual([pc.overviews.length, pc.overviews[0][0], pc.jobs.size], [1, 'match', 0], 'asked once, and nothing stays on the PC')
+    await shot(page, 'match-check')
+
+    // A closed app comes back to the same place
+    await page.reload()
+    const unsure = page.getByRole('region', { name: 'Please check' })
+    const pairs = page.getByRole('region', { name: 'Belong together' })
+    const singles = page.getByRole('region', { name: 'One photo each' })
+    await unsure.getByText('Black Tee').waitFor()
+    assert(await button(page, 'Check 1 more first').isDisabled())
+    await unsure.getByRole('button', { name: 'No, separate' }).click()
+    await page.getByText('7 photos, 5 items').waitFor()
+    assert.equal(await singles.getByRole('group').count(), 3)
+    // Looking closer, and back
+    await pairs.getByRole('button', { name: 'Enlarge Navy Tee, picture 2' }).click()
+    await page.locator('.viewer').waitFor()
+    await page.goBack()
+    await page.locator('.viewer').waitFor({ state: 'detached' })
+    // Together after all: the other half comes first
+    await singles.getByRole('group', { name: 'Black Tee' }).first().getByRole('button', { name: 'Find match' }).click()
+    const window = page.getByRole('dialog', { name: 'Which one belongs to it?' })
+    assert.equal(await window.locator('.match-grid b').first().innerText(), 'Black Tee')
+    await shot(page, 'match-find')
+    await window.locator('.match-grid .match-card').first().click()
+    await page.getByText('7 photos, 4 items').waitFor()
+    assert.equal(await pairs.getByRole('group').count(), 3)
+    await pairs.getByRole('group', { name: 'Grey Jeans' }).getByRole('button', { name: 'Split' }).click()
+    await button(page, 'Create 5 items').click()
+    await page.locator('.grid').waitFor()
+    const now = await stored()
+    assert.deepEqual([now.garments.length, now.images, now.batches.length], [5, 14, 0])
+    const both = now.garments.filter((g) => g.pictures.length === 2)
+    assert.equal(both.length, 2)
+    for (const g of both) {
+      assert.deepEqual(g.pictures.map((p) => p.view), ['front', 'back'])
+      assert.deepEqual(g.pictures.map((p) => [p.job.kind, p.job.fill]), [['photo', true], ['flatlay', false]], 'described once, and a flat-lay of each side')
+    }
+    pc.finish = true
+    await page.getByText('5 flat-lays to check').waitFor({ timeout: 20_000 }) // counted by item
+    for (let i = 0; i < 40 && (await stored()).garments.reduce((n, g) => n + g.pending.length, 0) < 7; i++) await wait(300)
+    assert.deepEqual((await stored()).garments.map((g) => g.pending.length).sort(), [1, 1, 1, 2, 2], 'one for each side')
+    pc.finish = false
+
+    // A PC that cannot do it yet, or fails: said plainly, and by hand it always works
+    pc.dated = true
+    await several(2)
+    await page.getByText('The photos could not be compared.').waitFor()
+    await page.getByText('double-click update.cmd').waitFor()
+    pc.dated = false
+    pc.match = () => ({ items: [] })
+    await button(page, 'Try again').click()
+    await page.getByText('The AI could not compare these photos.').waitFor()
+    pc.off = true
+    await button(page, 'Try again').click()
+    await page.getByText('Waiting', { exact: true }).waitFor()
+    await button(page, 'Match them yourself').click()
+    await page.getByText('2 photos, 2 items').waitFor()
+    await page.getByRole('button', { name: 'Find match' }).first().click()
+    await window.locator('.match-grid .match-card').click()
+    await button(page, 'Create 1 item').waitFor()
+    // Not wanted after all
+    await button(page, 'Delete photos').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await page.locator('.grid').waitFor()
+    assert.equal(await page.getByText(/new photos/).count(), 0)
+    const last = await stored()
+    assert.deepEqual([last.garments.length, last.images, last.batches.length], [5, 28, 0], 'their pictures are gone too')
+  }],
+  ['AI: matches photos with OpenAI, looks twice when there are many, and says what went wrong', async (box) => {
+    const ai = await standIn(box)
+    const page = await withKey(box, { auto: false })
+    const seen = []
+    // The first 26 photos are fronts, the others their backs. No part has a pair, so the second look has to find them.
+    ai.match = (n) => {
+      seen.push(n)
+      const each = (i, view) => ({ photos: [{ n: i + 1, view }], sure: true, category: 'tops', name: 'Tee' })
+      if (seen.length === 1) return { items: Array.from({ length: n }, (_, i) => each(i, 'front')) }
+      if (seen.length === 2) return { items: Array.from({ length: n }, (_, i) => each(i, 'back')) }
+      return { items: Array.from({ length: Math.ceil(n / 2) }, (_, i) => ({ ...each(i, 'front'), photos: [{ n: i * 2 + 1, view: 'front' }, { n: i * 2 + 2, view: 'back' }] })) }
+    }
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Add photos').click()])
+    await chooser.setFiles(Array.from({ length: 52 }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
+    await page.getByText('52 photos, 26 items').waitFor({ timeout: 40_000 })
+    assert.deepEqual(seen, [26, 26, 26, 26])
+    await button(page, 'Create 26 items').click()
+    await page.getByText('26 items', { exact: true }).waitFor()
+  }],
   ['AI by PC: fills in what was added before there was a PC, once, unless the owner began', async (box) => {
     const pc = await standInPc(box)
     const page = await box.page()
@@ -739,7 +871,7 @@ const checks = [
 ]
 // A few browsers at a time: quick, without starving each other.
 const lanes = Array.from({ length: 4 }, async () => {
-  for (let c; (c = checks.shift()); ) await check(...c)
+  for (let c; (c = checks.shift()); ) if (!process.env.ONLY || new RegExp(process.env.ONLY).test(c[0])) await check(...c)
 })
 await Promise.all(lanes)
 finish()

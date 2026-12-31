@@ -228,7 +228,7 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       )
       await db.images.bulkPut(rows)
     }
-    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn], async () => {
+    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.batches], async () => {
       const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0 }
       const alive = (g?: Garment) => !!g && !g.deleted
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
@@ -269,14 +269,15 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       return out
     })
   } catch (e) {
-    await db.transaction('rw', db.garments, db.images, sweep).catch(() => {})
+    await db.transaction('rw', db.garments, db.images, db.batches, sweep).catch(() => {})
     throw e
   }
 }
 
-/** Removes pictures that no garment uses. */
+/** Removes pictures that no garment uses, and no photo that still waits to become one. */
 async function sweep() {
-  const used = new Set((await db.garments.toArray()).flatMap(imageIds))
+  const waiting = (await db.batches.toArray()).flatMap((b) => b.photos.flatMap((p) => [p.full, p.thumb]))
+  const used = new Set([...(await db.garments.toArray()).flatMap(imageIds), ...waiting])
   const unused = (await db.images.toCollection().primaryKeys()).filter((id) => !used.has(id))
   await db.images.bulkDelete(unused)
 }

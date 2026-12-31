@@ -13,6 +13,7 @@ import { usePcProblem } from './queue'
 import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
+import { liveBatches } from './matching'
 import { misfiled } from './misfiled'
 import { finds, wordsOf } from './search'
 import { useStored } from './store'
@@ -71,6 +72,7 @@ export function WardrobeScreen() {
   const online = useOnline()
   const pcProblem = usePcProblem()
   const due = useStored(backupDue)
+  const batches = useStored(liveBatches)
   const history = useHistory()
   const tags = useTags()?.filter((t) => t.count > 0)
   const [picked, setView] = useState(lastView)
@@ -124,6 +126,22 @@ export function WardrobeScreen() {
 
   const few = mostUsed(tags ?? [])
 
+  // New photos that are not items yet
+  const waiting = batches?.map((b) => (
+    <button key={b.id} className="notice" onClick={() => go(`match/${b.id}`)}>
+      <span>
+        {b.state === 'ready'
+          ? `${b.photos.length} new photos to match`
+          : b.state === 'adding'
+            ? `Adding ${b.expected} photos`
+            : b.note
+              ? `${b.photos.length} new photos could not be compared`
+              : `Looking at ${b.photos.length} new photos`}
+      </span>
+      <b>{b.state === 'ready' ? 'Check' : 'Show'}</b>
+    </button>
+  ))
+
   const addButtons = (
     <div className="add">
       {canTakePhotos() && (
@@ -145,6 +163,7 @@ export function WardrobeScreen() {
       {!all.length ? (
         <main className="empty">
           <Rail />
+          {waiting}
           <h2>Start with a few clothes</h2>
           <p>Lay each one flat or hang it up, then take a photo. You can choose several from your gallery at once.</p>
           <InstallHint />
@@ -263,6 +282,7 @@ export function WardrobeScreen() {
               </span>
             </p>
           )}
+          {waiting}
           {review > 0 && view.only !== 'review' && (
             <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
               <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>

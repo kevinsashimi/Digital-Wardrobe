@@ -197,6 +197,14 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
 - **Search** (`src/search.ts`) finds items and outfits by the beginnings of any words
   that describe them, in any order. It also knows other names, such as sneakers.
 
+- **Several photos at once** may show the same item from both sides, so they are matched
+  before anything is created (`src/matching.ts`, `src/pairs.ts`, `src/Match.tsx`). They are
+  put in the order they were taken (`src/taken.ts`), and small copies go to the AI in one
+  numbered overview of up to 40. Photos without a partner are compared once more by kind
+  when there are more. Only doubtful pairs ask the owner. Pairs can be split and joined,
+  and all of it works by hand without AI. Until then the photos stay on this device only,
+  outside backups. In a test with 44 invented photos, nine times over, no wrong pair was
+  called certain.
 - **Find duplicates** compares photos, and category, type, colours, pattern, brand and
   material. The owner can mark a group as not duplicates, or in a larger one
   only the items that are different from the rest. That is kept for each pair of

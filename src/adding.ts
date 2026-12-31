@@ -2,7 +2,11 @@
 import { useSyncExternalStore } from 'react'
 import { addGarment } from './db'
 import { newPhotoJob } from './device'
+import { makePicture } from './images'
+import { addToBatch, beginBatch, endBatch } from './matching'
 import { go } from './router'
+import { inOrderTaken } from './taken'
+import { inTime } from './time'
 import { explain } from './ui'
 
 let state: { progress: string | null; problem: string | null } = { progress: null, problem: null }
@@ -17,30 +21,42 @@ const subscribe = (f: () => void) => {
 }
 export const useAdding = () => useSyncExternalStore(subscribe, () => state)
 
-export async function addPhotos(files: File[]) {
-  if (state.progress) return
+/** One photo is an item at once. Several may show the same one, so they are compared first. */
+export async function addPhotos(files: Blob[]) {
+  if (state.progress || !files.length) return
   set({ progress: 'Adding photo', problem: null })
-  go('')
+  if (files.length === 1) go('')
   // Ask before storing anything, so the browser is less likely to clear it when space is short.
   navigator.storage?.persist?.().catch(() => {})
   const failed: string[] = []
-  let added = 0
-  let job: Awaited<ReturnType<typeof newPhotoJob>> = null
   try {
-    job = await newPhotoJob()
-    for (const [i, f] of files.entries()) {
-      if (files.length > 1) set({ progress: `Adding ${i + 1} of ${files.length}` })
-      try {
-        await addGarment(f, job)
-        added++
-      } catch (e) {
-        failed.push(`${f.name}: ${explain(e)}`)
-      }
+    if (files.length > 1) await addMany(files, failed)
+    else {
+      const job = await newPhotoJob()
+      await addGarment(files[0], job)
+      // With AI the details fill themselves in, so there is nothing to ask.
+      if (!job) go('sort')
     }
   } catch (e) {
-    failed.push(explain(e))
+    failed.push(problemWith(files.length > 1 ? null : files[0], e))
   }
   set({ progress: null, problem: failed.length ? failed.join('\n') : null })
-  // With AI the details fill themselves in, so there is nothing to ask.
-  if (!failed.length && added && !job) go('sort')
+}
+const problemWith = (f: Blob | null, e: unknown) => (f instanceof File ? `${f.name}: ${explain(e)}` : explain(e))
+
+async function addMany(files: Blob[], failed: string[]) {
+  const id = await beginBatch(files.length)
+  go(`match/${id}`)
+  try {
+    for (const [i, f] of (await inOrderTaken(files)).entries()) {
+      set({ progress: `Adding ${i + 1} of ${files.length}` })
+      try {
+        await addToBatch(id, await inTime(makePicture(f), 40_000, 'preparing the picture'))
+      } catch (e) {
+        failed.push(problemWith(f, e))
+      }
+    }
+  } finally {
+    await endBatch(id)
+  }
 }
