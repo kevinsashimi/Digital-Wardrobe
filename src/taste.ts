@@ -54,9 +54,6 @@ export function readProfile(x: any): Profile | null {
   }
 }
 
-/** Whether it changes what is suggested. A name and a gender alone do not. */
-export const guides = (p: Profile) => !!(p.climate || p.feel || p.styles.length || p.patterns || p.love.length || p.avoid.length || p.never.length)
-
 // --- What suits the owner ----------------------------------------------------------------------------
 
 /** How dressy, on the scale of match.ts. The other two styles are about colour. */
@@ -71,17 +68,9 @@ const levelOf = (items: Garment[]) => {
 }
 const vivid = (items: Garment[]) => cloth(items).filter((g) => g.colours.some((c) => VIVID.includes(c))).length
 const patterned = (items: Garment[]) => cloth(items).filter(bold)
-const hasOuter = (items: Garment[]) => items.some((g) => slotOf(g) === 'outer')
 const thick = (g: Garment) => (g.warmth ?? 1) > 2 || is(g, 'sweater', 'hoodie')
-const airy = (items: Garment[]) => !hasOuter(items) && !cloth(items).some(thick) && !items.some((g) => is(g, 'gloves') || (is(g, 'scarf', 'hat') && (g.warmth ?? 1) > 1))
 const bare = (items: Garment[]) => items.filter((g) => is(g, 'shorts', 'skirt', 'dress', 'swimsuit', 'tanktop', 'sandals')).length
 
-/** Whether an outfit really is that style */
-export function isStyle(s: Style, items: Garment[]): boolean {
-  if (s === 'minimal') return !vivid(items) && !patterned(items).length
-  if (s === 'colourful') return vivid(items) > 0
-  return Math.abs(levelOf(items) - LEVEL[s]!) <= (s === 'sporty' ? 0.5 : 0.6)
-}
 const fit = (s: Style, items: Garment[]) => {
   if (s === 'minimal') return -14 * vivid(items) - 14 * patterned(items).length
   if (s === 'colourful') return vivid(items) ? 12 : -14
@@ -155,29 +144,7 @@ const plural = (type: string) =>
 export const typesOf = plural
 const colour = (c: Colour) => COLOURS[c][0].toLowerCase()
 const list = (words: string[], by: string) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${by} ${words.at(-1)}`)
-const some = (words: string[]) => (words.length > 3 ? `${words.slice(0, 2).join(', ')} and ${words.length - 2} more` : list(words, 'or'))
 
-/** Why this outfit suits the owner. Says only what is true of these very items. `styles` are those it was made for. */
-export function told(p: Profile, items: Garment[], styles: Style[] = p.styles): string[] {
-  const out: string[] = []
-  const names = (s: Style[]) => s.map((x) => STYLES[x]).join(' and ')
-  const are = styles.filter((s) => isStyle(s, items))
-  const none = styles.filter((s) => !isStyle(s, items))
-  if (are.length) out.push(are.length === p.styles.length ? `${names(are)}, as you like it` : `This one is ${names(are)}, from your ${p.styles.length} styles`)
-  if (none.length) out.push(`Nothing ${names(none)} with these items and choices`)
-  if (p.climate === 'hot' && airy(items)) out.push(p.feel === 'cold' && !bare(items) ? 'Light for the heat, but nothing short, as you easily feel cold' : 'Light, as it is hot where you live')
-  if (p.climate === 'mild' && p.feel !== 'cold' && !items.some((g) => is(g, 'coat'))) out.push('No heavy coat, as it is mild where you live')
-  const layer = hasOuter(items) || cloth(items).some(thick)
-  if (p.climate !== 'hot' && p.feel === 'cold' && layer) out.push('A warm layer, as you easily feel cold')
-  if (p.climate !== 'hot' && p.feel === 'warm' && !layer) out.push('No extra layer, as you easily feel warm')
-  const liked = [...new Set(cloth(items).flatMap((g) => g.colours))].filter((c) => p.love.includes(c))
-  if (liked.length) out.push(`With ${list(liked.map(colour), 'and')}, which you like`)
-  const prints = patterned(items).length
-  if (p.patterns === 'love' && prints) out.push('With a pattern, which you love')
-  const without = [...p.avoid.map(colour), ...p.never.map(plural), ...(p.patterns === 'plain' && !prints ? ['patterns'] : [])]
-  if (without.length) out.push(`Without ${some(without)}`)
-  return out
-}
 
 /** A few words about the profile, for Settings */
 export const summary = (p: Profile) =>

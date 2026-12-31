@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { planOutfits } from '../src/events.ts'
-import { bold, dice, dress, is, others, slotOf, suggest } from '../src/match.ts'
+import { bold, dress, is, others, slotOf, suggest } from '../src/match.ts'
 import { COLOURS } from '../src/model.ts'
-import { CLIMATES, FEELS, LIKES, NOBODY, STYLES, TYPE_NAMES, WORK, aboutText, guides, isStyle, readProfile, summary, tasteOf, told, tooStrict, typesOf } from '../src/taste.ts'
+import { NOBODY, STYLES, TYPE_NAMES, WORK, aboutText, readProfile, summary, tasteOf, tooStrict, typesOf } from '../src/taste.ts'
 import { lineOf, wishText } from '../src/wish.ts'
 
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
@@ -19,13 +19,23 @@ const share = (list, test) => list.filter(test).length / list.length
 const outer = (o) => o.items.some((g) => slotOf(g) === 'outer')
 const level = (list) => list.reduce((n, o) => n + big(o).reduce((a, g) => a + dress(g), 0) / big(o).length, 0) / list.length
 
+const VIVID = ['blue', 'green', 'yellow', 'orange', 'red', 'burgundy', 'pink', 'purple']
+const LEVEL = { relaxed: 1.2, classic: 2.1, smart: 2.7, sporty: 0.8 }
+/** Whether an outfit really is that style */
+const isStyle = (s, items) => {
+  const big = items.filter((g) => ['top', 'bottom', 'piece', 'outer'].includes(slotOf(g)))
+  const vivid = big.some((g) => g.colours.some((c) => VIVID.includes(c)))
+  if (s === 'minimal') return !vivid && !big.some(bold)
+  if (s === 'colourful') return vivid
+  return Math.abs(big.reduce((n, g) => n + dress(g), 0) / big.length - LEVEL[s]) <= (s === 'sporty' ? 0.5 : 0.6)
+}
+
 check('changes nothing without a profile, or with a name and a gender alone', () => {
   const plain = suggest(all, { seed: 3 }).map((o) => o.items.map((g) => g.id))
   for (const p of [null, NOBODY, me({ name: 'Kim', gender: 'female' })]) {
     const t = tasteOf(p)
     assert.deepEqual(suggest(all, { seed: 3, tilt: t.rate, allow: t.allow }).map((o) => o.items.map((g) => g.id)), plain)
   }
-  assert(!guides(me({ name: 'Kim', gender: 'male', work: 'casual' })) && guides(me({ feel: 'warm' })))
 })
 check('never suggests what is left out, but leaves it to the owner', () => {
   const p = me({ never: ['shorts', 'belt', 'gilet'], avoid: ['black', 'pink'] })
@@ -100,44 +110,8 @@ check('says when the profile leaves out too much', () => {
   assert.deepEqual(suggest(small.slice(0, 2), { seed: 1 })[0].missing, ['shoes'])
   assert(!('leftOut' in suggest(small, { seed: 1 })[0]))
 })
-check('says only what is true, whatever is chosen', () => {
-  const random = dice(5)
-  const one = (o) => (random() < 0.35 ? null : Object.keys(o)[Math.floor(random() * Object.keys(o).length)])
-  const many = (o, p) => Object.keys(o).filter(() => random() < p)
-  const seen = {}
-  let count = 0
-  for (let i = 0; i < 260; i++) {
-    const love = many(COLOURS, 0.15)
-    const p = me({ climate: one(CLIMATES), feel: one(FEELS), styles: many(STYLES, 0.35), patterns: one(LIKES), love, avoid: many(COLOURS, 0.1).filter((c) => !love.includes(c)), never: many(TYPE_NAMES, 0.12) })
-    const t = tasteOf(p)
-    for (const o of suggest(all, { seed: i, tilt: t.rate, allow: t.allow })) {
-      count++
-      const says = told(p, o.items)
-      const has = (...types) => o.items.some((g) => is(g, ...types))
-      for (const s of says) {
-        seen[s.split(/[ ,]/)[0]] = (seen[s.split(/[ ,]/)[0]] ?? 0) + 1
-        if (/^Light/.test(s)) assert(!outer(o) && !has('sweater', 'hoodie', 'gloves') && !big(o).some((g) => g.warmth > 2), s)
-        if (/nothing short/.test(s)) assert(!has('shorts', 'skirt', 'dress', 'swimsuit', 'tanktop', 'sandals'))
-        if (/^No heavy coat/.test(s)) assert(!has('coat'))
-        if (/^A warm layer/.test(s)) assert(outer(o) || has('sweater', 'hoodie') || big(o).some((g) => g.warmth > 2))
-        if (/^No extra layer/.test(s)) assert(!outer(o) && !has('sweater', 'hoodie'))
-        if (/^With a pattern/.test(s)) assert(big(o).some(bold))
-        if (/patterns$/.test(s)) assert(!big(o).some(bold))
-        if (/which you like$/.test(s)) assert(p.love.some((c) => big(o).some((g) => g.colours.includes(c))))
-        if (!/^Nothing/.test(s)) for (const [k, name] of Object.entries(STYLES)) if (s.includes(name)) assert(isStyle(k, o.items), s)
-      }
-      assert(!(says.some((s) => /^Light|^No extra/.test(s)) && says.some((s) => /^A warm/.test(s))), 'contradicts itself')
-      assert(!o.items.some((g) => p.never.includes(g.type) || g.colours.some((c) => p.avoid.includes(c))))
-    }
-  }
-  assert(count > 700, `${count}`)
-  console.log(`      ${count} outfits:`, JSON.stringify(seen))
-})
 check('puts it into words', () => {
   assert.deepEqual(['dress', 'jeans', 'tshirt', 'watch', 'hat', 'dressshoes', 'casualpants', 'jewellery'].map(typesOf), ['dresses', 'jeans', 'T-shirts', 'watches', 'hats', 'dress shoes', 'casual pants', 'jewellery'])
-  const o = [all.find((g) => g.name === 'White Oxford Shirt'), all.find((g) => g.name === 'Beige Chinos')]
-  assert.deepEqual(told(me({ never: ['tie', 'belt', 'coat', 'hat'], avoid: ['pink'] }), o), ['Without pink, ties and 3 more'])
-  assert.deepEqual(told(me({ never: ['tie', 'belt'] }), o), ['Without ties or belts'])
   assert.equal(summary(me({ climate: 'hot', styles: ['relaxed', 'classic'], love: ['green', 'navy'] })), 'Hot all year · Relaxed, Classic · likes green and navy')
   assert.equal(summary(NOBODY), '')
 })

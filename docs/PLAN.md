@@ -242,8 +242,7 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   lasts as long as an outfit has it.
 - **Profile** (`src/Profile.tsx`, `src/taste.ts`), at the top of Settings, all of it optional:
   name, gender, climate, whether the owner is easily cold or warm, styles, patterns, the
-  dress code at work, colours to like and avoid, and types never to suggest. An example
-  from their own wardrobe shows what each choice does, and says only what is true of it.
+  dress code at work, colours to like and avoid, and types never to suggest.
   Types and colours to avoid are left out of every suggestion, but can still be chosen by
   hand. The rest are points on top of the rules in `src/match.ts`. An outfit has to suit
   only one of the chosen styles, so more of them give more variety. In Dress me for…, the
