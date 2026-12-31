@@ -1817,6 +1817,30 @@ try {
     await other.close()
   })
 
+  await step('shows several shared pictures in their own shape', async () => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, serviceWorkers: 'block' })
+    const page = await other.newPage()
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.goto(`${site}/test/`)
+    await page.getByText('Start with a few clothes').waitFor()
+    const files = ['navy-t-shirt', 'rust-corduroy-jacket', 'red-tartan-trousers', 'green-suede-trainers']
+    const photos = await Promise.all(files.map(async (f) => (await readFile(`samples/shop-photos/${f}.jpg`)).toString('base64')))
+    await page.evaluate(async (photos) => {
+      const cache = await caches.open('wardrobe-inbox-test')
+      for (const [i, p] of photos.entries()) await cache.put(`inbox/${i}`, new Response(await (await fetch(`data:image/jpeg;base64,${p}`)).blob(), { headers: { 'content-type': 'image/jpeg' } }))
+    }, photos)
+    await page.goto(`${site}/test/#/shared`)
+    await page.getByText('Do you own these?').waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('.incoming img')].length === 4 && [...document.querySelectorAll('.incoming img')].every((i) => i.naturalWidth))
+    const shapes = await page.locator('.incoming img').evaluateAll((all) => all.map((i) => i.width / i.height / (i.naturalWidth / i.naturalHeight)))
+    assert(shapes.every((s) => Math.abs(s - 1) < 0.02), `stretched: ${shapes}`)
+    assert(await page.locator('.incoming').evaluate((e) => e.scrollWidth > e.clientWidth), 'swipes sideways')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/shared-many.png` })
+    await other.close()
+  })
+
   await step('asks about items in the wrong category', async () => {
     const other = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, serviceWorkers: 'block' })
     const page = await other.newPage()

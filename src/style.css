@@ -158,7 +158,7 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .done { display: grid; gap: 16px; justify-items: start; max-width: 560px; margin-inline: var(--left) auto; }
 .shared { display: grid; gap: 18px; }
 .incoming { display: flex; gap: 10px; overflow-x: auto; }
-.incoming img { height: 34vh; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.incoming img { flex: none; height: 34vh; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
 .grid.small { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 
 .settings { display: grid; gap: 34px; max-width: 640px; margin-inline: var(--left) auto; }
