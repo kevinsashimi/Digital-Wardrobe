@@ -201,6 +201,13 @@ export const Heart = ({ full }: { full: boolean }) => (
   </svg>
 )
 
+/** For saving something. The heart is only for favourites. */
+export const Bookmark = ({ full }: { full: boolean }) => (
+  <svg viewBox="0 0 24 24" className={full ? 'line full' : 'line'} aria-hidden="true">
+    <path d="M7 4.500h10a1 1 0 0 1 1 1V20l-6-4.300L6 20V5.500a1 1 0 0 1 1-1Z" />
+  </svg>
+)
+
 /** For what is left to chance */
 export const Chance = () => (
   <svg viewBox="0 0 24 24" className="line" aria-hidden="true">

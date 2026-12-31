@@ -162,8 +162,22 @@ const checks = [
     await wait(300)
     assert.equal(pc.jobs.size, 0, 'nothing stays on the PC')
     await shot(page, 'dress-ai')
-    await button(page, 'Add to Outfits').click()
-    await button(page, 'Remove from Outfits').waitFor()
+    await button(page, 'Save').click()
+    await button(page, 'Saved').waitFor()
+    // The longest words these buttons have, also on a narrow phone
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const room = await page.locator('.trio').evaluate((t) =>
+        [...t.children].flatMap((b) => {
+          const words = document.createRange()
+          words.selectNodeContents(b)
+          const [box, inside, icon] = [b, words, b.querySelector('svg')].map((x) => x.getBoundingClientRect())
+          return [inside.left - box.left, box.right - inside.right, icon.width - 13, t.getBoundingClientRect().right - box.right + 6]
+        }),
+      )
+      assert(Math.min(...room) >= 6, `${width}: ${room.map(Math.round)}`)
+      await shot(page, `save-ai-${width}`)
+    }
     // The event in the owner's own words is recognised.
     const marks = await page.evaluate(async () => {
       const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))

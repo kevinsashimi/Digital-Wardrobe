@@ -6,7 +6,7 @@ import { again, wishFor, type Plan } from './events'
 import { SLOTS, judge, key, newName, others, type Idea } from './match'
 import type { Garment, Outfit } from './model'
 import type { Taste } from './taste'
-import { Heart, Turn } from './ui'
+import { Bookmark, Turn } from './ui'
 import { WearButton, useHistory } from './Wearing'
 import { reminder } from './worn'
 
@@ -25,12 +25,12 @@ export const ids = (items: Garment[]) => items.map((g) => g.id)
 /** The outfit with these items, if it is saved */
 const savedAs = (items: Garment[], outfits: Outfit[]) => outfits.find((o) => key(o.items) === key(ids(items)))
 
-/** Outfits that the heart let go of, by their items, for when it is tapped again */
+/** Outfits that were taken out this way, by their items, for when it is tapped again */
 const letGo = new Map<string, Outfit>()
-/** Those the owner has not touched since the heart saved them, with the time of that */
+/** Those the owner has not touched since they were saved this way, with the time of that */
 const fresh = new Map<string, number>()
 
-/** The heart that keeps an idea, or lets go of it again. For an event, the outfit is marked for that alone. */
+/** Saves an idea as an outfit, or takes it out again. For an event, the outfit is marked for that alone. */
 function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?: string | null }) {
   const there = savedAs(idea.items, outfits)
   const busy = useRef(false)
@@ -58,14 +58,14 @@ function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?:
     <button
       className={there ? 'btn keep on' : 'btn keep'}
       aria-pressed={!!there}
-      aria-label={there ? 'Remove from Outfits' : 'Add to Outfits'}
       onClick={async () => {
         if (busy.current) return
         busy.current = true
         await (there ? remove(there) : add()).finally(() => (busy.current = false))
       }}
     >
-      <Heart full={!!there} />
+      <Bookmark full={!!there} />
+      {there ? 'Saved' : 'Save'}
     </button>
   )
 }

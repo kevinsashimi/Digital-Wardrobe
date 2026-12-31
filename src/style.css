@@ -403,10 +403,15 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .why small { display: block; font-size: 14px; font-weight: 400; }
 .duo { display: grid; grid-template-columns: 1fr 1.45fr; gap: 10px; }
 .duo .btn { padding-inline: 12px; }
-.trio { display: grid; grid-template-columns: 1fr 50px 1.35fr; gap: 9px; }
-.trio .btn { padding-inline: 8px; white-space: nowrap; }
-.trio .keep { padding: 0; }
-.trio .keep.on { color: light-dark(#d42a45, #ff7d90); }
+.trio { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; }
+.trio .btn { gap: 6px; padding-inline: 9px; font-size: 15px; white-space: nowrap; }
+.trio .btn svg { flex: none; width: 20px; }
+@media (max-width: 389px) {
+  .trio { gap: 6px; }
+  .trio .btn { gap: 5px; padding-inline: 7px; font-size: 14px; }
+}
+.trio .keep.on { border-color: transparent; background: light-dark(#dfe9fa, #1c2c49); color: light-dark(#1b3766, #d3e2fc); }
+.line.full { fill: currentColor; }
 .btn.wearing { background: light-dark(#dcebe0, #1f3a2a); border-color: transparent; color: light-dark(#1d5733, #a5dcb8); }
 .nudge { padding-left: 12px; border-left: 3px solid var(--denim); font-size: 15px; line-height: 1.35; }
 .reel .nudge { margin-top: 10px; }

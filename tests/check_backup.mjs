@@ -285,7 +285,7 @@ const checks = [
     const own = before.garments.find((g) => g.name === 'My Own Shirt').id
     await page.goto(`${url}#/outfits`)
     await page.locator('.idea .board').waitFor()
-    await page.locator('.idea').getByRole('button', { name: 'Add to Outfits' }).click()
+    await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('.outfit-card').waitFor()
     await page.evaluate(async (own) => {
       const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
