@@ -203,8 +203,10 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   numbered overview of up to 40. Photos without a partner are compared once more by kind
   when there are more. Only doubtful pairs ask the owner. Pairs can be split and joined,
   and all of it works by hand without AI. Until then the photos stay on this device only,
-  outside backups. In a test with 44 invented photos, nine times over, no wrong pair was
-  called certain.
+  outside backups. A back taken right after its front needs no question. Otherwise the app
+  asks wherever another item of that kind has about the same colour, as the AI can be
+  certain and wrong there. In twelve tests with 40 invented photos, many of them alike, this
+  was right without a question in the order taken, and no wrong pair went unasked.
 - **Find duplicates** compares photos, and category, type, colours, pattern, brand and
   material. The owner can mark a group as not duplicates, or in a larger one
   only the items that are different from the rest. That is kept for each pair of
