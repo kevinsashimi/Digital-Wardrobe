@@ -1,7 +1,7 @@
 // Checks the advice on what to buy, without a browser.  node tests/check_buying.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { MANY, advise, basicName, goesWith, helpful, oftenText, outfitsText, perWear, readPrice } from '../src/buying.ts'
+import { MANY, advise, basicName, goesWith, helpful, oftenText, outfitsText } from '../src/buying.ts'
 import { NOBODY } from '../src/taste.ts'
 import { dateOf, dayOf, historyOf } from '../src/worn.ts'
 
@@ -63,9 +63,7 @@ check('knows from the diary how often such things are worn', () => {
   assert.equal(about(by('Olive Pocket Tee'), { h: historyOf([wear(10, 'Navy Tee')], T) }).monthly, null, 'too early')
   assert.deepEqual(about(by('Navy Tee'), { h, from: [...own, { ...by('Navy Tee'), id: 'other' }] }).like.map((g) => g.id), [by('Navy Tee').id, 'other'])
 })
-check('reads prices as people write them', () => {
-  for (const [typed, n] of [['45', 45], ['S$ 45', 45], ['1,299.00', 1299], ['1.299,50', 1299.5], ['39,90', 39.9], ['1,299', 1299], ['12.5', 12.5], ['', null], ['free', null], ['0', null], ['.', null], ['1 299 000', 1299000]]) assert.equal(readPrice(typed), n, typed)
-  assert.deepEqual([perWear(45, 7), perWear(300, 0), perWear(24, 1)], ['0.54', '300', '2.00'])
+check('says how many and how often in words', () => {
   assert.deepEqual([outfitsText(1), outfitsText(12), outfitsText(MANY + 1)], ['1 new outfit', '12 new outfits', 'More than 50 new outfits'])
   assert.deepEqual([0.2, 1, 5.6].map(oftenText), ['less than once a month', 'once a month', '6 times a month'])
 })

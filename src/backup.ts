@@ -189,7 +189,6 @@ function checked(x: any): Garment {
     edited: Array.isArray(x.edited) ? DETAILS.filter((d: Detail) => x.edited.includes(d)) : [],
     favourite: x.favourite === true,
     ...(x.wish === 'kept' && { wish: 'kept' as const }),
-    ...(typeof x.price === 'number' && x.price > 0 && x.price < 1e7 && { price: x.price }),
     created: time(x.created),
     updated: time(x.updated),
     deleted: x.deleted == null ? null : time(x.deleted),

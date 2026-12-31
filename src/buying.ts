@@ -100,21 +100,6 @@ export function advise(g: Garment, all: Garment[], h: History, profile: Profile)
   return { level, title, why, like: like.map(({ x }) => x), goes, monthly, mine }
 }
 
-/** "1,299.00", "S$ 45" or "39,90" as a number */
-export function readPrice(typed: string): number | null {
-  let t = typed.replace(/[^\d.,]/g, '')
-  const last = Math.max(t.lastIndexOf('.'), t.lastIndexOf(','))
-  // The last sign is a decimal one if one or two digits follow. The others only group thousands.
-  const cents = last >= 0 && /^\d{1,2}$/.test(t.slice(last + 1))
-  t = cents ? `${t.slice(0, last).replace(/[.,]/g, '')}.${t.slice(last + 1)}` : t.replace(/[.,]/g, '')
-  const n = Number(t)
-  return t && Number.isFinite(n) && n > 0 && n < 1e7 ? n : null
-}
-/** What it would cost each time in the first year, worn as often as the others of its type */
-export function perWear(price: number, monthly: number): string {
-  const each = price / Math.max(1, Math.round(monthly * 12))
-  return each >= 100 ? String(Math.round(each)) : each.toFixed(2)
-}
 export const outfitsText = (n: number) => (n > MANY ? `More than ${MANY} new outfits` : n === 1 ? '1 new outfit' : `${n} new outfits`)
 export const oftenText = (monthly: number) => (monthly < 0.75 ? 'less than once a month' : monthly < 1.5 ? 'once a month' : `${Math.round(monthly)} times a month`)
 

@@ -462,11 +462,6 @@ export const keepWish = (id: string) =>
   change(id, (g) => {
     g.wish = 'kept'
   })
-export const setPrice = (id: string, price: number | null) =>
-  change(id, (g) => {
-    if (price) g.price = price
-    else delete g.price
-  })
 /** It was bought, or was the owner's all along. With `draw` it gets a flat-lay, like any new item. */
 export const nowMine = (id: string, draw: boolean) =>
   change(id, (g) => {

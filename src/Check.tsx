@@ -1,9 +1,9 @@
 // Something the owner might buy: what they have that is like it, what it goes with, and what to do about it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ask } from './ask'
-import { advise, oftenText, outfitsText, perWear, readPrice, type Advice, type Level } from './buying'
+import { advise, oftenText, outfitsText, type Advice, type Level } from './buying'
 import { tint } from './Board'
-import { db, deleteGarment, keepWish, liveGarments, nowMine, setPrice } from './db'
+import { db, deleteGarment, keepWish, liveGarments, nowMine } from './db'
 import { newPhotoJob } from './device'
 import { Shot } from './Finding'
 import { Reel } from './Idea'
@@ -84,7 +84,6 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
             </div>
           </div>
           {advice ? <Verdict g={g} a={advice} count={all.length} /> : <Unknown g={g} onEdit={edit} />}
-          {advice && <Price key={g.id} g={g} a={advice} />}
           {g.wish === 'checking' && (
             <p className="yours">
               Is it yours already?{' '}
@@ -232,33 +231,6 @@ function Verdict({ g, a, count }: { g: Garment; a: Advice; count: number }) {
         )}
       </ul>
     </>
-  )
-}
-
-function Price({ g, a }: { g: Garment; a: Advice }) {
-  const [typed, setTyped] = useState(g.price ? String(g.price) : '')
-  const price = readPrice(typed)
-  return (
-    <div className="price">
-      <label>
-        Price
-        <input
-          value={typed}
-          inputMode="decimal"
-          maxLength={14}
-          autoComplete="off"
-          enterKeyHint="done"
-          placeholder="Optional"
-          onChange={(e) => (setTyped(e.target.value), setPrice(g.id, readPrice(e.target.value)))}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        />
-      </label>
-      {a.monthly === null ? (
-        price && <p>Once your diary covers a month with such items, you also see what it costs each time you wear it.</p>
-      ) : (
-        <p>{price ? `About ${perWear(price, a.monthly)} each time in the first year, if you wear it as often as your other ${typesOf(g.type!)}.` : 'See what it would cost each time you wear it.'}</p>
-      )}
-    </div>
   )
 }
 

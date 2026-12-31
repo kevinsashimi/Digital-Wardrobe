@@ -252,8 +252,7 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
 - **Check before you buy** (`src/buying.ts`, `src/Check.tsx`, `src/Wishlist.tsx`): a photo
   from a shop or a screenshot is described by the AI, or by hand, and then compared with
   the wardrobe by the app's own rules, offline: what is like it and how often that is worn,
-  how much it goes with, what the profile says, and with a price roughly what it costs each
-  time. It is stored like an item but marked as a wish, so nothing that works with the
+  how much it goes with, and what the profile says. It is stored like an item but marked as a wish, so nothing that works with the
   owner's items ever sees it. Undecided ones wait on the wishlist page and stay out of
   backups. "I bought it" makes it an item, which then gets its flat-lay. The app never
   guesses whether something is owned: the + says so first, and a shared picture asks.
