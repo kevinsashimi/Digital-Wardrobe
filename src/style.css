@@ -794,12 +794,15 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .wishlist > .notice { margin: 0; }
 .wishlist p { color: var(--mute); }
 .wishlist section { padding-top: 16px; }
+.wishlist section:has(> .wishes:first-child) { padding-top: 0; }
 .wishlist h2 { font-size: 19px; }
 .wishes li { border-bottom: 1px solid var(--line); }
 .wishes button { display: flex; align-items: center; gap: 13px; width: 100%; padding: 10px 0; text-align: left; }
 .wish-photo { flex: none; width: 62px; }
 .wish-photo img, .wish-photo .blank { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 9px; background: var(--tile); }
 .wishes button > span:nth-child(2) { flex: 1; }
+.wishes .spin { flex: none; margin-right: 12px; }
+.wishes { max-width: 760px; }
 .wishes b { display: block; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .wishes small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.35; color: var(--mute); }
 .wishes em { flex: none; padding: 5px 11px; border-radius: 14px; background: var(--tile); font-size: 13px; font-style: normal; font-weight: 600; }
@@ -864,6 +867,7 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .wishlist > * { grid-column: 1 / -1; }
   .wishlist > .btn { justify-self: start; min-width: 320px; }
   .wishlist > section { grid-column: auto; }
+  .wishlist > section:has(.wishes) { grid-column: 1 / -1; }
   .profile { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1200px; margin-inline: var(--left) auto; }
   .example { grid-column: 2; grid-row: 1; position: sticky; top: calc(88px + var(--clock)); display: grid; justify-items: center; margin: 0; padding: 22px; border-radius: 20px; }
   .example .board { width: min(100%, 320px); border-radius: 16px; }

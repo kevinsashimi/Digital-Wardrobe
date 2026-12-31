@@ -253,7 +253,8 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   from a shop or a screenshot is described by the AI, or by hand, and then compared with
   the wardrobe by the app's own rules, offline: what is like it and how often that is worn,
   how much it goes with, and what the profile says. It is stored like an item but marked as a wish, so nothing that works with the
-  owner's items ever sees it. Undecided ones wait on the wishlist page and stay out of
+  owner's items ever sees it. Several photos can be chosen at once, each of one item. Undecided
+  ones wait on the wishlist page under "To decide", with the answer for each, and stay out of
   backups. "I bought it" makes it an item, which then gets its flat-lay. The app never
   guesses whether something is owned: the + says so first, and a shared picture asks.
 - **Outfit suggestions** can be turned off for a device. Then ideas are shown only when

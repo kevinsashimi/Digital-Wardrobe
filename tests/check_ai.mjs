@@ -83,7 +83,7 @@ async function standInPc(box) {
       if (kind.startsWith('match')) return send(200, pc.match === null ? { state: 'working' } : { state: 'done', result: pc.match?.(kind) ?? { items: [{ photos: [{ n: 1, view: 'front' }] }] } })
       if (!pc.finish) return send(200, { state: 'working' })
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
-      const result = kind === 'flatlay' ? null : { ...tee, view, ...pc.seen }
+      const result = kind === 'flatlay' ? null : { ...tee, view, ...pc.seen, ...pc.each?.[pc.sent.indexOf(id)] }
       if (pc.finish === 'broken') return send(200, { state: 'failed', result: null, note: 'Hermes did not answer' })
       const drawn = kind === 'flatlay' || (kind === 'photo' && (view === 'front' || view === 'back'))
       if (pc.finish === 'fail' && drawn) return send(200, { state: 'failed', result, note: 'Hermes made no picture. It said: no' })
@@ -265,6 +265,28 @@ const checks = [
     await button(page, 'I bought it').click()
     await page.getByText('Is it the same item?').waitFor({ timeout: 15000 })
     assert.deepEqual(pc.kinds, ['details', 'flatlay'])
+
+    // Several at once are looked at one after the other, and listed with their answers.
+    const n = pc.sent.length
+    pc.finish = false
+    pc.each = { [n]: { name: 'White shirt', type: 'shirt', colours: [{ colour: 'white', share: 100 }], pattern: 'plain' }, [n + 1]: { name: 'Lilac polo', type: 'polo', colours: [{ colour: 'purple', share: 100 }], pattern: 'plain' } }
+    await page.goto(`${url}#/wishlist`)
+    await page.locator('main').getByRole('button', { name: 'Check before you buy', exact: true }).click()
+    const [many] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('dialog').getByRole('button', { name: /^Choose from gallery/ }).click()])
+    await many.setFiles([1, 2].map((i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
+    const undecided = page.getByRole('region', { name: 'To decide' })
+    await undecided.locator('li').nth(1).waitFor()
+    await undecided.locator('.spin').nth(1).waitFor()
+    await shot(page, 'check-several')
+    pc.finish = true
+    await undecided.getByRole('button', { name: 'White Shirt 1 similar in your wardrobe Maybe not', exact: true }).waitFor({ timeout: 20000 })
+    await undecided.getByRole('button', { name: /^Lilac Polo .*Too early to say$/ }).click()
+    await button(page, 'Add to Wishlist').click()
+    await page.getByRole('region', { name: 'On your wishlist' }).getByText('Lilac Polo').waitFor()
+    await undecided.getByText('White Shirt').click()
+    await button(page, 'Not for me').click()
+    await undecided.waitFor({ state: 'detached' })
+    pc.each = null
 
     // Without the PC the photo waits, and the details can be filled in by hand.
     pc.off = true

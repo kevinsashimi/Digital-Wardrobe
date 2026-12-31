@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ask } from './ask'
 import { advise, oftenText, outfitsText, type Advice, type Level } from './buying'
 import { tint } from './Board'
-import { db, deleteGarment, keepWish, liveGarments, nowMine } from './db'
+import { db, deleteGarment, keepWish, liveGarments, liveWishes, nowMine } from './db'
 import { newPhotoJob } from './device'
 import { Shot } from './Finding'
 import { Reel } from './Idea'
@@ -64,6 +64,12 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
   const picture = cover(g)
   const about = [g.category && g.type && g.type !== 'other' && TYPES[g.category][g.type], g.colours.map((c) => COLOURS[c][0]).join(' and ')].filter(Boolean).join(' · ')
   const edit = () => go(`garment/${g.id}/edit`)
+  async function notForMe() {
+    await deleteGarment(g.id)
+    // On to the others that wait for a decision
+    if ((await liveWishes()).some((x) => x.wish === 'checking')) return behind() === 'wishlist' ? back('wishlist') : goInstead('wishlist')
+    onLeave()
+  }
   return (
     <>
       <main className="checking">
@@ -115,7 +121,7 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
             </>
           ) : (
             <>
-              <button className="btn" onClick={async () => (await deleteGarment(g.id), onLeave())}>
+              <button className="btn" onClick={notForMe}>
                 Not for me
               </button>
               <button className="btn main" onClick={async () => (await keepWish(g.id), behind() === 'wishlist' ? back('wishlist') : goInstead('wishlist'))}>

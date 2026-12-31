@@ -1,4 +1,4 @@
-// Starts to check something that is not owned yet, from a photo in a shop or a screenshot.
+// Starts to check things that are not owned yet, from photos in a shop or screenshots.
 import { useRef, useState } from 'react'
 import { ask, choose, type Option } from './ask'
 import { addGarment } from './db'
@@ -24,6 +24,7 @@ export function useCheck() {
     ]
     const from = canTakePhotos() ? await choose('Check before you buy', options) : 'gallery'
     if (!from || !input.current) return
+    input.current.multiple = from === 'gallery'
     if (from === 'camera') input.current.setAttribute('capture', 'environment')
     else input.current.removeAttribute('capture')
     input.current.click()
@@ -33,19 +34,25 @@ export function useCheck() {
       ref={input}
       type="file"
       accept="image/*"
-      aria-label="Photo of something to check"
+      aria-label="Photos of things to check"
       hidden
       onChange={async (e) => {
-        const file = e.target.files?.[0]
+        const files = [...(e.target.files ?? [])]
         e.target.value = ''
-        if (!file) return
+        if (!files.length) return
         setBusy(true)
-        try {
-          go(`check/${await startCheck(file)}`)
-        } catch (x) {
-          await ask({ title: 'The photo could not be added', text: explain(x), yes: 'OK', only: true })
-        }
+        // Several are listed on the wishlist page, one item for each. A single one opens at once.
+        if (files.length > 1) go('wishlist')
+        const failed: string[] = []
+        for (const file of files)
+          try {
+            const id = await startCheck(file)
+            if (files.length === 1) go(`check/${id}`)
+          } catch (x) {
+            failed.push(files.length > 1 ? `${file.name}: ${explain(x)}` : explain(x))
+          }
         setBusy(false)
+        if (failed.length) await ask({ title: failed.length > 1 ? `${failed.length} photos could not be added` : 'The photo could not be added', text: failed.join(' '), yes: 'OK', only: true })
       }}
     />
   )

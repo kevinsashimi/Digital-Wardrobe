@@ -4,6 +4,7 @@ import { BADGE, isKnown } from './Check'
 import { advise, basicName, helpful, outfitsText, type Advice } from './buying'
 import { useCheck } from './checking'
 import { liveGarments, liveWishes } from './db'
+import { useAtWork } from './ItemWork'
 import { Shot } from './Finding'
 import { useProfile } from './mine'
 import { cover, isFilling, title, type Garment } from './model'
@@ -43,16 +44,16 @@ export function WishlistScreen() {
   useEffect(() => {
     scrollTo(0, 0)
   }, [ready])
-  const list = useMemo(() => {
+  const rows = useMemo(() => {
     if (!all || !wishes || !profile || !history) return []
     return wishes
-      .filter((g) => g.wish === 'kept')
       .map((g) => ({ g, a: isKnown(g) ? advise(g, all, history, profile) : null }))
-      .sort((x, y) => (x.a ? RANK[x.a.level] : -1) - (y.a ? RANK[y.a.level] : -1) || (y.a?.goes?.outfits ?? 0) - (x.a?.goes?.outfits ?? 0))
+      .sort((x, y) => (x.a ? RANK[x.a.level] : 9) - (y.a ? RANK[y.a.level] : 9) || (y.a?.goes?.outfits ?? 0) - (x.a?.goes?.outfits ?? 0))
   }, [all, wishes, profile, history])
   const basics = useMemo(() => (all && wishes && profile ? helpful(all, wishes, profile) : []), [all, wishes, profile])
   if (!all || !wishes || !profile || !history) return <Waiting title="Wardrobe" />
-  const open = wishes.filter((g) => g.wish === 'checking')
+  const open = rows.filter(({ g }) => g.wish === 'checking')
+  const list = rows.filter(({ g }) => g.wish === 'kept')
   const rested = longAgo(all, history, 3)
   return (
     <>
@@ -69,29 +70,17 @@ export function WishlistScreen() {
           {check.busy ? 'Adding photo' : 'Check before you buy'}
         </button>
         {check.field}
-        {open.map((g) => (
-          <button key={g.id} className="notice" onClick={() => go(`check/${g.id}`)}>
-            <span>{isKnown(g) ? `You were checking ${title(g)}` : isFilling(g) ? 'Looking at your photo' : 'You were checking a photo'}</span>
-            <b>Show</b>
-          </button>
-        ))}
+        {open.length > 0 && (
+          <section aria-label="To decide">
+            <h2>To decide</h2>
+            <Rows rows={open} />
+          </section>
+        )}
         {list.length > 0 ? (
-          <ul className="wishes">
-            {list.map(({ g, a }) => (
-              <li key={g.id}>
-                <button onClick={() => go(`check/${g.id}`)}>
-                  <span className="wish-photo">
-                    <Photo thumb id={cover(g).thumb} alt="" />
-                  </span>
-                  <span>
-                    <b>{title(g)}</b>
-                    <small>{a ? inShort(a) : isFilling(g) ? 'Looking at the photo' : 'Details are missing'}</small>
-                  </span>
-                  {a && <em className={a.level}>{BADGE[a.level]}</em>}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <section aria-label="On your wishlist">
+            {open.length > 0 && <h2>On your wishlist</h2>}
+            <Rows rows={list} />
+          </section>
         ) : (
           !open.length && <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>
         )}
@@ -133,5 +122,31 @@ export function WishlistScreen() {
   )
 }
 
-const inShort = (a: Advice) =>
-  a.like.length ? `${a.like.length} similar in your wardrobe` : a.mine.find((m) => !m.good)?.text ?? (a.goes ? `Goes with ${a.goes.with} of ${a.goes.of} ${a.goes.kind}` : a.why)
+function Rows({ rows }: { rows: { g: Garment; a: Advice | null }[] }) {
+  const works = useAtWork()
+  return (
+    <ul className="wishes">
+      {rows.map(({ g, a }) => (
+        <li key={g.id}>
+          <button onClick={() => go(`check/${g.id}`)}>
+            <span className="wish-photo">
+              <Photo thumb id={cover(g).thumb} alt="" />
+            </span>
+            <span>
+              {(a || !isFilling(g)) && <b>{title(g)}</b>}
+              <small>{a ? inShort(a) : !isFilling(g) ? 'Details are missing' : works ? 'Looking at the photo' : 'The AI will look at it later'}</small>
+            </span>
+            {a ? <em className={a.level}>{BADGE[a.level]}</em> : isFilling(g) && works && <i className="spin" aria-hidden="true" />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function inShort(a: Advice): string {
+  if (a.like.length) return `${a.like.length} similar in your wardrobe`
+  const against = a.mine.find((m) => !m.good)
+  if (against) return against.text
+  return a.goes?.with ? `${outfitsText(a.goes.outfits)}, goes with ${a.goes.with === 1 ? '1 item' : `${a.goes.with} items`}` : a.why
+}
