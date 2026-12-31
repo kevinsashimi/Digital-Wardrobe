@@ -32,6 +32,8 @@ export const isOver = (g: Garment) => !!g.type && OVER.includes(g.type)
 /** So many still fit on a board */
 export const MOST = 8
 
+/** A pattern that is seen from afar */
+export const bold = (g: Garment) => !!g.pattern && !['plain', 'textured'].includes(g.pattern)
 export const is = (g: Garment, ...types: string[]) => !!g.type && types.includes(g.type)
 /** What an item is good for. Something visibly worn is not for work or a dinner. */
 export const occasionsOf = (g: Garment) => (g.condition === 'worn' ? g.occasions.filter((o) => !DRESSY.includes(o)) : g.occasions)
@@ -115,9 +117,9 @@ export function judge(items: Garment[]): Verdict {
   if (new Set(main).size > 1 && new Set(main).size < 5) score += 8
 
   // --- pattern
-  const bold = big.filter((g) => g.pattern && !['plain', 'textured'].includes(g.pattern))
-  if (bold.length > 1) fault(20 * (bold.length - 1), 'More than one bold pattern')
-  else if (bold.length === 1) score += 4
+  const prints = big.filter(bold)
+  if (prints.length > 1) fault(20 * (prints.length - 1), 'More than one bold pattern')
+  else if (prints.length === 1) score += 4
 
   // --- leather
   const shoe = items.find((g) => is(g, 'dressshoes', 'loafers', 'heels', 'boots'))
@@ -130,7 +132,7 @@ export function judge(items: Garment[]): Verdict {
 
   score = Math.round(Math.max(0, Math.min(100, score)))
   const worst = faults.sort((a, b) => b[0] - a[0])[0]
-  return { score, occasions, why: worst ? worst[1] : praise(families, strong, main, bold) }
+  return { score, occasions, why: worst ? worst[1] : praise(families, strong, main, prints) }
 }
 
 function praise(families: string[], strong: Colour[], main: Colour[], bold: Garment[]) {
@@ -147,6 +149,8 @@ export interface Idea extends Verdict {
   items: Garment[]
   /** Needed to finish the outfit, but not in the wardrobe */
   missing: Slot[]
+  /** Not there because the owner's profile leaves all of them out */
+  leftOut?: Slot[]
   /** Something the owner should know about it */
   note?: string
 }
@@ -189,13 +193,13 @@ export const key = (ids: string[]) => [...ids].sort().join()
  */
 export function suggest(
   wardrobe: Garment[],
-  { around, occasion, count = 5, seed = 1, skip = [], wish, tilt }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish; tilt?: Tilt } = {},
+  { around, occasion, count = 5, seed = 1, skip = [], wish, tilt, allow = () => true }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish; tilt?: Tilt; /** Leaves items out. The one it is built around stays. */ allow?: (g: Garment) => boolean } = {},
 ): Idea[] {
   const random = dice(seed)
   const value = (items: Garment[]) => judge(items).score + (wish?.rate(items) ?? 0) + (tilt?.(items) ?? 0)
   const fixed = around && slotOf(around)
   if (around && !fixed) return []
-  const usable = wardrobe.filter((g) => slotOf(g) && (wish?.allow?.(g) ?? true) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
+  const usable = wardrobe.filter((g) => slotOf(g) && (wish?.allow?.(g) ?? true) && allow(g) && !is(g, 'wallet', 'travelbag') && (!occasion || !g.occasions.length || occasionsOf(g).includes(occasion)))
   const pool = (s: Slot, n: number) => {
     const there = usable.filter((g) => slotOf(g) === s)
     const better = wish?.avoid ? there.filter((g) => !wish.avoid!(g)) : there
@@ -256,18 +260,19 @@ export function suggest(
       if (out.some((x) => x.items.filter((g) => o.items.includes(g)).length > alike)) continue
       seen.add(id)
       const slots = o.items.map((g) => slotOf(g)!)
-      const missing = (['top', 'bottom', 'shoes'] as Slot[]).filter((s) => !slots.includes(s) && !(s !== 'shoes' && slots.includes('piece')))
-      out.push({ items: o.items, score: o.score, why: o.why, occasions: o.occasions, missing })
+      const absent = (['top', 'bottom', 'shoes'] as Slot[]).filter((s) => !slots.includes(s) && !(s !== 'shoes' && slots.includes('piece')))
+      const leftOut = absent.filter((s) => wardrobe.some((g) => slotOf(g) === s) && !wardrobe.some((g) => slotOf(g) === s && allow(g)))
+      out.push({ items: o.items, score: o.score, why: o.why, occasions: o.occasions, missing: absent.filter((s) => !leftOut.includes(s)), ...(leftOut.length && { leftOut }) })
     }
   return out
 }
 
-/** Other items for one place in an outfit, best first */
-export function others(wardrobe: Garment[], items: Garment[], out: Garment, wish?: Wish): Garment[] {
+/** Other items for one place in an outfit, best first. What the owner's profile leaves out comes last. */
+export function others(wardrobe: Garment[], items: Garment[], out: Garment, wish?: Wish, taste?: { allow: (g: Garment) => boolean; rate: Tilt }): Garment[] {
   const rest = items.filter((g) => g !== out)
   return wardrobe
     .filter((g) => slotOf(g) === slotOf(out) && !items.some((x) => x.id === g.id) && !is(g, 'wallet', 'travelbag') && (wish?.allow?.(g) ?? true))
-    .map((g) => ({ g, score: judge([...rest, g]).score + (wish?.rate([...rest, g]) ?? 0) }))
+    .map((g) => ({ g, score: judge([...rest, g]).score + (wish?.rate([...rest, g]) ?? 0) + (taste ? taste.rate([...rest, g]) - (taste.allow(g) ? 0 : 1000) : 0) }))
     .sort((a, b) => b.score - a.score)
     .map((x) => x.g)
 }
@@ -302,7 +307,7 @@ export function newName(occasions: string[], taken: string[], random = Math.rand
 }
 
 /** Ideas that were not shown lately. When there are too few of those, the ones shown longest ago come next. */
-export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null; tilt?: Tilt }): Idea[] {
+export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null; tilt?: Tilt; allow?: (g: Garment) => boolean }): Idea[] {
   const keyOf = (o: Idea) => key(o.items.map((g) => g.id))
   const fresh = suggest(wardrobe, { ...rest, count, skip: [...skip, ...shown] })
   if (fresh.length >= count) return fresh

@@ -1,7 +1,8 @@
 // A wardrobe of invented clothes for the test app, to try things out. The real app does not have it.
-import { db } from './db'
+import { db, myProfile } from './db'
 import { inTime } from './time'
 import { tagKey, type Garment } from './model'
+import type { Profile } from './taste'
 import { openZip } from './zip'
 
 const START = 'sample-'
@@ -10,6 +11,14 @@ export const isSample = (id: string) => id.startsWith(START)
 const SAMPLE_TAG = 'Sample'
 /** How many there are in samples/sample-wardrobe.zip */
 export const SAMPLES = 204
+/** Those that are left out for a gender in the profile */
+const NOT_FOR: Record<NonNullable<Profile['gender']>, string[]> = {
+  male: '04-01 04-02 04-03 04-04 04-05 04-06 05-08 07-07 07-08 07-09 07-10 07-11 07-12 08-01 08-02 08-03 08-04 08-05 08-06 10-12 11-01 11-02 11-03 11-04 11-05 11-06 11-07 11-08 11-09 11-10 11-11 14-03 14-04 16-08 16-09'.split(' '),
+  female: '06-04 08-11 15-05 15-06 15-07 15-08'.split(' '),
+}
+export const samplesFor = (gender: Profile['gender']) => SAMPLES - (gender ? NOT_FOR[gender].length : 0)
+/** For an id in the wardrobe */
+export const sampleSuits = (id: string, gender: Profile['gender']) => !gender || !NOT_FOR[gender].includes(id.slice(START.length))
 
 type Sample = Pick<Garment, 'id' | 'name' | 'category' | 'type' | 'colours' | 'pattern' | 'material' | 'warmth' | 'occasions' | 'rain' | 'condition' | 'tags'>
 
@@ -25,7 +34,8 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
     throw new Error('The sample items could not be downloaded. Check your connection and try again.')
   }
   const zip = await openZip(file)
-  const list: Sample[] = JSON.parse(new TextDecoder().decode(await zip.get('items.json')!.read()))
+  const { gender } = await myProfile()
+  const list = (JSON.parse(new TextDecoder().decode(await zip.get('items.json')!.read())) as Sample[]).filter((s) => sampleSuits(START + s.id, gender))
   const known = await db.garments.filter((g) => isSample(g.id)).toArray()
   const had = new Set(known.some((g) => !g.deleted) ? known.map((g) => g.id) : [])
   const images: { id: string; blob: Blob }[] = []
@@ -67,25 +77,26 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
   )
 }
 
-/** Takes them out as if they had never been there. Outfits made only of samples go too. */
-export const removeSamples = () =>
+/** Takes them out as if they had never been there, or only some of them. Outfits made only of those go too. */
+export const removeSamples = (gone: (id: string) => boolean = isSample) =>
   inTime(
     Promise.resolve(
       db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart, db.worn], async () => {
-        const samples = await db.garments.filter((g) => isSample(g.id)).toArray()
+        const samples = await db.garments.filter((g) => isSample(g.id) && gone(g.id)).toArray()
         await db.images.bulkDelete(samples.flatMap((g) => [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb])))
-        await db.images.where('id').startsWith(START).delete()
+        const all = gone === isSample
+        if (all) await db.images.where('id').startsWith(START).delete()
         await db.garments.bulkDelete(samples.map((g) => g.id))
-        await db.tags.delete(tagKey(SAMPLE_TAG))
-        await db.apart.filter((p) => p.id.split(' ').some(isSample)).delete()
+        if (all) await db.tags.delete(tagKey(SAMPLE_TAG))
+        await db.apart.filter((p) => p.id.split(' ').some(gone)).delete()
         for (const w of await db.worn.toArray()) {
-          const items = w.items.filter((id) => !isSample(id))
+          const items = w.items.filter((id) => !gone(id))
           if (items.length === w.items.length) continue
           if (items.length) await db.worn.update(w.id, { items, updated: Date.now() })
           else await db.worn.delete(w.id)
         }
         for (const o of await db.outfits.toArray()) {
-          const items = o.items.filter((id) => !isSample(id))
+          const items = o.items.filter((id) => !gone(id))
           if (items.length === o.items.length) continue
           if (items.length) await db.outfits.update(o.id, { items, updated: Date.now() })
           else await db.outfits.delete(o.id)
@@ -96,5 +107,5 @@ export const removeSamples = () =>
     'saving',
   )
 
-/** How many outfits would go with the samples */
-export const sampleOutfits = async () => (await db.outfits.toArray()).filter((o) => !o.deleted && o.items.length > 0 && o.items.every(isSample)).length
+/** How many outfits would go with them */
+export const sampleOutfits = async (gone: (id: string) => boolean = isSample) => (await db.outfits.toArray()).filter((o) => !o.deleted && o.items.length > 0 && o.items.every(gone)).length

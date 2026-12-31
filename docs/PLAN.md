@@ -163,6 +163,7 @@ change. That is why step 5 is not optional.
 | Garment | id, name, brand, category, colours, pattern, warmth (1-3), occasions, rain-friendly, pictures in the owner's order (photos, up to 8, and a flat-lay for each front or back view), new flat-lays to check, flat-lay status, favourite, created, updated, deleted |
 | Outfit | id, name, garment ids, occasions, favourite, created, updated, deleted |
 | Diary entry | id, day, garment ids, name of the outfit at the time, created, updated, deleted |
+| Profile | the choices above, updated. There is one at most |
 | Feedback | id, garment ids, like or dislike, date, updated, deleted |
 | Trip | id, name, dates, occasions, expected weather, outfit per day, packed items, created, updated, deleted |
 | Settings | preferences, last backup date |
@@ -239,6 +240,15 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
 - **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and
   the owner's own words. From Dress me for…, an outfit gets that event alone. An own one
   lasts as long as an outfit has it.
+- **Profile** (`src/Profile.tsx`, `src/taste.ts`), at the top of Settings, all of it optional:
+  name, gender, climate, whether the owner is easily cold or warm, styles, patterns, the
+  dress code at work, colours to like and avoid, and types never to suggest. An example
+  from their own wardrobe shows what each choice does, and says only what is true of it.
+  Types and colours to avoid are left out of every suggestion, but can still be chosen by
+  hand. The rest are points on top of the rules in `src/match.ts`. An outfit has to suit
+  only one of the chosen styles, so more of them give more variety. In Dress me for…, the
+  event and the weather come first. The AI is told the choices, never the name. The profile
+  is part of the backup.
 - **Outfit suggestions** can be turned off for a device. Then ideas are shown only when
   asked for.
 

@@ -53,7 +53,7 @@ The finance app is not touched. Its Funnel stays on port 443.
 
 - The helper accepts only requests to describe a garment photo, to make its flat-lay, to find
   out which photos show the same item,
-  and to put outfits together for an event from a list of item details. The
+  and to put outfits together for an event from a list of item details and what your profile says, without your name. The
   instructions to the AI are fixed. The key to Hermes never leaves the PC.
 - The connection code is a password. Do not post it. `python pc-helper\helper.py newcode`
   replaces it and disconnects every device.

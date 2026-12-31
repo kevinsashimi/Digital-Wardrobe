@@ -1,12 +1,15 @@
 // What the AI is told when it is asked for outfits, and how its answer is read. No photos are involved.
 import { type Weather } from './events.ts'
 import { MOST, inOrder, judge, key, sharedOccasions, slotOf, type Idea } from './match.ts'
+import { aboutText, type Profile } from './taste.ts'
 import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, title, type Garment } from './model.ts'
 
 export interface WishText {
   event: string
   weather: string
   items: string[]
+  /** What the owner's profile says about them, without the name. Left out when it says nothing. */
+  about?: string
 }
 
 /** As many as helper.py accepts */
@@ -33,10 +36,11 @@ export function lineOf(g: Garment): string {
   return parts.filter(Boolean).join('; ').replace(/\s+/g, ' ').slice(0, 300)
 }
 
-export const wishText = (event: string, w: Weather, items: Garment[]): WishText => ({
+export const wishText = (event: string, w: Weather, items: Garment[], profile?: Profile): WishText => ({
   event: event.trim().replace(/\s+/g, ' ').slice(0, WISH_LENGTH),
   weather: [HOT[w.sky], w.rain && 'rain', w.inside && 'mostly indoors with air conditioning'].filter(Boolean).join(', '),
   items: items.map(lineOf),
+  ...(profile && aboutText(profile) && { about: aboutText(profile) }),
 })
 
 /** Keeps only outfits made of these very items, whatever came back. */

@@ -16,6 +16,7 @@ import { DressScreen } from './Dress'
 import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
+import { ProfileScreen } from './Profile'
 import { SettingsScreen } from './Settings'
 import { TagsScreen } from './Tags'
 import { openStore, useStore } from './store'
@@ -85,6 +86,8 @@ function Screen() {
         <CreateScreen key={`${id}/${view}`} id={id} view={view} />
       ) : screen === 'tags' ? (
         <TagsScreen />
+      ) : screen === 'profile' ? (
+        <ProfileScreen />
       ) : screen === 'settings' ? (
         <SettingsScreen />
       ) : (

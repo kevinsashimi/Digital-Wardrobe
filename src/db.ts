@@ -5,6 +5,7 @@ import {
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import type { Match, Part } from './pairs'
+import { NOBODY, type Profile } from './taste'
 import { inTime } from './time'
 
 /** New photos that are not items yet, because several may show the same one */
@@ -35,6 +36,8 @@ class WardrobeDB extends Dexie {
   batches!: Table<Batch, string>
   /** Pairs that the owner has said are not duplicates */
   apart!: Table<Apart, string>
+  /** One row at most: what the owner has said about themselves */
+  profile!: Table<Profile, string>
   /** Settings for this device only, the AI key included. Never part of a backup. */
   device!: Table<{ id: string; value: unknown }, string>
 
@@ -108,6 +111,7 @@ class WardrobeDB extends Dexie {
       )
     this.version(13).stores({ worn: 'id, day' })
     this.version(14).stores({ batches: 'id, created' })
+    this.version(15).stores({ profile: 'id' })
   }
 }
 
@@ -249,6 +253,11 @@ export async function addWorn(w: Pick<Worn, 'day' | 'items' | 'name'>): Promise<
 }
 export const moveWorn = (id: string, day: string) => db.worn.update(id, { day, updated: Date.now() })
 export const deleteWorn = (id: string) => db.worn.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
+
+// --- Profile ---
+
+export const myProfile = async () => (await db.profile.get('me')) ?? NOBODY
+export const saveProfile = (p: Omit<Profile, 'updated'>) => inTime(Promise.resolve(db.profile.put({ ...p, updated: Date.now() })), 20_000, 'saving')
 
 // --- Duplicates ---
 

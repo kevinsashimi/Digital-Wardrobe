@@ -5,6 +5,7 @@ import { BackupSettings } from './BackupSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { ItemsSettings } from './Items'
+import { ProfileCard } from './Profile'
 import { back } from './router'
 import { Bar, Chips } from './ui'
 import { SampleSettings } from './SampleSettings'
@@ -45,6 +46,7 @@ export function SettingsScreen() {
       <Bar title="Settings" onBack={() => back('')} />
       <main className="settings">
         {!isInstalled() && <InstallHint />}
+        <ProfileCard />
         <section>
           <h2>Appearance</h2>
           <Chips

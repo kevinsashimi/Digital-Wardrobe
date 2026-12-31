@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
 import { DressFor } from './Dress'
@@ -7,6 +7,9 @@ import { FindWindow } from './Finding'
 import { Act, Reminder, ids, missingText, swap } from './Idea'
 import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
 import { MOST, ORDER, SLOTS, freshIdeas, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
+import { leaning, useProfile } from './mine'
+import { TooStrict } from './Profile'
+import { tasteOf, tooStrict } from './taste'
 import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
 import { back, behind, go, goInstead } from './router'
 import { findsOutfit } from './search'
@@ -17,7 +20,7 @@ import { keep, kept, useUnsaved } from './unsaved'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Find, Heart, explain, toggle } from './ui'
 import { WearButton, useHistory } from './Wearing'
-import { byWear, tale } from './worn'
+import { tale } from './worn'
 
 /** The items of an outfit that are still in the wardrobe */
 export const present = (o: Outfit, wardrobe: Garment[]) => inOrder(o.items.flatMap((id) => wardrobe.find((g) => g.id === id && slotOf(g)) ?? []))
@@ -50,6 +53,7 @@ export function OutfitsScreen() {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const history = useHistory()
+  const profile = useProfile()
   const on = useSuggestions()
   const visit = useVisit()
   const [picked, setView] = useState(last)
@@ -59,7 +63,7 @@ export function OutfitsScreen() {
   const [ideas, setIdeas] = useState<Idea[] | null>(null)
   const [fresh, setFresh] = useState<string>()
 
-  const ready = !!all && !!outfits && !!history
+  const ready = !!all && !!outfits && !!history && !!profile
   const loaded = !!ideas
   useLayoutEffect(() => {
     if (!loaded) return
@@ -69,9 +73,9 @@ export function OutfitsScreen() {
     return () => removeEventListener('scroll', keep)
   }, [loaded])
   useEffect(() => {
-    if (!all || !outfits || !history) return
+    if (!all || !outfits || !history || !profile) return
     // What is recorded while looking at it does not change the idea.
-    setIdeas(!on ? [] : freshIdeas(all, { tilt: byWear(history), occasion: view.occasion, seed: visit.seed + view.turn, shown: [...visit.before, ...view.seen], skip: outfits.map((o) => key(o.items)) }))
+    setIdeas(!on ? [] : freshIdeas(all, { ...leaning(history, tasteOf(profile, view)), occasion: view.occasion, seed: visit.seed + view.turn, shown: [...visit.before, ...view.seen], skip: outfits.map((o) => key(o.items)) }))
     setFresh(undefined)
   }, [ready, on, all?.length, view.occasion, visit, view.turn])
   const showing = ideas?.[Math.min(view.at, ideas.length - 1)]
@@ -79,7 +83,7 @@ export function OutfitsScreen() {
   useEffect(() => {
     if (shownKey) noteShown(shownKey)
   }, [shownKey])
-  if (!all || !outfits || !ideas) return <Waiting title="Outfits" />
+  if (!all || !outfits || !ideas || !profile) return <Waiting title="Outfits" />
 
   const at = Math.min(view.at, Math.max(0, ideas.length - 1))
   const idea = ideas[at] as Idea | undefined
@@ -94,7 +98,7 @@ export function OutfitsScreen() {
   const found = typed ? outfits.filter((o) => findsOutfit(typed, o, byId)) : []
 
   function change1(out: Garment) {
-    const next = idea && swap(idea, out, all!)
+    const next = idea && swap(idea, out, all!, undefined, tasteOf(profile, view))
     if (!next) return
     setIdeas(ideas!.map((x, i) => (i === at ? next : x)))
     setFresh(next.items.find((x) => !idea.items.includes(x))?.id)
@@ -139,7 +143,7 @@ export function OutfitsScreen() {
                   <Dots items={idea.items} />
                   <span>
                     {idea.why}
-                    {idea.missing.length > 0 && <small>{missingText(idea)}</small>}
+                    {missingText(idea) && <small>{missingText(idea)}</small>}
                   </span>
                 </>
               ) : (
@@ -171,7 +175,7 @@ export function OutfitsScreen() {
         ) : (
           <section className="idea plain">
             <h2>Outfits from your own wardrobe</h2>
-            <p>Add at least a top, a bottom and a pair of shoes. Ideas for what to wear then appear here.</p>
+            {tooStrict(all, tasteOf(profile)) ? <TooStrict /> : <p>Add at least a top, a bottom and a pair of shoes. Ideas for what to wear then appear here.</p>}
           </section>
         )}
         {outfits.length > 0 && (
@@ -345,6 +349,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const history = useHistory()
+  const profile = useProfile()
   const on = useSuggestions()
   const around = from1 === 'with' ? view : undefined
   const id = from1 === 'with' ? undefined : from1
@@ -367,10 +372,11 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [loaded])
-  const ready = !!all && !!outfits && !!history
+  const ready = !!all && !!outfits && !!history && !!profile
+  const taste = useMemo(() => tasteOf(profile), [profile])
 
   useEffect(() => {
-    if (!all || !outfits || !history) return
+    if (!all || !outfits || !history || !profile) return
     const last = kept<Partial<Made> & { start: string; own: boolean }>(store)
     if (last && typeof last.name === 'string' && Array.isArray(last.items) && Array.isArray(last.occasions)) {
       const before = last.items.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? [])
@@ -393,14 +399,17 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
     }
     // Something to start from, if that is wanted. Any part of it can go.
     const item = around && all.find((g) => g.id === around && slotOf(g))
-    let items = from ? present(from, all) : item ? [item] : !on ? [] : (suggest(all, { seed: Date.now(), tilt: byWear(history) })[0]?.items ?? all.filter(slotOf).slice(0, 1))
+    let items = from ? present(from, all) : item ? [item] : !on ? [] : (suggest(all, { seed: Date.now(), ...leaning(history, taste) })[0]?.items ?? all.filter(slotOf).slice(0, 1))
     if (vary) {
       // One piece makes way for one of the best others. The rest is locked, so that shuffling goes on with that place.
       const open = items.filter((g) => others(all, items, g).length)
       const main = open.filter((g) => ['top', 'bottom', 'shoes', 'outer'].includes(slotOf(g)!))
       const out = pick(main.length ? main : open)
       if (out) {
-        const next = pick(others(all, items, out).slice(0, 3))
+        // What the profile leaves out comes last, and only when there is nothing else.
+        const list = others(all, items, out, undefined, taste)
+        const suits = list.filter(taste.allow)
+        const next = pick((suits.length ? suits : list).slice(0, 3))
         const made = items.map((g) => asPick(g === out ? next : g))
         begin(made)
         return setLocked(made.filter((p) => p.id !== next.id).map((p) => p.key))
@@ -468,14 +477,14 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
       const next = rows.map((p) => {
         if (locked.includes(p.key)) return p
         // Something else wherever there is anything else, so that it is plain what a lock does
-        const list = free(p.slot, chosen)
+        const list = free(p.slot, chosen).filter(taste.allow)
         const g = pick(list.length > 1 ? list.filter((g) => g.id !== p.id) : list)
         if (!g) return p
         chosen.push(g.id)
         return { ...p, id: g.id }
       })
       const set = next.map((p) => garment(p.id)!)
-      const rank = judge(set).score + Math.random() * 24 - (key(ids(set)) === key(ids(items)) ? 99 : 0)
+      const rank = judge(set).score + taste.rate(set) + Math.random() * 24 - (key(ids(set)) === key(ids(items)) ? 99 : 0)
       if (!best || rank > best.rank) best = { picks: next, rank }
     }
     if (best) setPicks(best.picks)
@@ -584,6 +593,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
           picked={rows.find((p) => p.key === finding.row)?.id}
           // What another row has cannot be chosen twice.
           items={of(finding.slot).filter((g) => !rows.some((p) => p.id === g.id && p.key !== finding.row))}
+          taste={taste}
           rest={rows.filter((p) => p.key !== finding.row).map((p) => garment(p.id)!)}
           onClose={() => setFinding(null)}
           onPick={(g) => {

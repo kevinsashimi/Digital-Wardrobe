@@ -1,6 +1,8 @@
 // What the owner is dressing for. Kept outside the screens, so that it is still there after a look elsewhere.
 import { useSyncExternalStore } from 'react'
 import { countDollars, readDevice } from './device'
+import { myProfile } from './db'
+import { tasteOf } from './taste'
 import { EVENTS, SKIES, type Plan } from './events'
 import { slotOf, type Idea } from './match'
 import type { Garment } from './model'
@@ -78,11 +80,14 @@ export async function askAi(wardrobe: Garment[]) {
   stop()
   const mine = turn
   const text = now.text.trim()
-  const items = wardrobe.filter(slotOf).sort((a, b) => b.created - a.created).slice(0, MOST_ITEMS)
   set({ ai: { is: 'asking', waiting: false } })
   try {
+    const profile = await myProfile()
+    // What the owner never wants suggested is not even offered.
+    const items = wardrobe.filter((g) => slotOf(g) && tasteOf(profile).allow(g)).sort((a, b) => b.created - a.created).slice(0, MOST_ITEMS)
+    if (!items.length) throw new Error(wardrobe.some(slotOf) ? 'Your profile leaves out all your items.' : 'There are no items to choose from yet.')
     const { pc, key } = await readDevice()
-    const wish = wishText(text, now, items)
+    const wish = wishText(text, now, items, profile)
     let answer: unknown
     if (pc) answer = await askPc(pc, wish, () => mine === turn)
     else if (key) {

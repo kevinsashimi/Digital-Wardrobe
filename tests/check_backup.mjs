@@ -352,6 +352,53 @@ files['manifest.json']=json.dumps(m);files['data.json']=json.dumps(d)
     await home(page, 2)
     assert.deepEqual(await names(page), ['Shoes', 'Top'])
   }],
+  ['keeps the profile: the newer one wins, and backups from before leave it alone', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Tops', 'Shoes')
+    const before = await save(page)
+    const old = join(folder, 'no-profile.zip')
+    python(`import sys,zipfile,json
+a=zipfile.ZipFile(sys.argv[1]);b=zipfile.ZipFile(sys.argv[2],'w')
+for n in a.namelist():
+  c=a.read(n)
+  if n=='data.json': d=json.loads(c);assert d.pop('profile') is None;c=json.dumps(d)
+  if n=='manifest.json': m=json.loads(c);m['format']=11;c=json.dumps(m)
+  b.writestr(n,c)
+b.close()`, before, old)
+    const say = async (...what) => {
+      await page.goto(`${url}#/profile`)
+      for (const w of what) await button(page, w).click()
+      await page.waitForTimeout(150)
+    }
+    const says = async (text) => {
+      await page.goto(`${url}#/settings`)
+      await page.locator('.profile-card').getByText(text, { exact: true }).waitFor()
+    }
+    await say('Hot all year', 'Classic')
+    await page.getByLabel('Name').fill('Kim')
+    const first = await save(page)
+    await say('Mild')
+    await says('Mild · Classic')
+    const put = async (file, how) => {
+      await open(page, file)
+      await button(page, how).click()
+      if (how !== 'Merge') await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+    }
+    await put(first, 'Merge')
+    await page.getByText('already here').waitFor()
+    await says('Mild · Classic')
+    await put(old, 'Replace everything')
+    await page.getByText('already here').waitFor()
+    await says('Mild · Classic')
+    await put(first, 'Replace everything')
+    await page.getByText('Done: your profile changed.').waitFor()
+    await says('Hot all year · Classic')
+    await put(before, 'Replace everything')
+    await says('Your climate, style and colours, for ideas that suit you better')
+    await put(first, 'Merge')
+    await says('Hot all year · Classic')
+    await page.locator('.profile-card b').getByText('Kim').waitFor()
+  }],
   ['still opens backups made before an item could have several photos', async (box) => {
     const page = await start(box)
     await dress(page, 'Tops', 'Shoes')

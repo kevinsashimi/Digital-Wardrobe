@@ -7,14 +7,16 @@ import { EVENTS, SKIES, guess, planOutfits, type EventName, type Plan, type Sky 
 import { Act, Reel, swap } from './Idea'
 import type { Idea } from './match'
 import { labelOfEvent } from './labels'
+import { leaning, useProfile } from './mine'
 import type { Garment } from './model'
+import { TooStrict } from './Profile'
+import { tasteOf, tooStrict } from './taste'
 import { back, behind, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Spark, useWide } from './ui'
 import { useHistory } from './Wearing'
 import { WISH_LENGTH } from './wish'
-import { byWear } from './worn'
 
 const EVENT_ICON: Record<EventName, ReactNode> = {
   wedding: <><circle cx="8.5" cy="14.5" r="5" /><circle cx="15.5" cy="14.5" r="5" /><path d="M7 4.500h3L8.500 7Z" /></>,
@@ -270,10 +272,12 @@ function Looks({ all, ai, wide }: { all: Garment[]; ai: boolean; wide: boolean }
 function Results({ all, given, event, plan, seed = 0, deal, onAgain }: { all: Garment[]; given?: Idea[]; event?: EventName | null; plan?: Plan; seed?: number; deal?: unknown; onAgain: () => void }) {
   const outfits = useStored(liveOutfits)
   const history = useHistory()
+  const profile = useProfile()
+  const taste = useMemo(() => tasteOf(profile, { event: true }), [profile])
   const reel = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
   const [fresh, setFresh] = useState<string>()
-  const made = useMemo(() => given ?? (history ? planOutfits(all, plan!, { seed, tilt: byWear(history) }) : []), [!!history, deal, JSON.stringify(plan), seed, all.length])
+  const made = useMemo(() => given ?? (history && profile ? planOutfits(all, { ...plan!, work: profile.work }, { seed, ...leaning(history, taste) }) : []), [!!history, taste, deal, JSON.stringify(plan), seed, all.length])
   const [mine, setMine] = useState({ made, ideas: made })
   // New ideas replace those that were changed by hand.
   const ideas = mine.made === made ? mine.ideas : made
@@ -282,12 +286,12 @@ function Results({ all, given, event, plan, seed = 0, deal, onAgain }: { all: Ga
     setFresh(undefined)
     reel.current?.scrollTo({ left: 0, behavior: 'instant' })
   }, [made])
-  if (!outfits || !history) return null
+  if (!outfits || !history || !profile) return null
   const idea = ideas[Math.min(at, ideas.length - 1)] as Idea | undefined
   if (!idea)
     return (
       <section className="with">
-        <p>Add at least a top, a bottom and a pair of shoes that could suit this. Outfits then appear here.</p>
+        {tooStrict(all, taste) ? <TooStrict /> : <p>Add at least a top, a bottom and a pair of shoes that could suit this. Outfits then appear here.</p>}
       </section>
     )
   return (
@@ -305,7 +309,7 @@ function Results({ all, given, event, plan, seed = 0, deal, onAgain }: { all: Ga
         onAt={setAt}
         fresh={fresh}
         onSwap={(i, out) => {
-          const next = swap(ideas[i], out, all, plan)
+          const next = swap(ideas[i], out, all, plan && { ...plan, work: profile.work }, taste)
           if (!next) return
           setMine({ made, ideas: ideas.map((x, j) => (j === i ? next : x)) })
           setFresh(next.items.find((x) => !ideas[i].items.includes(x))?.id)

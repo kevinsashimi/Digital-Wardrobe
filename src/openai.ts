@@ -147,7 +147,7 @@ const textsOf = (body: any): string[] =>
     .reverse()
 
 /** Asks for outfits from a list of items. Whoever calls this checks the answer. */
-export async function dressMe(wish: { event: string; weather: string; items: string[] }, key: string): Promise<{ answer: unknown; dollars: number }> {
+export async function dressMe(wish: { event: string; weather: string; items: string[]; about?: string }, key: string): Promise<{ answer: unknown; dollars: number }> {
   const list = wish.items.map((item, i) => `${i + 1}. ${item}`).join('\n')
   const outfit = {
     type: 'object',
@@ -165,7 +165,7 @@ export async function dressMe(wish: { event: string; weather: string; items: str
         model: DETAILS_MODEL,
         store: false,
         reasoning: { effort: 'low' },
-        input: `${OUTFITS_PROMPT}\n\nEvent: ${wish.event}\nWeather: ${wish.weather}\nItems:\n${list}`,
+        input: `${OUTFITS_PROMPT}\n\nEvent: ${wish.event}\nWeather: ${wish.weather}${wish.about ? `\nThe wearer: ${wish.about}` : ''}\nItems:\n${list}`,
         text: {
           format: {
             type: 'json_schema',

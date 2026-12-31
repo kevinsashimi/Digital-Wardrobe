@@ -199,23 +199,25 @@ def find_json(content, key):
 
 
 def read_wish(data):
-    """{"event": "...", "weather": "...", "items": ["...", ...]}, or None if it is anything else."""
+    """{"event": "...", "weather": "...", "items": ["...", ...]}, with "about" for the wearer if wanted. None if it is anything else."""
     try:
         wish = json.loads(data.decode('utf-8'))
         event, weather, items = wish['event'], wish['weather'], wish['items']
     except (ValueError, KeyError, TypeError, RecursionError):
         return None
     line = lambda text, most: isinstance(text, str) and 0 < len(text.strip()) and len(text) <= most
-    if len(wish) != 3 or not line(event, 400) or not line(weather, 200) or not isinstance(items, list):
+    about = wish.get('about')
+    if set(wish) - {'about'} != {'event', 'weather', 'items'} or ('about' in wish and not line(about, 600)) or not line(event, 400) or not line(weather, 200) or not isinstance(items, list):
         return None
     if not 0 < len(items) <= MAX_ITEMS or not all(line(i, 300) for i in items):
         return None
     flat = lambda text: ' '.join(text.split())
-    return {'event': flat(event), 'weather': flat(weather), 'items': [flat(i) for i in items]}
+    return {'event': flat(event), 'weather': flat(weather), 'items': [flat(i) for i in items], 'about': flat(about or '')}
 
 
 def dress(config, job, wish):
-    text = PROMPTS['outfits'] + f'\n\nEvent: {wish["event"]}\nWeather: {wish["weather"]}\nItems:\n'
+    text = PROMPTS['outfits'] + f'\n\nEvent: {wish["event"]}\nWeather: {wish["weather"]}\n'
+    text += (f'The wearer: {wish["about"]}\n' if wish['about'] else '') + 'Items:\n'
     text += '\n'.join(f'{n}. {item}' for n, item in enumerate(wish['items'], 1))
     text += '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
             '{"outfits": [{"items": [3, 12, 20], "why": "..."}]}'
@@ -388,7 +390,7 @@ def make_server(config, jobs, worker, port=PORT):
             if not self.allowed():
                 return
             if self.path == '/hello':
-                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS, 'lists': LISTS, 'version': VERSION})
+                return self.reply(200, {'ok': True, 'problem': worker.problem, 'kinds': KINDS, 'lists': LISTS, 'about': True, 'version': VERSION})
             found = JOB.match(self.path)
             job = found and jobs.get(found.group(1))
             if not job:

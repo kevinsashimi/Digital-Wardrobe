@@ -7,13 +7,14 @@ import {
 } from './model'
 import { readLabels } from './labels'
 import { isSample } from './samples'
+import { readProfile, type Profile } from './taste'
 import { isDay } from './worn'
 import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits
-const FORMAT = 11
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile
+const FORMAT = 12
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
@@ -44,7 +45,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
         name: 'manifest.json',
         read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted).length }),
       },
-      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits, apart, worn }) },
+      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits, apart, worn, profile: (await db.profile.get('me')) ?? null }) },
       ...ids.map((id) => ({
         name: imageName(id),
         read: async () => {
@@ -67,6 +68,8 @@ export interface Opened {
   outfits: Outfit[]
   apart: Apart[]
   worn: Worn[]
+  /** Undefined when it was made before there was one */
+  profile: Profile | null | undefined
   files: Map<string, ZipFile>
 }
 
@@ -95,7 +98,7 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   const outfits = data.outfits === undefined ? [] : Array.isArray(data.outfits) ? data.outfits.map(checkedOutfit) : damaged()
   const apart = data.apart === undefined ? [] : Array.isArray(data.apart) ? data.apart.map(checkedPair) : damaged()
   const worn = data.worn === undefined ? [] : Array.isArray(data.worn) ? data.worn.map(checkedWorn) : damaged()
-  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, tags, outfits, apart, worn, files }
+  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, tags, outfits, apart, worn, profile: data.profile === undefined ? undefined : readProfile(data.profile), files }
 }
 
 /** Tags, each once and as the app would have written them */
@@ -199,6 +202,7 @@ export interface Outcome {
   outfits: number
   /** Entries of the diary that are new or different now */
   diary: number
+  profile: boolean
 }
 
 /**
@@ -228,8 +232,8 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       )
       await db.images.bulkPut(rows)
     }
-    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.batches], async () => {
-      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0 }
+    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.batches, db.profile], async () => {
+      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0, profile: false }
       const alive = (g?: Garment) => !!g && !g.deleted
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
       const next = how === 'replace' ? new Map<string, Garment>() : new Map(now)
@@ -262,6 +266,11 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       if (how === 'replace') await db.apart.clear()
       const pairs = new Map((await db.apart.toArray()).map((p) => [p.id, p.updated]))
       await db.apart.bulkPut(b.apart.filter((p) => p.updated > (pairs.get(p.id) ?? 0)))
+      const me = await db.profile.get('me')
+      if (b.profile !== undefined && (how === 'replace' || (b.profile?.updated ?? 0) > (me?.updated ?? 0)) && b.profile?.updated !== me?.updated) {
+        await (b.profile ? db.profile.put(b.profile) : db.profile.delete('me'))
+        out.profile = true
+      }
       const known = new Set(await db.tags.toCollection().primaryKeys())
       await db.tags.bulkPut(b.tags.filter((t) => !known.has(t.key)))
       await db.garments.bulkPut([...next.values()])

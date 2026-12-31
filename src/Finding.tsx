@@ -10,6 +10,7 @@ import { present } from './Outfits'
 import { back, behind } from './router'
 import { finds, findsOutfit, wordsOf } from './search'
 import { useStored } from './store'
+import type { Taste } from './taste'
 import { Waiting } from './Trouble'
 import { Bar, Find, Photo, Tick, explain, toggle } from './ui'
 import { keep, kept, useUnsaved } from './unsaved'
@@ -198,11 +199,11 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
 const ONE: Record<Slot, string> = { outer: 'outerwear', piece: 'a one-piece', top: 'a top', bottom: 'a bottom', shoes: 'shoes', bag: 'a bag', extra: 'an accessory' }
 
 /** One item for a place in an outfit. Closes with the first tap. */
-export function FindWindow({ slot, items, rest, picked, onPick, onClose }: { slot: Slot; items: Garment[]; rest: Garment[]; picked?: string; onPick: (g: Garment) => void; onClose: () => void }) {
+export function FindWindow({ slot, items, rest, taste, picked, onPick, onClose }: { slot: Slot; items: Garment[]; rest: Garment[]; taste: Taste; picked?: string; onPick: (g: Garment) => void; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null)
   const [typed, setTyped] = useState('')
   const [sorted] = useState(() =>
-    rest.length ? items.map((g) => ({ g, score: judge([...rest, g]).score })).sort((a, b) => b.score - a.score || b.g.created - a.g.created).map(({ g }) => g) : items,
+    rest.length ? items.map((g) => ({ g, score: judge([...rest, g]).score + taste.rate([...rest, g]) - (taste.allow(g) ? 0 : 1000) })).sort((a, b) => b.score - a.score || b.g.created - a.g.created).map(({ g }) => g) : items,
   )
   useEffect(() => {
     if (!box.current?.open) box.current?.showModal()

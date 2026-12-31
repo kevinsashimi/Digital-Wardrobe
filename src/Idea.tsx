@@ -5,13 +5,14 @@ import { addOutfit, bringBack, deleteOutfit } from './db'
 import { again, wishFor, type Plan } from './events'
 import { SLOTS, judge, key, newName, others, type Idea } from './match'
 import type { Garment, Outfit } from './model'
+import type { Taste } from './taste'
 import { Heart, Turn } from './ui'
 import { WearButton, useHistory } from './Wearing'
 import { reminder } from './worn'
 
 /** Changes one piece of an idea. Going on gives the next best, and in the end the first again. */
-export function swap(idea: Idea & { tried?: string[] }, out: Garment, wardrobe: Garment[], plan?: Plan): (Idea & { tried?: string[] }) | null {
-  const list = others(wardrobe, idea.items, out, plan && wishFor(plan))
+export function swap(idea: Idea & { tried?: string[] }, out: Garment, wardrobe: Garment[], plan: Plan | undefined, taste: Taste): (Idea & { tried?: string[] }) | null {
+  const list = others(wardrobe, idea.items, out, plan && wishFor(plan), taste)
   if (!list.length) return null
   const tried = [...(idea.tried ?? []), out.id]
   const next = list.find((g) => !tried.includes(g.id)) ?? list[0]
@@ -85,8 +86,11 @@ export function Reminder({ items }: { items: Garment[] }) {
   return text ? <p className="nudge">{text}</p> : null
 }
 
-export const missingText = (idea: Idea) =>
-  idea.missing.length ? `Add ${idea.missing.map((s) => (s === 'shoes' ? 'shoes' : `a ${SLOTS[s].toLowerCase()}`)).join(' and ')} to your wardrobe to finish this outfit.` : null
+export function missingText(idea: Idea): string | null {
+  const add = idea.missing.map((s) => (s === 'shoes' ? 'shoes' : `a ${SLOTS[s].toLowerCase()}`)).join(' and ')
+  const out = idea.leftOut?.map((s) => (s === 'shoes' ? 'shoes' : `${SLOTS[s].toLowerCase()}s`)).join(' and ')
+  return [out && `Your profile leaves out all your ${out}.`, add && `Add ${add} to your wardrobe to finish this outfit.`].filter(Boolean).join(' ') || null
+}
 
 /** Ideas side by side, to swipe through */
 export function Reel({ ref, ideas, at, onAt, fixed, fresh, onSwap }: { ref: RefObject<HTMLDivElement | null>; ideas: Idea[]; at: number; onAt: (i: number) => void; fixed?: string; fresh?: string; onSwap: (i: number, out: Garment) => void }) {
@@ -112,7 +116,7 @@ export function Reel({ ref, ideas, at, onAt, fixed, fresh, onSwap }: { ref: RefO
                 <span>
                   {o.why}
                   {o.note && <small>{o.note}</small>}
-                  {o.missing.length > 0 && <small>{missingText(o)}</small>}
+                  {missingText(o) && <small>{missingText(o)}</small>}
                 </span>
               </p>
               <Reminder items={o.items} />

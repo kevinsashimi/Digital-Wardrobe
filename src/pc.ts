@@ -100,9 +100,11 @@ export async function sendOverview(pc: Pc, id: string, ordered: boolean, picture
 }
 
 /** Asks for outfits. A PC that has not been updated for that says so. */
-export async function sendWish(pc: Pc, id: string, wish: { event: string; weather: string; items: string[] }) {
-  const { kinds } = await (await call(pc, '/hello')).json()
+export async function sendWish(pc: Pc, id: string, wish: { event: string; weather: string; items: string[]; about?: string }) {
+  const { kinds, about } = await (await call(pc, '/hello')).json()
   if (!kinds?.includes('outfits')) throw new PcError('other', OLD)
+  // A helper from before there were profiles would refuse it. The outfits then only follow what was left out of the list.
+  if (!about) delete wish.about
   await call(pc, `/jobs/${id}?kind=outfits`, { method: 'PUT', body: new Blob([JSON.stringify(wish)]) })
 }
 

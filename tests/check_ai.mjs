@@ -55,7 +55,7 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany'])], lists: pc.lists ?? 4 }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany'])], lists: pc.lists ?? 4, ...(pc.plain ? {} : { about: true }) }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
@@ -205,6 +205,35 @@ const checks = [
     await button(page, 'Check connection').click()
     await page.getByText('Connected', { exact: true }).waitFor()
   }],
+  ['AI: is told what suits the owner, never the name, and is not offered what they leave out', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    await page.goto(`${url}#/profile`)
+    await page.getByLabel('Name').fill('Zebedee')
+    for (const c of ['Male', 'Hot all year', 'Smart']) await button(page, c).click()
+    await page.locator('.folds > div > button').first().click()
+    await page.locator('.folds .chips').getByRole('button', { name: 'Shirt', exact: true }).click()
+    await wait(200)
+    const askIt = async () => {
+      await page.goto(`${url}#/dress`)
+      await page.getByLabel('Or describe it in your own words').fill('Garden party')
+      pc.wish = null
+      await button(page, 'Ask the AI').click()
+      for (let i = 0; i < 50 && !pc.wish; i++) await wait(100)
+      return pc.wish
+    }
+    const wish = await askIt()
+    assert.equal(wish.about, 'male; lives where it is hot all year; likes any of these styles: smart')
+    assert(!JSON.stringify(wish).includes('Zebedee'))
+    assert(wish.items.length && !wish.items.some((i) => /; Shirt;/.test(i)), wish.items.join(' | '))
+    // A PC that has not been updated for profiles still answers.
+    pc.plain = true
+    await button(page, 'Cancel').click()
+    assert(!('about' in (await askIt())))
+  }],
   ['AI: asks OpenAI for outfits when there is a key instead', async (box) => {
     const ai = await standIn(box, {
       details: () => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }], usage: { input_tokens: 20000, output_tokens: 2000 } }],
@@ -218,6 +247,7 @@ const checks = [
     await page.getByText('The batik answers the theme.').waitFor()
     assert.equal(ai.calls.details, 1)
     const sent = JSON.parse(ai.bodies[0][1])
+    assert(!sent.input.includes('The wearer:'))
     assert(sent.input.includes('Event: Garden party') && sent.input.includes('1. Batik Shirt') && sent.store === false)
     await page.goto(`${url}#/settings`)
     await page.locator('dd').getByText('US$0.00').waitFor()

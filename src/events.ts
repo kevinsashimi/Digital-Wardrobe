@@ -1,5 +1,6 @@
 // What to wear for an event in a certain weather. Like match.ts it works from the details alone, offline.
 import { dress, is, judge, slotOf, suggest, type Idea, type Tilt, type Wish } from './match.ts'
+import type { WorkCode } from './taste.ts'
 import { TYPES, type Colour, type Garment, type Occasion } from './model.ts'
 
 export const SKIES = { hot: 'Hot', warm: 'Warm', cool: 'Cool', cold: 'Cold' } as const
@@ -40,7 +41,16 @@ export type EventName = keyof typeof EVENTS
 
 export interface Plan extends Weather {
   event: EventName
+  /** The dress code at the owner's work, if it is known */
+  work?: WorkCode | null
 }
+const OFFICE: Record<WorkCode, Partial<Event>> = {
+  casual: { from: 1, to: 2.1, like: ['work', 'casual'] },
+  smartcasual: { from: 1.8, to: 2.5 },
+  business: { from: 2.3, to: 3.1 },
+  formal: { from: 2.6, to: 3.4, like: ['work', 'formal'] },
+}
+const eventOf = ({ event, work }: Plan): Event => ({ ...EVENTS[event], ...(event === 'office' && work && OFFICE[work]) })
 
 const QUIET: Colour[] = ['black', 'white', 'grey', 'navy']
 const BRIGHT: Colour[] = ['red', 'burgundy', 'pink', 'orange', 'yellow', 'green', 'purple', 'metallic']
@@ -49,8 +59,9 @@ const main = (items: Garment[]) => items.filter((g) => !['bag', 'extra'].include
 const part = (items: Garment[], ...slots: string[]) => items.filter((g) => slots.includes(slotOf(g)!))
 const mean = (n: number[]) => n.reduce((a, b) => a + b, 0) / Math.max(1, n.length)
 
-export function wishFor({ event, sky, rain, inside }: Plan): Wish {
-  const e: Event = EVENTS[event]
+export function wishFor(plan: Plan): Wish {
+  const { event, sky, rain, inside } = plan
+  const e = eventOf(plan)
   const dressy = e.from >= 1.8
   return {
     allow: (g) =>
@@ -135,7 +146,7 @@ export function wishFor({ event, sky, rain, inside }: Plan): Wish {
 
 /** Why this suits the event and the weather. Says only what is true of these very items. */
 export function describe(items: Garment[], plan: Plan, wardrobe: Garment[]): { why: string; note?: string } {
-  const e: Event = EVENTS[plan.event]
+  const e = eventOf(plan)
   const outer = part(items, 'outer')[0]
   const tops = part(items, 'top', 'piece')
   const light = tops.every((g) => (g.warmth ?? 1) === 1 && !is(g, 'sweater', 'hoodie'))
@@ -158,7 +169,7 @@ export function describe(items: Garment[], plan: Plan, wardrobe: Garment[]): { w
   return { why: `${cool}, ${fits}`, note: notes.length ? notes.join(' ') : undefined }
 }
 
-export function planOutfits(wardrobe: Garment[], plan: Plan, options: { seed?: number; count?: number; skip?: string[]; tilt?: Tilt } = {}): Idea[] {
+export function planOutfits(wardrobe: Garment[], plan: Plan, options: { seed?: number; count?: number; skip?: string[]; tilt?: Tilt; allow?: (g: Garment) => boolean } = {}): Idea[] {
   return suggest(wardrobe, { ...options, wish: wishFor(plan) }).map((o) => ({ ...o, ...describe(o.items, plan, wardrobe) }))
 }
 

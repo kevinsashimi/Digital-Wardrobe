@@ -121,9 +121,13 @@ asking = asked[-1][2]['messages'][0]['content']
 test('puts outfits together from a list, without a photo or tools', sent == 202 and job['result']['outfits'][0]['items'] == [1, 2, 3] and not job['picture']
      and len(asking) == 1 and 'Event: Beach wedding, batik theme\n' in asking[0]['text'] and '\n3. loafers\n' in asking[0]['text'] and 'Do not use any tools' in asking[0]['text'])
 call('DELETE', f'/jobs/{w}')
+test('says nothing about the wearer unless told', 'The wearer:' not in asking[0]['text'])
+w = new(); sent = call('PUT', f'/jobs/{w}?kind=outfits', wish(about='male;\nlikes navy'))[0]; until(w, 'done')
+test('passes on what the profile says', sent == 202 and 'Weather: Hot\nThe wearer: male; likes navy\nItems:\n1. top' in asked[-1][2]['messages'][0]['content'][0]['text'])
+call('DELETE', f'/jobs/{w}')
 test('keeps nothing of it', not list(jobs.folder.iterdir()))
 test('accepts only a proper list', all(call('PUT', f'/jobs/{new()}?kind=outfits', b)[0] == 400 for b in [
-    JPEG, b'[]', b'{}', b'\xff', wish(event=''), wish(event='x' * 401), wish(items=[]), wish(items=[1]), wish(items=['a'] * 401), wish(items=['x' * 301]), wish(prompt='more'), wish(weather=None)])
+    JPEG, b'[]', b'{}', b'\xff', wish(event=''), wish(event='x' * 401), wish(items=[]), wish(items=[1]), wish(items=['a'] * 401), wish(items=['x' * 301]), wish(prompt='more'), wish(weather=None), wish(about=''), wish(about=5), wish(about='x' * 601)])
     and call('PUT', f'/jobs/{new()}?kind=photo', wish())[0] == 400)
 for kind, ordered in (('match', True), ('matchany', False)):
     m = new(); sent = call('PUT', f'/jobs/{m}?kind={kind}', JPEG)[0]; job = until(m, 'done'); asking = asked[-1][2]['messages'][0]['content']
@@ -138,7 +142,7 @@ import subprocess
 old = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, "pc-helper"); import helper as h; h.PORT={server.server_port}; h.VERSION="newer"; print(h.check({config!r}))'], capture_output=True, text=True).stdout
 test('says so when an old helper still answers', 'OLD helper' in old and old.strip().endswith('False'))
 test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits', '-match')) for k in keys))
-test('says what it can do', {'photo', 'outfits', 'match', 'matchany'} <= set(json.loads(call('GET', '/hello')[1])['kinds']))
+test('says what it can do', {'photo', 'outfits', 'match', 'matchany'} <= set(json.loads(call('GET', '/hello')[1])['kinds']) and json.loads(call('GET', '/hello')[1])['about'])
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
 job = json.loads(call('GET', f'/jobs/{c}')[1])
