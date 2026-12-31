@@ -253,7 +253,8 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outf
   in Wardrobe: photos from a shop or screenshots, one or several at once, each of one item.
   They are on the list straight away. The AI describes them, or the owner does, and the app's
   own rules compare them with the wardrobe, offline: what is like it and how often that is
-  worn, how much it goes with, and what the profile says. "Not for me" removes one, and "I
+  worn, how much it goes with, and what the profile says. What the profile leaves out does not
+  count, nor do warm clothes where it is hot all year. "Not for me" removes one, and "I
   bought it" makes it an item, which then gets its flat-lay. Left alone, it stays. It is stored
   like an item but marked as a wish, so nothing that works with the owner's items ever sees it.
   The app never guesses whether something is owned: the + says so first, and a shared picture

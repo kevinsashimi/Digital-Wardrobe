@@ -63,8 +63,13 @@ export function goesWith(g: Garment, wardrobe: Garment[]): NonNullable<Advice['g
 const colour = (c: Colour) => COLOURS[c][0].toLowerCase()
 const isWarm = (g: Garment) => slotOf(g) === 'outer' || (g.warmth ?? 1) > 2 || is(g, 'sweater', 'hoodie', 'gloves')
 
+/** What the owner could really wear it with: nothing they never want suggested, and nothing warm where it is always hot */
+const wearable = (all: Garment[], profile: Profile) => {
+  const { allow } = tasteOf(profile)
+  return all.filter((g) => allow(g) && !(profile.climate === 'hot' && slotOf(g) !== 'shoes' && isWarm(g)))
+}
+
 export function advise(g: Garment, all: Garment[], h: History, profile: Profile): Advice {
-  const taste = tasteOf(profile)
   const wardrobe = all.filter((x) => x.id !== g.id)
   const like = wardrobe
     .map((x) => ({ x, n: alike(g, x) }))
@@ -72,7 +77,7 @@ export function advise(g: Garment, all: Garment[], h: History, profile: Profile)
     .sort((a, b) => b.n - a.n || h.item(b.x.id).count - h.item(a.x.id).count)
   const same = like.filter(({ n }) => n === 2).length
   const seen = !is(g, 'wallet', 'travelbag') && !!slotOf(g)
-  const goes = seen ? goesWith(g, wardrobe.filter(taste.allow)) : null
+  const goes = seen ? goesWith(g, wearable(wardrobe, profile)) : null
 
   const peers = g.type && g.type !== 'other' ? wardrobe.filter((x) => x.type === g.type) : []
   const monthly = h.kept >= 30 && peers.length ? (peers.reduce((n, x) => n + h.item(x.id).count, 0) / peers.length / h.kept) * 30 : null
@@ -141,7 +146,7 @@ const asGarment = (b: Basic): Garment => ({
 /** The basics that would make the most new outfits, each for another place. Nothing the owner has, wants already or avoids. */
 export function helpful(all: Garment[], wishes: Garment[], profile: Profile, count = 3): { basic: Basic; goes: NonNullable<Advice['goes']> }[] {
   const taste = tasteOf(profile)
-  const own = all.filter(taste.allow)
+  const own = wearable(all, profile)
   const found = BASICS.filter((b) => b.not !== profile.gender || !b.not)
     .map((basic) => ({ basic, g: asGarment(basic) }))
     .filter(({ g }) => taste.allow(g) && !(profile.climate === 'hot' && isWarm(g)) && ![...all, ...wishes].some((x) => alike(g, x)))

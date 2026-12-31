@@ -54,6 +54,15 @@ check('listens to the profile', () => {
   // What is never suggested does not count as something to wear it with.
   assert(about(polo, { p: me({ never: ['jeans', 'shorts'] }) }).goes.of < about(polo).goes.of)
 })
+check('does not count warm items where it is always hot', () => {
+  const linen = { ...by('Beige Linen Trousers'), id: 'x', type: 'casualpants', colours: ['grey'] }
+  const at = (climate) => about(linen, { from: all, p: me({ climate }) }).goes
+  const [any, hot, mild] = [at(null), at('hot'), at('mild')]
+  assert(hot.with < any.with && hot.outfits < any.outfits, `${hot.with} ${any.with}`)
+  assert.deepEqual(mild, any)
+  const cool = all.filter((g) => !(['tops', 'bottoms', 'onepieces'].includes(g.category) && (g.warmth === 3 || ['sweater', 'hoodie'].includes(g.type))))
+  assert.deepEqual(hot, goesWith(linen, cool), 'shoes still count, whatever their warmth')
+})
 check('knows from the diary how often such things are worn', () => {
   const back = (n) => dayOf(new Date(dateOf(T).getTime() - n * 86_400_000))
   const wear = (ago, name) => ({ id: `${ago}${name}`, day: back(ago), items: [by(name).id], name: '', created: 1, updated: 1, deleted: null })
