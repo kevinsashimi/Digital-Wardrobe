@@ -5,6 +5,7 @@ import { askForMissing, db, fillIn, proposeFlatlay, setJob, setView } from './db
 import { countSpend, hasAi, pause, readDevice } from './device'
 import { LISTED, toFillIn, type Detail, type Garment, type ItemPicture, type Job } from './model'
 import { AiError, drawFlatlay, seeDetails, tidy, type Seen } from './openai'
+import { isOnline } from './pretend'
 import { PcError, forget, picture, send, status, type Pc } from './pc'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -106,7 +107,7 @@ async function workWithKey() {
     await setJob(g.id, p.full, job.kind === 'flatlay' ? { ...job, state: 'failed', note: MAY_BE_CHARGED } : { ...job, state: 'queued' })
   for (;;) {
     const { key, pc, paused } = await readDevice()
-    if (!key || pc || !navigator.onLine) return
+    if (!key || pc || !isOnline()) return
     const open = (await tasks(['queued'])).filter((t) => !paused[t.job.kind === 'flatlay' ? 'flatlay' : 'details'])
     // Finding out what the photos show is quick, so it goes before the flat-lays.
     const next = open.find((t) => t.job.kind !== 'flatlay') ?? open[0]
@@ -154,7 +155,7 @@ async function doOne(t: Task, key: string): Promise<boolean> {
         // A request that failed at once never left the device.
         const unsent = known.kind === 'network' && Date.now() - began < 1500
         const safe = known.kind === 'busy' || unsent || (known.kind === 'network' && !drawing)
-        if (safe && !navigator.onLine) {
+        if (safe && !isOnline()) {
           await put({ ...job, state: 'queued' })
           return false
         }
@@ -212,7 +213,7 @@ const used = new Set<string>()
 async function workWithPc() {
   for (;;) {
     const { pc, paused } = await readDevice()
-    if (!pc || paused.details || paused.flatlay || !navigator.onLine) return setPcProblem(null)
+    if (!pc || paused.details || paused.flatlay || !isOnline()) return setPcProblem(null)
     const open = await tasks(['queued', 'working'])
     if (!open.length) return setPcProblem(null)
     let problem: string | null = null

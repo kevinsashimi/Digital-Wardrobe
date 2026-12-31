@@ -1,5 +1,7 @@
 // Updating to the newest version in one go.
 
+import { isOnline } from './pretend'
+
 const within = <T,>(work: Promise<T>, ms: number) => Promise.race([work, new Promise<void>((done) => setTimeout(done, ms))])
 
 /**
@@ -8,7 +10,7 @@ const within = <T,>(work: Promise<T>, ms: number) => Promise.race([work, new Pro
  * version that is there already is used.
  */
 export async function fetchNewest(registration: ServiceWorkerRegistration | undefined): Promise<void> {
-  if (!registration || !navigator.onLine) return
+  if (!registration || !isOnline()) return
   try {
     await within(registration.update(), 8_000)
   } catch {

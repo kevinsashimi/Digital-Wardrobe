@@ -1,4 +1,5 @@
 // Many new photos at once: keeps them, finds out which show the same item, and makes the items when the owner agrees.
+import { isOnline } from './pretend'
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { db, itemFrom } from './db'
@@ -228,7 +229,7 @@ async function run() {
       if (!open.length) return setHoldup(null)
       const { pc, key } = await readDevice()
       if (!pc && !key) return setHoldup('AI is not set up on this device.')
-      if (!navigator.onLine) return setHoldup('This device has no connection.')
+      if (!isOnline()) return setHoldup('This device has no connection.')
       for (const b of open) {
         try {
           await step(b, pc, key)

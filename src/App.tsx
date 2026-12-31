@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AskWindow } from './ask'
 import { watchQueue } from './queue'
+import { isOnline } from './pretend'
 import { useRoute } from './router'
 import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
@@ -115,7 +116,7 @@ function UpdateBar() {
       here.current = registration
       // An installed app can stay open for days, so look again whenever it comes back into view.
       const look = () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) registration.update().catch(() => {})
+        if (document.visibilityState === 'visible' && isOnline()) registration.update().catch(() => {})
       }
       document.addEventListener('visibilitychange', look)
       addEventListener('online', look)

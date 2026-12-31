@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { db } from './db'
 import { hasAi, type Device } from './device'
 import { COLOURS, willRetry, type Colour, type Garment } from './model'
+import { isOnline, usePretend } from './pretend'
 
 // Thumbnails never change once stored, so their addresses are kept for smooth scrolling.
 const thumbs = new Map<string, string>()
@@ -180,7 +181,7 @@ const subscribeOnline = (f: () => void) => {
     removeEventListener('offline', f)
   }
 }
-export const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine)
+export const useOnline = () => useSyncExternalStore(subscribeOnline, isOnline)
 
 /** A few words on what the AI is doing for an item, or null when there is nothing to say. */
 export function progressOf(g: Garment, online: boolean, device?: Device, pcAway = false): string | null {
@@ -215,6 +216,7 @@ export const toggle = <T,>(list: readonly T[], item: T): T[] =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
 
 export function Bar({ title, onBack, children }: { title: string; onBack?: () => void; children?: ReactNode }) {
+  const pretend = usePretend()
   return (
     <header className="bar">
       {onBack && (
@@ -225,7 +227,7 @@ export function Bar({ title, onBack, children }: { title: string; onBack?: () =>
         </button>
       )}
       <h1>{title}</h1>
-      {__CHANNEL__ === 'test' && <span className="test">Test</span>}
+      {__CHANNEL__ === 'test' && <span className={pretend === 'none' ? 'test' : 'test pretend'}>{{ none: 'Test', pc: 'Host PC offline', net: 'No internet' }[pretend]}</span>}
       <span className="space" />
       {children}
     </header>

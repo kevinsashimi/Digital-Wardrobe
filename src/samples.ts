@@ -2,6 +2,7 @@
 import { db, myProfile } from './db'
 import { inTime } from './time'
 import { tagKey, type Garment } from './model'
+import { isOnline } from './pretend'
 import type { Profile } from './taste'
 import { openZip } from './zip'
 
@@ -27,6 +28,7 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
   onProgress('Downloading')
   let file: Blob
   try {
+    if (!isOnline()) throw new Error()
     const res = await fetch(`${import.meta.env.BASE_URL}sample-wardrobe.zip`, { cache: 'no-cache' })
     if (!res.ok) throw new Error()
     file = await res.blob()

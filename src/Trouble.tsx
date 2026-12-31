@@ -1,5 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { isInstalled } from './install'
+import { isOnline } from './pretend'
 import { Bar } from './ui'
 
 /** What went wrong, in a form that can be sent to whoever is fixing it. Holds nothing about the clothes. */
@@ -15,7 +16,7 @@ async function describe(error: unknown): Promise<string> {
     `Version: ${__VERSION__} (${__CHANNEL__})`,
     `Screen: ${location.hash || '#/'}`,
     `Storage: ${mb(space?.usage)} used of ${mb(space?.quota)}, protected: ${kept ?? '?'}`,
-    `Installed: ${isInstalled()}, online: ${navigator.onLine}`,
+    `Installed: ${isInstalled()}, online: ${isOnline()}`,
     `Browser: ${navigator.userAgent}`,
   ].join('\n')
 }

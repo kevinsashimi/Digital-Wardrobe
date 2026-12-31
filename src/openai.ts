@@ -3,6 +3,7 @@ import {
   CATEGORIES, COLOURS, MATERIALS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
   type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
 } from './model'
+import { isOnline } from './pretend'
 import { DETAILS_PROMPT, FLATLAY_PROMPT, IN_ORDER_PROMPT, MATCH_PROMPT, OUTFITS_PROMPT } from './prompt'
 
 const API = 'https://api.openai.com/v1'
@@ -31,6 +32,7 @@ export class AiError extends Error {
 async function ask(path: string, key: string, init: RequestInit, seconds: number) {
   let res: Response
   let body: any
+  if (!isOnline()) throw new AiError('network', 'OpenAI did not answer.')
   try {
     res = await fetch(`${API}/${path}`, {
       ...init,

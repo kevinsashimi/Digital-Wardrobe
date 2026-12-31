@@ -48,6 +48,7 @@ button:disabled { opacity: .55; cursor: default; }
 .icon:last-child { margin-right: -10px; }
 .icon svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .test { font-size: 13px; font-weight: 600; color: var(--stitch); border: 1.5px dashed; border-radius: 4px; padding: 1px 7px; }
+.test.pretend { flex: none; padding: 3px 10px; border: 0; border-radius: 12px; background: var(--stitch); color: light-dark(#fff, #2a1200); }
 .count { color: var(--mute); }
 
 .btn {

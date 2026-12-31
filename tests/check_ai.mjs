@@ -301,6 +301,67 @@ const checks = [
     await button(page, 'Fill in the details').waitFor()
     assert.equal(await page.locator('.verdict').count(), 0)
   }],
+  ['AI: can be tried as if the PC or the internet were not there, and goes on afterwards', async (box) => {
+    const pc = await standInPc(box)
+    pc.finish = true
+    let asked = 0
+    await box.context.route('https://home-pc.example.ts.net:8443/**', (route) => (asked++, route.fallback()))
+    const page = await paired(box)
+    await fill(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const pretend = async (what) => {
+      await page.goto(`${url}#/settings`)
+      await page.getByRole('group', { name: 'Pretend that' }).getByRole('button', { name: what, exact: true }).click()
+    }
+    const badge = page.locator('.bar .test')
+    const own = async () => {
+      await page.goto(`${url}#/dress`)
+      await page.getByLabel('Or describe it in your own words').fill('Wedding dinner')
+      await button(page, 'Ask the AI').click()
+    }
+    // --- the PC is off
+    await pretend('Host PC is offline')
+    await page.getByText('The app now behaves as if this were true').waitFor()
+    await shot(page, 'pretend-settings')
+    assert.equal(await badge.innerText(), 'Host PC offline')
+    await wait(1500)
+    asked = 0
+    await button(page, 'Check connection').click()
+    await page.getByText('The Host PC did not answer. Check that it is on').first().waitFor()
+    await page.goto(`${url}#/`)
+    await button(page, 'Add').click()
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'My items' }).getByRole('button', { name: 'Choose from gallery' }).click()])
+    await chooser.setFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }])
+    await page.getByText('Details and flat-lays are taking a break').waitFor()
+    await page.locator('.pic em').getByText('Waiting', { exact: true }).waitFor()
+    await shot(page, 'pretend-pc')
+    await own()
+    await page.getByText('The AI could not be asked.').waitFor()
+    await page.getByText('These are the app’s own suggestions for a wedding.').waitFor()
+    // It stays, also after the app was closed.
+    await page.reload()
+    await page.goto(`${url}#/`)
+    await badge.getByText('Host PC offline').waitFor()
+    // --- no internet at all
+    await pretend('No internet')
+    assert.equal(await badge.innerText(), 'No internet')
+    await button(page, 'Check for updates').click()
+    await button(page, 'You are offline').waitFor()
+    await page.goto(`${url}#/`)
+    await page.locator('.pic em').getByText('Waiting for internet').waitFor()
+    await shot(page, 'pretend-net')
+    await own()
+    await page.getByText('This device has no connection.').waitFor()
+    assert.equal(asked, 0, 'nothing reached the PC')
+    assert.equal(pc.sent.length, 0)
+    // --- and back
+    await pretend('All is well')
+    assert.equal(await badge.innerText(), 'Test')
+    await page.goto(`${url}#/`)
+    await page.getByText('1 flat-lay to check').waitFor({ timeout: 20000 })
+    assert.equal(pc.sent.length, 1)
+  }],
   ['AI: asks OpenAI for outfits when there is a key instead', async (box) => {
     const ai = await standIn(box, {
       details: () => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }], usage: { input_tokens: 20000, output_tokens: 2000 } }],

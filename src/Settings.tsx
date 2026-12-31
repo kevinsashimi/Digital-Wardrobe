@@ -5,6 +5,7 @@ import { BackupSettings } from './BackupSettings'
 import { liveGarments } from './db'
 import { isInstalled } from './install'
 import { ItemsSettings } from './Items'
+import { PRETEND, isOnline, setPretend, usePretend, type Pretend } from './pretend'
 import { ProfileCard } from './Profile'
 import { back } from './router'
 import { Bar, Chips } from './ui'
@@ -15,6 +16,18 @@ import { InstallHint } from './Wardrobe'
 import { useStored } from './store'
 
 const size = (n: number) => (n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(1)} GB`)
+
+/** For the owner to see how the app behaves then. To be taken out again. */
+function TryWithout() {
+  const pretend = usePretend()
+  return (
+    <section>
+      <h2>Try without a connection</h2>
+      <Chips label="Pretend that" options={Object.entries(PRETEND) as [Pretend, string][]} chosen={[pretend]} onToggle={setPretend} />
+      <p>{pretend === 'none' ? 'Shows you how the app behaves then. Only the test app has this.' : 'The app now behaves as if this were true, until you choose All is well. Your items are safe.'}</p>
+    </section>
+  )
+}
 
 export function SettingsScreen() {
   const appearance = useAppearance()
@@ -30,7 +43,7 @@ export function SettingsScreen() {
   }, [])
 
   async function check() {
-    if (!navigator.onLine) return setChecking('You are offline')
+    if (!isOnline()) return setChecking('You are offline')
     setChecking('Checking')
     const reg = await navigator.serviceWorker?.getRegistration()
     try {
@@ -101,6 +114,7 @@ export function SettingsScreen() {
             {checking}
           </button>
         </section>
+        {__CHANNEL__ === 'test' && <TryWithout />}
       </main>
     </>
   )

@@ -1,6 +1,7 @@
 // Talks to the helper on the owner's PC, which passes work to the Hermes image agent there.
 // See pc-helper/helper.py for the other side.
 import type { Job } from './model'
+import { isOnline, pretended } from './pretend'
 
 export interface Pc {
   url: string
@@ -29,7 +30,7 @@ export class PcError extends Error {
 
 /** Chrome asks before a website may reach a private address such as the PC's, and remembers a no. */
 async function whyNoAnswer(): Promise<string> {
-  if (!navigator.onLine) return 'This device has no connection.'
+  if (!isOnline()) return 'This device has no connection.'
   for (const name of ['local-network-access', 'local-network']) {
     try {
       const { state } = await navigator.permissions.query({ name: name as PermissionName })
@@ -43,6 +44,10 @@ async function whyNoAnswer(): Promise<string> {
 }
 
 async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Response> {
+  if (pretended() !== 'none') {
+    await new Promise((r) => setTimeout(r, 1000))
+    throw new PcError('away', await whyNoAnswer())
+  }
   let res: Response
   try {
     res = await fetch(pc.url + path, {
