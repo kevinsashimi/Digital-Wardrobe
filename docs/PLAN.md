@@ -363,6 +363,24 @@ account covers up to 50 authorised devices.
    settings (Settings, Pages, Source: GitHub Actions).
 3. For step 4: run the helper's setup on the PC (`docs/PC_HELPER.md`).
 
+## Saved for later
+
+**Clean up after the AI on the Host PC.** Set aside by the owner, to be approved before it is built.
+
+- Now: the helper deletes its own files once the app has the result, or after 7 days. The AI
+  program behind it keeps each photo three times (`images`, `documents/files` and
+  `documents/native-inputs` in its profile's `cache`), the flat-lay (`generated/images`) and the
+  conversation (`state.db`), and has not removed any of them by itself.
+- Idea: once the app has collected a result, the helper deletes that conversation through the AI
+  program's own `DELETE /api/sessions/{id}`, then whatever is left of its photo and flat-lay.
+  Never while a job is running, and only what the helper itself started: its requests can be told
+  by their text, and name their pictures.
+- This does not change the AI's answers: each request is a conversation of its own, and the
+  profile has no memories.
+- The sentence "The Host PC deletes its copy afterwards" in `src/AiSettings.tsx` is not right
+  until then. It should also say that the photos go to OpenAI.
+- What is there already is a separate question to the owner, with a list first.
+
 ## Not in version 1
 
 Automatic sync between devices, accounts, sharing features, virtual try-on,
