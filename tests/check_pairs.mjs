@@ -67,6 +67,10 @@ await check('asks where another item looks alike, unless the photos were taken o
   assert.deepEqual(sure(tee(far, 'black', 'Black tee'), tee([[2, 'front'], [3, 'back']], 'white', 'White tee')), [true, true], 'nothing resembles it')
   assert.deepEqual(sure(tee(far, 'black', 'Black tee'), tee([[2, 'front']], 'black', 'Black hoodie')), [true, true])
   assert.deepEqual(sure(tee(far, undefined, 'Black tee')), [false], 'an answer without a colour')
+  // The AI is careful, but the back was taken right after the front
+  const careful = (ns) => ({ ...tee(ns, 'black', 'Black tee'), sure: false })
+  assert.deepEqual(sure(careful([[1, 'front'], [2, 'back']]), careful([[3, 'front'], [4, 'back']])), [true, true])
+  assert.deepEqual(sure(careful([[1, 'back'], [2, 'front']]), careful([[3, 'front'], [6, 'back']])), [false, false], 'not the other way round, nor further apart')
 })
 await check('looks once more at those without a partner, by kind', () => {
   const parts = firstParts(80)

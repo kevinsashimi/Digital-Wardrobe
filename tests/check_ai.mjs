@@ -540,7 +540,7 @@ const checks = [
     await page.getByRole('button', { name: /Looking at 7 new photos/ }).waitFor()
     assert.equal(await page.locator('.grid li').count(), 0, 'nothing is created yet')
     const it = (ns, more) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category: 'tops', name: 'navy tee', ...more })
-    pc.match = () => ({ items: [it([[1, 'front'], [2, 'back']]), it([[3, 'front'], [4, 'back']], { sure: false, name: 'black tee' }), it([[5, 'front'], [6, 'back']], { name: 'grey jeans', category: 'bottoms' }), it([[7, 'front']], { name: 'black belt', category: 'accessories' })] })
+    pc.match = () => ({ items: [it([[1, 'front'], [2, 'back']]), it([[3, 'back'], [4, 'front']], { sure: false, name: 'black tee' }), it([[5, 'front'], [6, 'back']], { name: 'grey jeans', category: 'bottoms' }), it([[7, 'front']], { name: 'black belt', category: 'accessories' })] })
     await page.getByRole('button', { name: /7 new photos to match/ }).click()
     await page.getByText('7 photos, 4 items').waitFor()
     assert.deepEqual([pc.overviews.length, pc.overviews[0][0], pc.jobs.size], [1, 'match', 0], 'asked once, and nothing stays on the PC')

@@ -48,6 +48,8 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
   const left = new Set(photos)
   const out: Found[] = []
   const colours = new Map<Found, string>()
+  /** Nothing about them contradicts itself. */
+  const clean = new Set<Found>()
   for (const item of items) {
     const taken: number[] = []
     const views: (View | null)[] = []
@@ -58,7 +60,7 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
       // One that was given away already makes both doubtful.
       if (!left.delete(place)) {
         twice = true
-        for (const o of out) if (o.photos.includes(place)) o.sure = false
+        for (const o of out) if (o.photos.includes(place)) (o.sure = false), clean.delete(o)
         continue
       }
       taken.push(place)
@@ -74,15 +76,20 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
       name: nameCase(String(item.name ?? '').trim().slice(0, 60)),
     }
     out.push(made)
+    if (!twice && !crowded) clean.add(made)
     colours.set(made, String(item.colour ?? ''))
   }
   // An answer about none of the photos is not an answer.
   if (!out.length) return null
-  // The AI can be certain and wrong where two items look alike from behind. Only photos taken one after the other,
-  // or items that nothing else resembles, go without a question.
+  // The AI can be certain and wrong where two items look alike from behind, and careful where the order settles it.
+  // A front with its back taken right after it is proof enough. So is an item that nothing else resembles.
   for (const f of out) {
     const places = [...f.photos].sort((a, b) => a - b)
-    if (places.length < 2 || places.at(-1)! - places[0] < places.length) continue
+    if (places.length < 2) continue
+    if (places.at(-1)! - places[0] < places.length && f.views[f.photos.indexOf(places[0])] === 'front') {
+      f.sure ||= clean.has(f)
+      continue
+    }
     const colour = colours.get(f)
     if (!colour || out.some((o) => o !== f && o.category === f.category && kindOf(o.name) === kindOf(f.name) && alikeColour(colours.get(o)!, colour))) f.sure = false
   }
