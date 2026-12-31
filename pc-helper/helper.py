@@ -34,6 +34,10 @@ KINDS = ('details', 'flatlay', 'photo', 'outfits', 'match', 'matchany')
 AT_ONCE = ('outfits', 'match', 'matchany')     # someone is waiting for these
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
 LISTS = 4
+# At once: quick ones, and flat-lays. Hermes must allow both together (gateway.api_server.max_concurrent_runs).
+# config.json may say otherwise, as quick_at_once and draw_at_once.
+QUICK_AT_ONCE, DRAW_AT_ONCE = 10, 50
+LONGEST_PAUSE = 600
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
 log = logging.getLogger('helper')
@@ -111,10 +115,8 @@ class Jobs:
             for kind in ('json', 'jpg', 'picture', 'tmp'):
                 self._file(id, kind).unlink(missing_ok=True)
 
-    def next(self):
-        waiting = [j for j in self.all() if j['state'] == 'queued']
-        # Details are quick, flat-lays are not.
-        return min(waiting, key=lambda j: (j['kind'] not in AT_ONCE, j['kind'] == 'flatlay', j['added']), default=None)
+    def waiting(self):
+        return sorted((j for j in self.all() if j['state'] == 'queued'), key=lambda j: (j['kind'] not in AT_ONCE, j['added']))
 
     def clear_old(self):
         for job in self.all():
@@ -122,10 +124,19 @@ class Jobs:
                 self.delete(job['id'])
 
 
+def is_drawing(job):
+    """A photo is described first, and drawn after that."""
+    return job['kind'] == 'flatlay' or (job['kind'] == 'photo' and bool(job.get('result')))
+
+
 # --- Hermes ---------------------------------------------------------------------------------------
 
 class Away(Exception):
     """Hermes cannot be used right now. The job waits."""
+
+
+class TooMuch(Away):
+    """Hermes or ChatGPT refused for now, because of how much was asked. The job waits, and fewer run at once."""
 
 
 class Failed(Exception):
@@ -136,7 +147,7 @@ def hermes(config, path, body=None, timeout=20, job=None, step=''):
     headers = {'Authorization': f"Bearer {config['hermes_key']}", 'Content-Type': 'application/json'}
     if job:
         # One key for each request. A photo can need two, and Hermes refuses a key it knows from another request.
-        headers['Idempotency-Key'] = f"wardrobe-{job['id']}-{job['tries']}-{step}"
+        headers['Idempotency-Key'] = f"wardrobe-{job['id']}-{job.get('turn', 0)}-{job['tries']}-{step}"
     request = urllib.request.Request(config['hermes_url'].rstrip('/') + path, headers=headers,
                                      data=json.dumps(body).encode() if body is not None else None)
     try:
@@ -146,7 +157,9 @@ def hermes(config, path, body=None, timeout=20, job=None, step=''):
         detail = e.read(2000).decode('utf-8', 'replace')
         if e.code in (401, 403):
             raise Away('Hermes did not accept the key on the PC. Run setup.ps1 again.')
-        if e.code == 429 or e.code >= 500:
+        if e.code in (402, 429) or (e.code >= 500 and LIMIT.search(detail)):
+            raise TooMuch(REFUSED)
+        if e.code >= 500:
             raise Away(f'Hermes is busy or has a problem ({e.code}).')
         raise Failed(f'Hermes refused the request ({e.code}): {detail[:200]}')
     except TimeoutError:
@@ -155,6 +168,15 @@ def hermes(config, path, body=None, timeout=20, job=None, step=''):
         if isinstance(getattr(e, 'reason', None), TimeoutError):
             raise Failed('Hermes took too long.')
         raise Away('Hermes is not running on the PC.')
+
+
+LIMIT = re.compile(r'rate.?limit|usage.?limit|too many requests|quota|limit (?:was |is |has been )?(?:reached|exceeded)|\b429\b', re.I)
+REFUSED = 'ChatGPT is busy, or its allowance is used up for now.'
+
+
+def failed(text, said=''):
+    """What to raise when an answer is of no use."""
+    return TooMuch(REFUSED) if LIMIT.search(said) else Failed(text)
 
 
 def ask(config, job, step, text, photo=None, timeout=900):
@@ -169,7 +191,7 @@ def ask(config, job, step, text, photo=None, timeout=900):
     except (KeyError, IndexError, TypeError):
         raise Failed('Hermes sent an answer the helper does not understand.')
     if choice.get('finish_reason') in ('error', 'cancelled'):
-        raise Failed(f'Hermes stopped: {content[:200]}')
+        raise failed(f'Hermes stopped: {content[:200]}', str(content))
     return content if isinstance(content, str) else json.dumps(content)
 
 
@@ -180,9 +202,10 @@ def describe(config, job, photo):
         '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "material": "cotton|linen|wool|silk|denim|leather|suede|synthetic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
-    found = find_json(ask(config, job, 'describe', text, photo), 'category')
+    said = ask(config, job, 'describe', text, photo)
+    found = find_json(said, 'category')
     if not found:
-        raise Failed('Hermes could not describe this photo.')
+        raise failed('Hermes could not describe this photo.', said)
     return found
 
 
@@ -222,9 +245,10 @@ def dress(config, job, wish):
     text += '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
             '{"outfits": [{"items": [3, 12, 20], "why": "..."}]}'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo or list.'
-    found = find_json(ask(config, job, 'outfits', text, timeout=300), 'outfits')
+    said = ask(config, job, 'outfits', text, timeout=300)
+    found = find_json(said, 'outfits')
     if not found:
-        raise Failed('Hermes could not put an outfit together.')
+        raise failed('Hermes could not put an outfit together.', said)
     return found
 
 
@@ -234,9 +258,10 @@ def match(config, job, photo):
             '{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "colour": "white", "name": "White Oxford shirt"}, ' \
             '{"photos": [{"n": 3, "view": "front"}], "sure": true, "category": "shoes", "colour": "brown", "name": "Brown loafers"}]}'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
-    found = find_json(ask(config, job, 'match', text, photo, timeout=300), 'items')
+    said = ask(config, job, 'match', text, photo, timeout=300)
+    found = find_json(said, 'items')
     if not found:
-        raise Failed('Hermes could not compare the photos.')
+        raise failed('Hermes could not compare the photos.', said)
     return found
 
 
@@ -266,7 +291,7 @@ def draw(config, job, photo, path):
                 return check_picture(file.read_bytes())
         except OSError:
             pass
-    raise Failed(f'Hermes made no picture. It said: {content.strip()[:200] or "nothing"}')
+    raise failed(f'Hermes made no picture. It said: {content.strip()[:200] or "nothing"}', content)
 
 
 def picture_folders():
@@ -282,66 +307,121 @@ def check_picture(data):
     return data
 
 
+class Lane:
+    """How many jobs of one sort may run at once. Fewer after ChatGPT or Hermes said it is too much, then more again."""
+
+    def __init__(self, most, pause):
+        self.most, self.limit, self.running = most, most, 0
+        self.first_pause, self.pause, self.until, self.cut = pause, pause, 0, 0
+
+    def refused(self, began, too_much):
+        if began < self.cut:                       # one of many refused together, which count once
+            return
+        self.cut = time.time()
+        if too_much:
+            self.limit = max(1, self.limit // 2)
+        self.until = self.cut + self.pause
+        self.pause = min(self.pause * 2, LONGEST_PAUSE) if too_much else self.first_pause
+
+    def worked(self, began):
+        if began >= self.cut:
+            self.limit, self.pause = min(self.most, self.limit + 1), self.first_pause
+
+
 class Worker(threading.Thread):
-    """Does one job at a time, for as long as the helper runs."""
+    """Hands out the jobs for as long as the helper runs, many at once."""
 
     def __init__(self, config, jobs, pause=30):
         super().__init__(daemon=True)
-        self.config, self.jobs, self.pause, self.problem = config, jobs, pause, None
+        self.config, self.jobs, self.problem = config, jobs, None
+        self.lock, self.busy = threading.RLock(), set()
+        self.lanes = {False: Lane(config.get('quick_at_once', QUICK_AT_ONCE), pause),
+                      True: Lane(config.get('draw_at_once', DRAW_AT_ONCE), pause)}
 
     def run(self):
+        cleared = 0
         while True:
-            self.jobs.clear_old()
+            if time.time() - cleared > 3600:
+                self.jobs.clear_old()
+                cleared = time.time()
             self.jobs.wake.clear()
-            job = self.jobs.next()
-            if not job:
-                self.jobs.wake.wait(3600)
-                continue
-            try:
+            self.jobs.wake.wait(self.start_more())
+
+    def start_more(self):
+        """Starts what there is room for. Answers how many seconds to wait if nothing else happens."""
+        waiting, pause = self.jobs.waiting(), 3600
+        with self.lock:
+            for drawing, lane in self.lanes.items():
+                left = lane.until - time.time()
+                if left > 0:
+                    pause = min(pause, left)
+                    continue
+                for job in waiting:
+                    if lane.running >= lane.limit:
+                        break
+                    if is_drawing(job) == drawing and job['id'] not in self.busy:
+                        self.busy.add(job['id'])
+                        lane.running += 1
+                        threading.Thread(target=self.one, args=(job['id'], lane), daemon=True).start()
+        return pause
+
+    def one(self, id, lane):
+        began = time.time()
+        try:
+            job = self.jobs.get(id)                # it may have been deleted, or done, meanwhile
+            if job and job['state'] == 'queued':
                 self.do(job)
-                self.problem = None
-            except Away as e:
+                with self.lock:
+                    lane.worked(began)
+                    self.problem = None
+        except Away as e:
+            with self.lock:
+                if began >= lane.cut:
+                    log.info('waiting: %s', e)
                 self.problem = str(e)
-                self.jobs.update(job['id'], state='queued')
-                log.info('waiting: %s', e)
-                time.sleep(self.pause)
-            except Failed as e:
-                self.jobs.update(job['id'], state='failed', note=str(e))
-                log.info('%s failed: %s', job['kind'], e)
-            except Exception:
-                log.exception('unexpected problem')
-                self.jobs.update(job['id'], state='failed', note='The helper on the PC had a problem. Its log has the details.')
+                lane.refused(began, isinstance(e, TooMuch))
+            self.jobs.update(id, state='queued')
+        except Failed as e:
+            self.jobs.update(id, state='failed', note=str(e))
+            log.info('%s failed: %s', job['kind'], e)
+        except Exception:
+            log.exception('unexpected problem')
+            self.jobs.update(id, state='failed', note='The helper on the PC had a problem. Its log has the details.')
+        finally:
+            with self.lock:
+                self.busy.discard(id)
+                lane.running -= 1
+            self.jobs.wake.set()
 
     def do(self, job):
         if job['tries'] >= 3:
             raise Failed('This was interrupted three times.')
         job['tries'] += 1
         self.jobs.update(job['id'], state='working', tries=job['tries'])
-        path = self.jobs.photo(job['id'])
-        photo = path.read_bytes()
         began = time.time()
         try:
-            result = job.get('result')
-            if job['kind'] == 'outfits':
-                self.jobs.update(job['id'], result=dress(self.config, job, read_wish(photo)))
-                result = {}
-            elif job['kind'] in ('match', 'matchany'):
-                self.jobs.update(job['id'], result=match(self.config, job, photo))
-                result = {}
-            elif job['kind'] != 'flatlay' and not result:
-                result = describe(self.config, job, photo)
-                self.jobs.update(job['id'], result=result)           # the app can already use it
-            wanted = job['kind'] == 'flatlay' or (
-                job['kind'] == 'photo' and result.get('is_clothing') is not False and result.get('view') in ('front', 'back'))
-            if wanted:
+            path = self.jobs.photo(job['id'])
+            try:
+                photo = path.read_bytes()
+            except FileNotFoundError:              # cancelled just now
+                return self.jobs.delete(job['id'])
+            if is_drawing(job):
                 self.jobs.picture(job['id']).write_bytes(draw(self.config, job, photo, path))
-            self.jobs.update(job['id'], state='done', picture=wanted)
-        except Away:
-            self.jobs.update(job['id'], tries=job['tries'] - 1)      # not this photo's fault
+                self.jobs.update(job['id'], state='done', picture=True)
+            else:
+                result = (dress(self.config, job, read_wish(photo)) if job['kind'] == 'outfits' else
+                          match(self.config, job, photo) if job['kind'] in ('match', 'matchany') else
+                          describe(self.config, job, photo))
+                # The app can use this already. A flat-lay then waits for its turn, so that all photos are described first.
+                wanted = job['kind'] == 'photo' and result.get('is_clothing') is not False and result.get('view') in ('front', 'back')
+                self.jobs.update(job['id'], result=result, picture=False, **({'state': 'queued', 'tries': 0} if wanted else {'state': 'done'}))
+        except Away as e:
+            # Not this photo's fault. What ChatGPT refused is asked as a new request, or Hermes repeats its answer.
+            self.jobs.update(job['id'], tries=job['tries'] - 1, turn=job.get('turn', 0) + isinstance(e, TooMuch))
             raise
         if not self.jobs.get(job['id']):
             self.jobs.delete(job['id'])                              # cancelled while it was being made
-        log.info('%s done in %d s', job['kind'], time.time() - began)
+        log.info('%s %s in %d s', job['kind'], 'done' if is_drawing(job) or job['kind'] != 'photo' else 'described', time.time() - began)
 
 
 # --- the only thing the phone can reach -------------------------------------------------------------
@@ -438,6 +518,7 @@ def make_server(config, jobs, worker, port=PORT):
 class Server(ThreadingHTTPServer):
     # On Windows "reuse" would let a second helper start beside an old one, which then keeps answering.
     allow_reuse_address = os.name != 'nt'
+    request_queue_size = 64                        # the app sends several photos at once
 
 
 # --- commands ---------------------------------------------------------------------------------------

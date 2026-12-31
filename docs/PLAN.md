@@ -132,7 +132,10 @@ change. That is why step 5 is not optional.
 ### Automatic queue
 
 - Garments wait while offline, or while the PC is off. With the PC, the app only
-  has to be open to hand photos over and to collect results.
+  has to be open to hand photos over and to collect results. It does so six at a time,
+  photos the PC does not have yet first.
+- The PC describes up to 10 photos and makes up to 50 flat-lays at once, each in a lane of
+  its own. When Hermes or ChatGPT refuses, it halves the number, waits, and works its way up.
 - With an OpenAI key, they are processed one at a time while the app is open.
 - Phones pause web apps in the background. An interrupted flat-lay is not sent
   again by itself, because it may already have been charged. Details are.

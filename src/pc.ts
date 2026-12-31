@@ -43,7 +43,7 @@ async function whyNoAnswer(): Promise<string> {
   return 'The Host PC did not answer. Check that it is on, and that Tailscale is on here too.'
 }
 
-async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Response> {
+async function call(pc: Pc, path: string, init: RequestInit = {}, seconds = init.body ? 60 : 15): Promise<Response> {
   if (pretended() !== 'none') {
     await new Promise((r) => setTimeout(r, 1000))
     throw new PcError('away', await whyNoAnswer())
@@ -53,7 +53,7 @@ async function call(pc: Pc, path: string, init: RequestInit = {}): Promise<Respo
     res = await fetch(pc.url + path, {
       ...init,
       headers: { ...init.headers, authorization: `Bearer ${pc.code}` },
-      signal: AbortSignal.timeout(init.body ? 60_000 : 15_000),
+      signal: AbortSignal.timeout(seconds * 1000),
     })
   } catch {
     throw new PcError('away', await whyNoAnswer())
@@ -126,5 +126,5 @@ export async function status(pc: Pc, id: string): Promise<Status> {
   const now: Status = await (await call(pc, `/jobs/${id}`)).json()
   return { ...now, note: now.note && inPlainWords(now.note), problem: now.problem && inPlainWords(now.problem) }
 }
-export const picture = async (pc: Pc, id: string): Promise<Blob> => (await call(pc, `/jobs/${id}/picture`)).blob()
+export const picture = async (pc: Pc, id: string): Promise<Blob> => (await call(pc, `/jobs/${id}/picture`, {}, 60)).blob()
 export const forget = (pc: Pc, id: string) => call(pc, `/jobs/${id}`, { method: 'DELETE' }).catch(() => {})

@@ -14,6 +14,7 @@ import helper as h
 PNG = b'\x89PNG\r\n\x1a\n' + b'picture'
 JPEG = b'\xff\xd8\xff' + b'photo'
 asked, mode, keys = [], {'is': 'ok'}, {}
+lock, now, peak = threading.Lock(), {'draw': 0, 'quick': 0}, {'draw': 0, 'quick': 0}
 
 
 class Hermes(BaseHTTPRequestHandler):
@@ -30,12 +31,29 @@ class Hermes(BaseHTTPRequestHandler):
         # Like Hermes: a key names one request, and the same key with another request is refused.
         if keys.setdefault(self.headers['Idempotency-Key'], body) != body:
             return self.answer(409, {'error': {'message': 'admission_conflict', 'code': 'admission_conflict'}})
+        sort = 'draw' if 'image_generate' in text else 'quick'
+        with lock:
+            now[sort] += 1
+            peak[sort] = max(peak[sort], now[sort])
+            crowded = sum(now.values()) > mode.get('room', 1000)
+        try:
+            if crowded:
+                return self.answer(429, {'error': {'message': 'Too many concurrent runs'}})
+            time.sleep(mode.get('takes', {}).get(sort, 0))
+            self.do(text)
+        finally:
+            with lock:
+                now[sort] -= 1
+
+    def do(self, text):
         if mode['is'] == 'busy':
             return self.answer(503, {})
         if mode['is'] == 'key':
             return self.answer(401, {})
         if mode['is'] == 'words':
             say = 'Sorry, the image tool is not set up.'
+        elif mode['is'] == 'used up':
+            say = 'The picture could not be made: usage limit reached, resets at 07:23.'
         elif 'Items:' in text:
             say = 'Sure!\n```json\n{"outfits": [{"items": [1, 2, 3], "why": "Fits {the} theme."}]}\n```'
         elif 'numbered photos' in text:
@@ -58,6 +76,8 @@ class Hermes(BaseHTTPRequestHandler):
 large = Path(home) / 'cache' / 'generated' / 'images' / 'big one.png'
 large.parent.mkdir(parents=True); large.write_bytes(PNG + b'large')
 outside = Path(tempfile.mkdtemp()) / 'private.png'; outside.write_bytes(PNG + b'private')
+ThreadingHTTPServer.request_queue_size = 128
+h.LONGEST_PAUSE = 0.4
 fake = ThreadingHTTPServer(('127.0.0.1', 0), Hermes); threading.Thread(target=fake.serve_forever, daemon=True).start()
 config = {**h.load_config(), 'hermes_url': f'http://127.0.0.1:{fake.server_port}/v1', 'hermes_key': 'hermes-secret'}
 jobs = h.Jobs(h.DATA / 'jobs'); worker = h.Worker(config, jobs, pause=0.2)
@@ -105,7 +125,6 @@ until(a, 'done')
 test('returns the flat-lay', call('GET', f'/jobs/{a}/picture')[1] == PNG)
 flat = [x for x in asked if 'image_generate' in x[2]['messages'][0]['content'][0]['text']]
 test('sending twice makes one picture', len(flat) == 1)
-test('details go first', 'image_generate' not in asked[0][2]['messages'][0]['content'][0]['text'])
 test('gives Hermes the photo file, and its key', str(jobs.photo(a)) in flat[0][2]['messages'][0]['content'][0]['text'] and flat[0][0] == 'Bearer hermes-secret')
 call('DELETE', f'/jobs/{a}'); call('DELETE', f'/jobs/{b}')
 test('deletes photo and picture once collected', not list(jobs.folder.iterdir()))
@@ -135,7 +154,7 @@ for kind, ordered in (('match', True), ('matchany', False)):
          and not job['picture'] and len(asking) == 2 and ('order in which they were taken' in asking[0]['text']) == ordered)
     call('DELETE', f'/jobs/{m}')
 first = [{'id': k, 'kind': k, 'state': 'queued', 'added': i} for i, k in enumerate(('flatlay', 'photo', 'match', 'outfits'))]
-test('does first what someone is waiting for', h.Jobs.next(type('All', (), {'all': lambda self: first})())['kind'] == 'match')
+test('does first what someone is waiting for', [j['kind'] for j in h.Jobs.waiting(type('All', (), {'all': lambda self: first})())] == ['match', 'outfits', 'flatlay', 'photo'])
 h.PORT = server.server_port
 test('knows whether the helper that runs is this version', h.check(config) is True)
 import subprocess
@@ -157,7 +176,49 @@ mode['is'] = 'outside'; f = new(); call('PUT', f'/jobs/{f}?kind=flatlay', JPEG)
 test('never reads a file from anywhere else', until(f, 'failed', 'done')['state'] == 'failed')
 jobs.update(d, state='working')
 test('picks up work cut off by a restart', h.Jobs(jobs.folder).get(d)['state'] == 'queued')
+
+# --- many at once
+mode.update({'is': 'ok', 'view': 'front', 'takes': {'draw': 0.6, 'quick': 0.05}})
+def batch(n, kind='photo'):
+    ids = [new() for _ in range(n)]
+    for i in ids: call('PUT', f'/jobs/{i}?kind={kind}', JPEG)
+    return ids
+def states(ids): return [json.loads(call('GET', f'/jobs/{i}')[1]) for i in ids]
+def all_done(ids, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        found = states(ids)
+        if all(j['state'] in ('done', 'failed') for j in found): return [j['state'] for j in found] == ['done'] * len(ids)
+        time.sleep(0.1)
+    return False
+for x in list(jobs.folder.iterdir()): x.unlink()
+peak.update(draw=0, quick=0); before = len(asked); many = batch(70)
+until(many[-1], 'queued', 'working')
+end = time.time() + 5
+while now['draw'] < 50 and time.time() < end: time.sleep(0.01)
+quick = new(); began = time.time(); call('PUT', f'/jobs/{quick}?kind=outfits', wish()); until(quick, 'done'); quick = time.time() - began
+test('does not keep quick requests waiting for flat-lays', quick < 0.5 and now['draw'] > 0)
+test('makes 70 flat-lays, 50 at once', all_done(many) and peak['draw'] == 50 and 1 < peak['quick'] <= 10)
+test('describes and draws each photo once', len(asked) - before == 141 and all(call('GET', f'/jobs/{i}/picture')[1] == PNG for i in many))
+for i in many: call('DELETE', f'/jobs/{i}')
+
+mode.update({'room': 8, 'takes': {'draw': 0.1, 'quick': 0.02}}); lane = worker.lanes[True]
+many = batch(40, 'flatlay'); ok = all_done(many)
+test('does fewer at a time when it is refused, and loses nothing', ok and lane.limit < 50)
+mode['room'] = 1000; low = lane.limit; many = batch(60, 'flatlay')
+test('then works its way up again', all_done(many) and lane.limit == 50)
+
+mode['is'] = 'used up'; mode['takes'] = {}; many = batch(12, 'flatlay'); time.sleep(1.5)
+job = states(many)[0]; count = len(asked)
+test('waits when the allowance is used up, and says so', all(j['state'] in ('queued', 'working') for j in states(many)) and 'allowance' in (worker.problem or '') and lane.limit == 1)
+time.sleep(1); test('then asks only now and then', len(asked) - count <= 4)
 mode['is'] = 'ok'
+test('carries on once there is allowance again', all_done(many) and worker.problem is None)
+test('asks anew after a refusal', len(keys) == len({k for _, k, _ in asked}) and any('-1-' in k for k in keys))
+lane.limit = 50; mode['is'] = 'busy'; many = batch(5, 'flatlay'); time.sleep(0.6)
+test('does not slow down only because Hermes is starting', lane.limit == 50)
+mode['is'] = 'ok'; test('and goes on when it has', all_done(many))
+
 os.environ['WARDROBE_HERMES_KEY'] = 'studio'
 h.find(config, 'image-studio', ['1', str(fake.server_port)], seconds=5)
 test('remembers the agent, so that an update need not ask', h.load_config().get('agent') == 'image-studio')

@@ -64,6 +64,20 @@ The finance app is not touched. Its Funnel stays on port 443.
   finance app. Use `setup.ps1 -Remove`, which closes only this.
 - Photos leave the PC for whichever image service Hermes is set to use.
 
+## Many photos at once
+
+The helper describes up to 10 photos and makes up to 50 flat-lays at the same time. Hermes
+must allow both together, and allows 10 unless told otherwise:
+
+```powershell
+hermes config set gateway.api_server.max_concurrent_runs 60
+```
+
+If Hermes allows less, or ChatGPT refuses, nothing is lost: the helper does fewer at a time
+and tries again. To change the numbers, add `"draw_at_once"` or `"quick_at_once"` to the
+helper's `config.json` and restart it. `hermes -p <agent> usage` shows how much of the
+ChatGPT allowance is left.
+
 ## If something is wrong
 
 ```powershell

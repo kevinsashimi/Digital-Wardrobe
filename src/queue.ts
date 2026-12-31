@@ -94,8 +94,12 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
 async function useFlatlay({ g, p }: Task, made: Blob) {
   const now = await db.garments.get(g.id)
   if (!now || now.deleted || !now.pictures.some((x) => x.full === p.full)) return
-  await proposeFlatlay(g.id, made, p.full)
+  // One after another: a phone has little memory for large pictures.
+  const mine = storing.then(() => proposeFlatlay(g.id, made, p.full))
+  storing = mine.catch(() => {})
+  await mine
 }
+let storing: Promise<void> = Promise.resolve()
 
 // --- With an OpenAI key --------------------------------------------------------------------------
 
@@ -218,7 +222,9 @@ async function workWithPc() {
     if (!open.length) return setPcProblem(null)
     let problem: string | null = null
     try {
-      for (const t of open) problem = (await advance(pc, t)) ?? problem
+      // What the PC does not have yet goes first. Once it is there, the app may be closed.
+      open.sort((a, b) => Number(b.job.state === 'queued') - Number(a.job.state === 'queued'))
+      await several(open, async (t) => void (problem = (await advance(pc, t)) ?? problem))
     } catch (e) {
       if (!(e instanceof PcError)) throw e
       if (e.kind === 'code') for (const k of ['details', 'flatlay'] as const) await pause(k, e.message)
@@ -228,6 +234,18 @@ async function workWithPc() {
     if (document.visibilityState !== 'visible') return
     await wait(4000)
   }
+}
+
+const AT_ONCE = 6
+/** Does this for all of them, a few at a time. After an error no more are started, and it is passed on at the end. */
+async function several<T>(all: T[], work: (one: T) => Promise<void>) {
+  let next = 0
+  const errors: unknown[] = []
+  const lane = async () => {
+    while (next < all.length && !errors.length) await work(all[next++]).catch((e) => void errors.push(e))
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, lane))
+  if (errors.length) throw errors[0]
 }
 
 /** Moves one piece of work a step on. Answers with what is holding the PC up, if anything. */

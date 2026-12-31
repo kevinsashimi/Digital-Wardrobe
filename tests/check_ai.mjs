@@ -632,6 +632,54 @@ const checks = [
     await page.evaluate(() => dispatchEvent(new Event('online')))
     await page.getByText('1 flat-lay to check').waitFor()
   }],
+  ['AI by PC: hands over and collects many photos, several at once, also when the connection breaks off', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    // How many requests are under way, and photos before anything else
+    let now = 0, peak = 0, cut = 0
+    const order = []
+    await box.context.route('https://home-pc.example.ts.net:8443/jobs/**', async (route) => {
+      const method = route.request().method()
+      peak = Math.max(peak, ++now)
+      if (method !== 'DELETE') order.push(method)
+      await wait(150)
+      now--
+      // The tenth photo is lost on the way
+      if (method === 'PUT' && ++cut === 10) return route.abort()
+      return route.fallback()
+    })
+    await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(60, 80)
+      canvas.getContext('2d').fillRect(10, 10, 40, 60)
+      const blob = await canvas.convertToBlob({ type: 'image/jpeg' })
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction(['garments', 'images'], 'readwrite')
+      for (let i = 0; i < 24; i++) {
+        t.objectStore('images').put({ id: `mf${i}`, blob })
+        t.objectStore('images').put({ id: `mt${i}`, blob })
+        t.objectStore('garments').put({ id: `m${i}`, name: '', brand: '', category: null, type: null, colours: [], pattern: null, warmth: null, occasions: [], rain: false, condition: null, tags: [], pictures: [{ full: `mf${i}`, thumb: `mt${i}`, view: null, job: { kind: 'photo', fill: true, state: 'queued' } }], pending: [], arranged: false, asked: true, edited: [], favourite: false, created: 100 - i, updated: 1, deleted: null })
+      }
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    })
+    await page.reload()
+    for (let i = 0; i < 300 && new Set(pc.sent).size < 24; i++) await wait(100)
+    assert.equal(new Set(pc.sent).size, 24, 'all photos arrive')
+    assert(pc.sent.length <= 24, 'and each once')
+    assert(peak > 3 && peak <= 6, `at once: ${peak}`)
+    assert(!order.slice(0, 10).includes('GET'), 'photos go first')
+    pc.finish = true
+    await page.getByText('24 flat-lays to check').waitFor({ timeout: 30000 })
+    const items = await page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      return new Promise((r) => (db.transaction('garments').objectStore('garments').getAll().onsuccess = (e) => r(e.target.result.map((g) => [g.name, g.category, g.pending.length, g.pictures[0].job]))))
+    })
+    assert(items.length === 24 && items.every(([name, category, fresh, job]) => name && category === 'tops' && fresh === 1 && !job), JSON.stringify(items.slice(0, 3)))
+    for (let i = 0; i < 50 && pc.jobs.size; i++) await wait(100)
+    assert.equal(pc.jobs.size, 0, 'nothing stays on the PC')
+  }],
   ['AI by PC: waits while the PC is off, without sending twice', async (box) => {
     const pc = await standInPc(box)
     const page = await paired(box)

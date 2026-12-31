@@ -49,7 +49,7 @@ npm run check:helper     # the PC helper on its own
 | `src/labels.ts` | The occasions of outfits |
 | `src/matching.ts`, `src/pairs.ts`, `src/taken.ts` | Finds out which of many new photos show the same item |
 | `src/search.ts` | Finds items and outfits by any words |
-| `src/queue.ts` | Does the waiting AI work, one item at a time |
+| `src/queue.ts` | Does the waiting AI work: several items at once with the PC, one at a time with a key |
 | `src/sw.ts` | Offline use, and pictures shared in from other apps |
 | `src/*.tsx` | The screens |
 | `.github/workflows/publish.yml` | Publishes both versions on every push |

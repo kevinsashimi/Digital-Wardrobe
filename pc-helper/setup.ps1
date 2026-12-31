@@ -152,7 +152,9 @@ $link.WorkingDirectory = $PSScriptRoot
 $link.Description      = 'Wardrobe helper: passes garment photos to Hermes'
 $link.Save()
 Stop-Helper
-Start-Process -FilePath $pythonw -ArgumentList ('"' + $helper + '"'), 'run' -WorkingDirectory $PSScriptRoot
+# As Windows does when signing in, so that the helper does not end together with whatever ran this.
+explorer.exe $shortcut
+Start-Sleep -Seconds 3
 Write-Host '   Started, and it will start each time you sign in to Windows.'
 
 # --- 3. Tailscale ---------------------------------------------------------------------------------------
