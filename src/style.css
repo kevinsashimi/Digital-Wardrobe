@@ -227,7 +227,8 @@ figcaption { margin-top: 6px; color: var(--mute); }
 
 /* One item, laid out like a page in a shop */
 .item { padding: 0 0 calc(40px + var(--nav-low) + env(safe-area-inset-bottom)); }
-.item-top { position: sticky; z-index: 5; top: calc(10px + var(--nav-top) + var(--clock)); height: 0; display: flex; justify-content: space-between; padding-inline: 12px; pointer-events: none; }
+/* On the photo, and away with it */
+.item-top { position: relative; z-index: 5; top: calc(10px + var(--clock)); height: 0; display: flex; justify-content: space-between; padding-inline: 12px; pointer-events: none; }
 .round { pointer-events: auto; flex: none; width: 46px; height: 46px; margin-top: 10px; display: grid; place-items: center; border-radius: 50%; background: #14213ab8; color: #fff; }
 .round svg { width: 25px; }
 .round svg:not(.heart) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -265,14 +266,14 @@ figcaption { margin-top: 6px; color: var(--mute); }
   .item { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; padding-inline: 28px; }
   /* Here the photo starts below the top of the screen, and the buttons move down with it. */
   .item { --top: calc(20px + var(--clock)); }
-  .item-top { grid-column: 1; grid-row: 1; margin-top: var(--top); padding-inline: 14px; }
+  .item-top { top: 0; grid-column: 1; grid-row: 1; margin-top: var(--top); padding-inline: 14px; }
   .item-top .round { margin-top: 14px; }
   .item { grid-template-rows: auto auto 1fr; }
   .gallery, .review { grid-column: 1; grid-row: 1; padding-top: var(--top); }
   .about { grid-column: 1; grid-row: 2; padding-inline: 0; }
   .more-facts { grid-row: 3; }
   .wear { grid-column: 2; grid-row: 1 / 4; padding-top: var(--top); }
-  .item:has(.review) .item-top { margin-top: 0; padding-inline: 0; }
+  .item:has(.review) .item-top { top: 10px; margin-top: 0; padding-inline: 0; }
   .review { padding: calc(74px + var(--clock)) 0 0; }
   .item:has(.review) .item-top .round { margin-top: 10px; }
   .gallery-frame { border-radius: 10px; overflow: hidden; }

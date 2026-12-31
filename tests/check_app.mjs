@@ -1829,6 +1829,15 @@ try {
       })
       assert(top >= 12 && top <= clock + 24 && left >= 12 && right >= 12, `at ${w} with ${clock}: ${top} ${left} ${right}`)
       assert(y >= clock + 10, `at ${w}: under the clock`)
+      // They stay on the photo, and leave with it.
+      const moved = await page.evaluate(() => {
+        document.querySelector('.item').style.minHeight = '3000px'
+        const at = () => ['.gallery-frame', '.item-top .round'].map((s) => document.querySelector(s).getBoundingClientRect().top)
+        const before = at()
+        scrollTo({ top: 400, behavior: 'instant' })
+        return at().map((y, i) => Math.round(before[i] - y))
+      })
+      assert.deepEqual(moved, [400, 400], `at ${w}: moves with the photo`)
     }
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} })
   })
