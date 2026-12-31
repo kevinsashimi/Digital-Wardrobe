@@ -196,6 +196,7 @@ export async function matchPhotos(picture: Blob, count: number, ordered: boolean
     photos: { type: 'array', items: object({ n: { type: 'integer' }, view: { type: 'string', enum: ['front', 'back', 'other'] } }) },
     sure: { type: 'boolean' },
     category: { type: 'string', enum: keys(CATEGORIES) },
+    colour: { type: 'string', enum: keys(COLOURS) },
     name: { type: 'string' },
   })
   const body = await ask(

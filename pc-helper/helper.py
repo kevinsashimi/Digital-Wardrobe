@@ -229,8 +229,8 @@ def dress(config, job, wish):
 def match(config, job, photo):
     text = PROMPTS['match'] + ('\n' + PROMPTS['matchInOrder'] if job['kind'] == 'match' else '')
     text += '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
-            '{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "name": "White Oxford shirt"}, ' \
-            '{"photos": [{"n": 3, "view": "front"}], "sure": true, "category": "shoes", "name": "Brown loafers"}]}'
+            '{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "colour": "white", "name": "White Oxford shirt"}, ' \
+            '{"photos": [{"n": 3, "view": "front"}], "sure": true, "category": "shoes", "colour": "brown", "name": "Brown loafers"}]}'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
     found = find_json(ask(config, job, 'match', text, photo, timeout=300), 'items')
     if not found:

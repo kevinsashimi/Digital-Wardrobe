@@ -4,7 +4,7 @@ import { MOST, alone, firstParts, likeness, matchesOf, moreParts, readPairs, tog
 import { cameraTime, inOrderTaken } from '../src/taken.ts'
 
 const check = async (name, work) => (await work(), console.log(`OK    ${name}`))
-const item = (ns, more = {}) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category: 'tops', name: 'navy tee', ...more })
+const item = (ns, more = {}) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category: 'tops', colour: 'navy', name: 'navy tee', ...more })
 
 /** The start of a JPEG with a camera's note */
 function jpeg(time, { little = true, other = false } = {}) {
@@ -58,6 +58,15 @@ await check('puts every photo in exactly one item, whatever the answer', () => {
   assert(!read([item([[1, 'front'], [2, 'front']])])[0].sure, 'two fronts are doubtful')
   assert(read([item([[1, 'front'], [2, 'back']]), item([[2, 'back'], [3, 'front']])]).slice(0, 2).every((f) => !f.sure), 'so is one that was given away twice')
   for (const bad of [null, {}, { items: 'x' }, { items: [] }, { items: [{ photos: [99] }] }]) assert.equal(readPairs(bad, [1, 2]), null)
+})
+await check('asks where another item looks alike, unless the photos were taken one after the other', () => {
+  const tee = (ns, colour, name) => item(ns, { colour, name })
+  const sure = (...items) => readPairs({ items }, [0, 1, 2, 3, 4, 5]).slice(0, items.length).map((f) => f.sure)
+  const far = [[1, 'front'], [4, 'back']]
+  assert.deepEqual(sure(tee(far, 'black', 'Black tee'), tee([[2, 'front'], [3, 'back']], 'navy', 'Wave print T-shirt')), [false, true])
+  assert.deepEqual(sure(tee(far, 'black', 'Black tee'), tee([[2, 'front'], [3, 'back']], 'white', 'White tee')), [true, true], 'nothing resembles it')
+  assert.deepEqual(sure(tee(far, 'black', 'Black tee'), tee([[2, 'front']], 'black', 'Black hoodie')), [true, true])
+  assert.deepEqual(sure(tee(far, undefined, 'Black tee')), [false], 'an answer without a colour')
 })
 await check('looks once more at those without a partner, by kind', () => {
   const parts = firstParts(80)

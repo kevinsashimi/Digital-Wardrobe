@@ -1,5 +1,5 @@
 // Which photos show the same item: what is asked of the AI for many photos, and what its answers mean.
-import { CATEGORIES, VIEWS, nameCase, type Category, type View } from './model.ts'
+import { CATEGORIES, VIEWS, nameCase, type Category, type Colour, type View } from './model.ts'
 
 /** What the AI is asked about in one go: the places of some photos, and whether their order says something */
 export interface Part {
@@ -36,12 +36,18 @@ const split = (photos: number[], ordered: boolean): Part[] => {
 }
 export const firstParts = (count: number) => split(Array.from({ length: count }, (_, i) => i), true)
 
+/** Colours that a photo in poor light can turn into each other */
+const NEAR: Colour[][] = [['white', 'cream', 'beige', 'lightblue', 'grey'], ['black', 'navy', 'grey', 'brown'], ['navy', 'blue', 'lightblue'], ['red', 'burgundy', 'pink'], ['green', 'olive'], ['beige', 'brown', 'olive']]
+const alikeColour = (a: string, b: string) => a === b || NEAR.some((g) => g.includes(a as Colour) && g.includes(b as Colour))
+const kindOf = (name: string) => (name.toLowerCase().split(' ').at(-1) ?? '').replace(/^(tee|t-?shirt|top)$/, 'tee')
+
 /** Takes the answer for a part. Whatever it says, every photo ends up in exactly one item. */
 export function readPairs(answer: unknown, photos: number[]): Found[] | null {
   const items = (answer as { items?: unknown })?.items
   if (!Array.isArray(items)) return null
   const left = new Set(photos)
   const out: Found[] = []
+  const colours = new Map<Found, string>()
   for (const item of items) {
     const taken: number[] = []
     const views: (View | null)[] = []
@@ -60,16 +66,26 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
     }
     if (!taken.length) continue
     const crowded = (['front', 'back'] as const).some((v) => views.filter((x) => x === v).length > 1)
-    out.push({
+    const made: Found = {
       photos: taken,
       views,
       sure: item.sure !== false && !twice && !crowded,
       category: Object.hasOwn(CATEGORIES, String(item.category)) ? (item.category as Category) : null,
       name: nameCase(String(item.name ?? '').trim().slice(0, 60)),
-    })
+    }
+    out.push(made)
+    colours.set(made, String(item.colour ?? ''))
   }
   // An answer about none of the photos is not an answer.
   if (!out.length) return null
+  // The AI can be certain and wrong where two items look alike from behind. Only photos taken one after the other,
+  // or items that nothing else resembles, go without a question.
+  for (const f of out) {
+    const places = [...f.photos].sort((a, b) => a - b)
+    if (places.length < 2 || places.at(-1)! - places[0] < places.length) continue
+    const colour = colours.get(f)
+    if (!colour || out.some((o) => o !== f && o.category === f.category && kindOf(o.name) === kindOf(f.name) && alikeColour(colours.get(o)!, colour))) f.sure = false
+  }
   for (const p of left) out.push({ photos: [p], views: [null], sure: false, category: null, name: '' })
   return out
 }
