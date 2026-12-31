@@ -134,12 +134,12 @@ const drop = (p: Picture) => db.images.bulkDelete([p.full, p.thumb])
 const photo = (p: Picture, job: Job | null, mine = false): ItemPicture => ({ ...p, flat: false, view: mine ? 'worn' : null, of: null, mine, job })
 
 /** Saves the photo first. Anything asked of the AI is done later, when there is a connection. */
-export async function addGarment(file: Blob, kind: Job['kind'] | null = null): Promise<string> {
+export async function addGarment(file: Blob, kind: Job['kind'] | null = null, wish?: Garment['wish']): Promise<string> {
   const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
   const now = Date.now()
   const id = crypto.randomUUID()
   await inBoth(async () => {
-    await db.garments.add(empty(id, now, [photo(await save(made), kind && { kind, state: 'queued', fill: true })]))
+    await db.garments.add({ ...empty(id, now, [photo(await save(made), kind && { kind, state: 'queued', fill: true })]), ...(wish && { wish }) })
   })
   return id
 }
@@ -354,7 +354,7 @@ export async function askForMissing() {
 /** Has the AI look at the clothes again. What the owner has set stays, and so do names. */
 export const lookAgain = () =>
   db.garments.toCollection().modify((g) => {
-    const p = toRenew(g)
+    const p = g.wish ? undefined : toRenew(g)
     if (p) p.job = { kind: 'details', fill: true, renew: true, state: 'queued' }
   })
 
@@ -452,4 +452,34 @@ export const deleteGarment = (id: string) =>
     await db.garments.update(id, { pictures: [], pending: [], deleted: now, updated: now })
   })
 
-export const liveGarments = () => db.garments.filter((g) => !g.deleted).toArray()
+/** What the owner has. Everything but the wishlist works with these. */
+export const liveGarments = () => db.garments.filter((g) => !g.deleted && !g.wish).toArray()
+
+// --- Wishlist ---
+
+export const liveWishes = async () => (await db.garments.filter((g) => !g.deleted && !!g.wish).toArray()).sort((a, b) => b.created - a.created)
+export const keepWish = (id: string) =>
+  change(id, (g) => {
+    g.wish = 'kept'
+  })
+export const setPrice = (id: string, price: number | null) =>
+  change(id, (g) => {
+    if (price) g.price = price
+    else delete g.price
+  })
+/** It was bought, or was the owner's all along. With `draw` it gets a flat-lay, like any new item. */
+export const nowMine = (id: string, draw: boolean) =>
+  change(id, (g) => {
+    delete g.wish
+    g.created = Date.now()
+    const p = mainPhoto(g)
+    if (draw && p && !p.job && !g.pictures.some((x) => x.flat))
+      if (p.view === 'front' || p.view === 'back') p.job = { kind: 'flatlay', state: 'queued', fill: false }
+      else if (!p.view) p.job = { kind: 'photo', state: 'queued', fill: false }
+  })
+/** Added as an item, but not bought yet. A flat-lay that was only ordered is called off. */
+export const notMine = (id: string) =>
+  change(id, (g) => {
+    g.wish = 'kept'
+    for (const p of g.pictures) if (p.job && !p.job.fill) p.job = null
+  })

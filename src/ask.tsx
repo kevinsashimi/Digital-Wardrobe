@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useRef, useSyncExternalStore } from 'react'
 
 export interface Question {
   title: string
@@ -18,6 +18,8 @@ export interface Option<T extends string> {
   danger?: boolean
   /** The one most people want */
   main?: boolean
+  /** A heading above it, for the first of a group */
+  under?: string
 }
 interface Choice {
   title?: string
@@ -86,10 +88,13 @@ export function AskWindow() {
         <div>
           {q.title && <h2 id="ask-title">{q.title}</h2>}
           {q.options.map((o) => (
-            <button key={o.value} className={o.danger ? 'danger' : o.main ? 'main' : ''} onClick={() => answer(o.value)}>
-              {o.label}
-              {o.text && <small>{o.text}</small>}
-            </button>
+            <Fragment key={o.value}>
+              {o.under && <h3>{o.under}</h3>}
+              <button className={o.danger ? 'danger' : o.main ? 'main' : ''} onClick={() => answer(o.value)}>
+                {o.label}
+                {o.text && <small>{o.text}</small>}
+              </button>
+            </Fragment>
           ))}
           <button className="menu-no" onClick={() => answer(null)}>
             {q.no ?? 'Cancel'}

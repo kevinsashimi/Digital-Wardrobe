@@ -93,7 +93,7 @@ export function missingText(idea: Idea): string | null {
 }
 
 /** Ideas side by side, to swipe through */
-export function Reel({ ref, ideas, at, onAt, fixed, fresh, onSwap }: { ref: RefObject<HTMLDivElement | null>; ideas: Idea[]; at: number; onAt: (i: number) => void; fixed?: string; fresh?: string; onSwap: (i: number, out: Garment) => void }) {
+export function Reel({ ref, ideas, at, onAt, fixed, fresh, onSwap }: { ref: RefObject<HTMLDivElement | null>; ideas: Idea[]; at: number; onAt: (i: number) => void; fixed?: string; fresh?: string; /** Without it they can only be looked at. */ onSwap?: (i: number, out: Garment) => void }) {
   const show = (i: number) => ref.current?.children[i]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
   return (
     <>
@@ -110,7 +110,7 @@ export function Reel({ ref, ideas, at, onAt, fixed, fresh, onSwap }: { ref: RefO
         >
           {ideas.map((o, i) => (
             <div key={i}>
-              <Board items={o.items} fixed={fixed} fresh={i === at ? fresh : undefined} onSwap={(x) => onSwap(i, x)} />
+              <Board items={o.items} fixed={fixed} fresh={i === at ? fresh : undefined} onSwap={onSwap && ((x) => onSwap(i, x))} />
               <p className="why">
                 <Dots items={o.items} />
                 <span>

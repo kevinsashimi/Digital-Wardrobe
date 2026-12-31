@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { ask } from './ask'
-import { db, deleteGarment, proposeFlatlay, saveEdits, type Editable, type Edits } from './db'
+import { db, deleteGarment, liveOutfits, liveWorn, notMine, proposeFlatlay, saveEdits, type Editable, type Edits } from './db'
 import { Details } from './Details'
 import { hasAi, useDevice } from './device'
 import { ItemWork } from './ItemWork'
 import { DETAILS, isFilling, mainPhoto, tagKey, title, type Garment } from './model'
 import { PhotoEditor } from './PhotoEditor'
 import { FLATLAY_PROMPT } from './prompt'
-import { back, leaveItem } from './router'
+import { back, goInstead, leaveItem } from './router'
+import { isSample } from './samples'
 import { useStored } from './store'
 import { keep, kept, useUnsaved } from './unsaved'
 import { Bar, PickPhotos, explain } from './ui'
@@ -45,7 +46,8 @@ export function EditScreen({ g }: { g: Garment }) {
   const saveTags = (work: (names: string[]) => string[]) => setEdits((before) => ({ ...before, tags: work(before.tags ?? g.tags) }))
 
   const left = useRef(false)
-  const leave = () => back(`garment/${g.id}`)
+  const page = `${g.wish ? 'check' : 'garment'}/${g.id}`
+  const leave = () => back(page)
   async function store(): Promise<boolean> {
     const { type, ...rest } = real
     try {
@@ -75,6 +77,16 @@ export function EditScreen({ g }: { g: Garment }) {
     settle()
     leave()
   }
+  async function wish() {
+    const outfits = (await liveOutfits()).filter((o) => o.items.includes(g.id)).length
+    const worn = (await liveWorn()).some((w) => w.items.includes(g.id))
+    const where = [outfits && (outfits === 1 ? '1 outfit' : `${outfits} outfits`), worn && 'your diary'].filter(Boolean).join(' and ')
+    if (where && !(await ask({ title: 'Move it to your wishlist?', text: `It is in ${where}. It is not shown there until you say that you bought it.`, yes: 'Move' }))) return
+    if (!(await store())) return
+    settle()
+    await notMine(g.id)
+    goInstead(`check/${g.id}`)
+  }
   return (
     <>
       <Bar title="Edit" onBack={leave}>
@@ -85,7 +97,7 @@ export function EditScreen({ g }: { g: Garment }) {
       <main className="edit">
         <section className="edit-side">
           <PhotoEditor g={g} />
-          <FlatlayTools g={g} />
+          {!g.wish && <FlatlayTools g={g} />}
         </section>
         <section className="details">
           {returned && changed && (
@@ -111,6 +123,14 @@ export function EditScreen({ g }: { g: Garment }) {
           </label>
           <Details g={now} save={save} saveTags={saveTags} />
           <p className="saved">Tap Done to save these details. Pictures are saved straight away.</p>
+          {!g.wish && !isSample(g.id) && (
+            <div className="stack">
+              <button className="btn" onClick={wish}>
+                Move to Wishlist
+              </button>
+              <p className="saved">For something you have not bought yet.</p>
+            </div>
+          )}
           <button
             className="btn danger"
             onClick={async () => {

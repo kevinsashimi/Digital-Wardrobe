@@ -44,6 +44,7 @@ npm run check:helper     # the PC helper on its own
 | `src/misfiled.ts` | Notices a name that does not fit the category |
 | `src/worn.ts`, `src/chosenday.ts` | What was worn when, and what follows from it for suggestions |
 | `src/taste.ts`, `src/Profile.tsx` | The owner's profile, and what suits them |
+| `src/buying.ts`, `src/Check.tsx`, `src/Wishlist.tsx` | Whether something new would earn its place, and the wishlist |
 | `src/Finding.tsx` | Choosing items from a grid with a search |
 | `src/labels.ts` | The occasions of outfits |
 | `src/matching.ts`, `src/pairs.ts`, `src/taken.ts` | Finds out which of many new photos show the same item |

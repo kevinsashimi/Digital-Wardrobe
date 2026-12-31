@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { backupDue } from './backup'
 import { addPhotos, useAdding } from './adding'
-import { liveGarments } from './db'
+import { liveGarments, liveWishes } from './db'
 import {
   CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
   type Category, type Colour, type Condition, type Garment, type Material, type Occasion,
@@ -19,6 +19,7 @@ import { finds, wordsOf } from './search'
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 import { useHistory } from './Wearing'
+import { Halves } from './Wishlist'
 import { notWornLately, type History } from './worn'
 
 interface View {
@@ -73,6 +74,7 @@ export function WardrobeScreen() {
   const pcProblem = usePcProblem()
   const due = useStored(backupDue)
   const batches = useStored(liveBatches)
+  const wishes = useStored(liveWishes)
   const history = useHistory()
   const tags = useTags()?.filter((t) => t.count > 0)
   const [picked, setView] = useState(lastView)
@@ -162,6 +164,7 @@ export function WardrobeScreen() {
       </Bar>
       {!all.length ? (
         <main className="empty">
+          {!!wishes?.length && <Halves on="items" items={0} all={wishes} />}
           <Rail />
           {waiting}
           <h2>Start with a few clothes</h2>
@@ -172,6 +175,7 @@ export function WardrobeScreen() {
         </main>
       ) : (
         <main className="wardrobe">
+          <Halves on="items" items={all.length} all={wishes} />
           <Find label="Search your wardrobe" value={view.find} onChange={(find) => change({ find })} />
           <nav className="tabs" aria-label="Category">
             {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (

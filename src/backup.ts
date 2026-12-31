@@ -13,8 +13,8 @@ import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile
-const FORMAT = 12
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist
+const FORMAT = 13
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const imageName = (id: string) => `images/${id}.jpg`
@@ -29,7 +29,8 @@ export const backupName = () => {
 /** Settings of this device, the connection to the PC and any key included, are deliberately left out. */
 export async function makeBackup(onProgress: (text: string) => void): Promise<Blob> {
   // Sample items stay out of it, and so do outfits made only of them.
-  const garments = (await db.garments.toArray()).filter((g) => !isSample(g.id)).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
+  // What is still being checked is not on the wishlist yet.
+  const garments = (await db.garments.toArray()).filter((g) => !isSample(g.id) && (g.wish !== 'checking' || g.deleted)).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
   const ids = garments.flatMap(imageIds)
   const outfits = (await db.outfits.toArray())
     .filter((o) => !o.items.length || !o.items.every(isSample))
@@ -43,7 +44,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
     [
       {
         name: 'manifest.json',
-        read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted).length }),
+        read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted && !g.wish).length }),
       },
       { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits, apart, worn, profile: (await db.profile.get('me')) ?? null }) },
       ...ids.map((id) => ({
@@ -98,7 +99,7 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   const outfits = data.outfits === undefined ? [] : Array.isArray(data.outfits) ? data.outfits.map(checkedOutfit) : damaged()
   const apart = data.apart === undefined ? [] : Array.isArray(data.apart) ? data.apart.map(checkedPair) : damaged()
   const worn = data.worn === undefined ? [] : Array.isArray(data.worn) ? data.worn.map(checkedWorn) : damaged()
-  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted).length, garments, tags, outfits, apart, worn, profile: data.profile === undefined ? undefined : readProfile(data.profile), files }
+  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted && !g.wish).length, garments, tags, outfits, apart, worn, profile: data.profile === undefined ? undefined : readProfile(data.profile), files }
 }
 
 /** Tags, each once and as the app would have written them */
@@ -187,6 +188,8 @@ function checked(x: any): Garment {
     ...(one<Category>(x.rightly, CATEGORIES) && { rightly: x.rightly as Category }),
     edited: Array.isArray(x.edited) ? DETAILS.filter((d: Detail) => x.edited.includes(d)) : [],
     favourite: x.favourite === true,
+    ...(x.wish === 'kept' && { wish: 'kept' as const }),
+    ...(typeof x.price === 'number' && x.price > 0 && x.price < 1e7 && { price: x.price }),
     created: time(x.created),
     updated: time(x.updated),
     deleted: x.deleted == null ? null : time(x.deleted),
@@ -203,6 +206,8 @@ export interface Outcome {
   /** Entries of the diary that are new or different now */
   diary: number
   profile: boolean
+  /** Things on the wishlist that are new or different now */
+  wishes: number
 }
 
 /**
@@ -233,8 +238,9 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       await db.images.bulkPut(rows)
     }
     return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.batches, db.profile], async () => {
-      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0, profile: false }
-      const alive = (g?: Garment) => !!g && !g.deleted
+      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0, profile: false, wishes: 0 }
+      const alive = (g?: Garment) => !!g && !g.deleted && !g.wish
+      const wished = (g?: Garment) => !!g && !g.deleted && g.wish === 'kept'
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
       const next = how === 'replace' ? new Map<string, Garment>() : new Map(now)
       for (const g of b.garments) {
@@ -244,12 +250,17 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       }
       for (const [id, g] of next) {
         const old = now.get(id)
+        if (wished(g) || wished(old)) out.wishes += g.updated !== old?.updated ? 1 : 0
         if (!alive(g)) out.removed += alive(old) ? 1 : 0
         else if (!alive(old)) out.added++
         else if (g !== old && g.updated !== old!.updated) out.changed++
         else out.kept++
       }
-      for (const [id, g] of now) if (!next.has(id) && alive(g)) out.removed++
+      for (const [id, g] of now)
+        if (!next.has(id)) {
+          if (alive(g)) out.removed++
+          if (wished(g)) out.wishes++
+        }
       if (how === 'replace') await Promise.all([db.garments.clear(), db.tags.clear()])
       const mine = new Map((await db.outfits.toArray()).map((o) => [o.id, o]))
       if (how === 'replace') await db.outfits.clear()

@@ -11,6 +11,8 @@ import { MatchScreen } from './Match'
 import { watchMatching } from './matching'
 import { Nav } from './Nav'
 import { DiaryScreen } from './Diary'
+import { CheckScreen } from './Check'
+import { WishlistScreen } from './Wishlist'
 import { ChooseScreen } from './Finding'
 import { DressScreen } from './Dress'
 import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
@@ -56,7 +58,7 @@ export function App() {
 function Screen() {
   const [screen, id, view] = useRoute()
   const wide = useWide()
-  const main = !screen || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : null
+  const main = !screen || screen === 'wishlist' || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : null
   return (
     <>
       {main && <Nav on={main} />}
@@ -86,6 +88,10 @@ function Screen() {
         <CreateScreen key={`${id}/${view}`} id={id} view={view} />
       ) : screen === 'tags' ? (
         <TagsScreen />
+      ) : screen === 'wishlist' ? (
+        <WishlistScreen />
+      ) : screen === 'check' && id ? (
+        <CheckScreen key={id} id={id} view={view} />
       ) : screen === 'profile' ? (
         <ProfileScreen />
       ) : screen === 'settings' ? (

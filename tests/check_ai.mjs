@@ -71,6 +71,7 @@ async function standInPc(box) {
           return send(202, { state: 'queued' })
         }
         pc.sent.push(id)
+        ;(pc.kinds ??= []).push(searchParams.get('kind'))
         pc.jobs.set(id, searchParams.get('kind'))
         return send(202, { state: 'queued' })
       }
@@ -233,6 +234,54 @@ const checks = [
     pc.plain = true
     await button(page, 'Cancel').click()
     assert(!('about' in (await askIt())))
+  }],
+  ['AI: looks at something that might be bought, and makes its flat-lay only once it is', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const check = async () => {
+      await page.goto(`${url}#/wishlist`)
+      const start = page.locator('main').getByRole('button', { name: 'Check before you buy', exact: true })
+      await start.click()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('dialog').getByRole('button', { name: /^Choose from gallery/ }).click()])
+      await chooser.setFiles([{ name: 'shop.png', mimeType: 'image/png', buffer: png }])
+    }
+    await check()
+    await page.getByText('Looking at the photo.').waitFor()
+    await shot(page, 'check-looking')
+    pc.finish = true
+    await page.locator('.verdict').waitFor()
+    await page.getByText('Too early to say').waitFor()
+    await wait(300)
+    assert.deepEqual(pc.kinds, ['details'], 'only its details are asked for')
+    await button(page, 'Add to Wishlist').click()
+    await page.locator('.wishes li').waitFor()
+    await page.goto(`${url}#/`)
+    await page.getByText('5 items', { exact: true }).waitFor()
+    await page.goto(`${url}#/wishlist`)
+    await page.locator('.wishes button').click()
+    await button(page, 'I bought it').click()
+    await page.getByText('Is it the same item?').waitFor({ timeout: 15000 })
+    assert.deepEqual(pc.kinds, ['details', 'flatlay'])
+
+    // Without the PC the photo waits, and the details can be filled in by hand.
+    pc.off = true
+    await check()
+    await page.getByText(/The AI will look at it later|Looking at the photo\./).waitFor()
+    await button(page, 'Fill in the details yourself').click()
+    for (const c of ['Shoes', 'Boots', 'Black']) await button(page, c).click()
+    await button(page, 'Done').click()
+    await page.locator('.verdict').waitFor()
+    await button(page, 'Not for me').click()
+    // One the AI cannot make out
+    pc.off = false
+    pc.seen = { is_clothing: false }
+    await check()
+    await page.getByText('No clothing, shoes, bag or accessory was recognised').waitFor({ timeout: 30000 })
+    await button(page, 'Fill in the details').waitFor()
+    assert.equal(await page.locator('.verdict').count(), 0)
   }],
   ['AI: asks OpenAI for outfits when there is a key instead', async (box) => {
     const ai = await standIn(box, {

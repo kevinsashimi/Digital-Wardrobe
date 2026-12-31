@@ -6,7 +6,7 @@ import { ItemWork } from './ItemWork'
 import { misfiled, misfiledText } from './misfiled'
 import { isSample } from './samples'
 import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
-import { back, go, leaveItem } from './router'
+import { back, go, goInstead, leaveItem } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Heart, Photo, Swatch, Turn } from './ui'
@@ -21,7 +21,12 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
   useEffect(() => {
     scrollTo(0, 0) // braces matter: newer browsers return a promise here, which React would try to call
   }, [editing])
-  if (g === undefined) return <Waiting title="" onBack={() => leaveItem()} />
+  // What is not the owner's yet has a page of its own. Only its details are changed here.
+  const wished = !!g?.wish && !g.deleted && !editing
+  useEffect(() => {
+    if (wished) goInstead(`check/${id}`)
+  }, [wished])
+  if (g === undefined || wished) return <Waiting title="" onBack={() => leaveItem()} />
   if (!g || g.deleted)
     return (
       <>

@@ -132,6 +132,10 @@ export interface Garment {
   favourite: boolean
   created: number
   updated: number
+  /** Not the owner's yet: on their wishlist, or still being checked. Kept apart from everything they have. */
+  wish?: 'checking' | 'kept'
+  /** What it would cost, if the owner has entered it */
+  price?: number
   /** Set when deleted. The record stays, so that a later merge can remove other copies too. */
   deleted: number | null
 }

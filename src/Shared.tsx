@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addGarment, liveGarments, proposeFlatlay } from './db'
 import { addPhotos } from './adding'
+import { startCheck } from './checking'
 import { newPhotoJob } from './device'
 import { readInbox, removeFromInbox } from './inbox'
 import { cover, mainPhoto, title } from './model'
@@ -75,8 +76,9 @@ export function SharedScreen() {
           ))}
         </div>
         {problem && <p className="problem">{problem}</p>}
+        <h2>{single ? 'Do you own this?' : 'Do you own these?'}</h2>
         <button
-          className="btn main"
+          className="own-or-not"
           disabled={busy}
           onClick={async () => {
             if (!single) {
@@ -97,11 +99,40 @@ export function SharedScreen() {
             })
           }}
         >
-          {single ? 'Add as a new item' : 'Add all as new items'}
+          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+            <path d="M12 9.500V8.300c0-.7.4-1 1-1.400a2.100 2.100 0 1 0-3-2M12 9.500 3.300 15.700c-1 .8-.5 2.300.8 2.300h15.800c1.300 0 1.800-1.500.8-2.300Z" />
+          </svg>
+          <span>
+            {single ? 'Yes, it is mine' : 'Yes, they are mine'}
+            <small>{single ? 'Adds it to your items' : 'Adds them to your items'}</small>
+          </span>
+        </button>
+        <button
+          className="own-or-not"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              let id = ''
+              for (const i of items) {
+                id = await startCheck(i.blob)
+                await removeFromInbox([i.key])
+              }
+              return single ? `check/${id}` : 'wishlist'
+            })
+          }
+        >
+          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.500" />
+            <path d="m16 16 4.500 4.500" />
+          </svg>
+          <span>
+            {single ? 'No, I might buy it' : 'No, I might buy them'}
+            <small>{single ? 'Checks it against your wardrobe first' : 'Checks them against your wardrobe first'}</small>
+          </span>
         </button>
         {single && choices.length > 0 && (
           <>
-            <h2>Or use it as the flat-lay for</h2>
+            <h2>Or is it a flat-lay for one of these?</h2>
             <ul className="grid small">
               {choices.map((g) => (
                 <li key={g.id}>

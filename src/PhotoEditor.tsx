@@ -37,7 +37,8 @@ export function PhotoEditor({ g }: { g: Garment }) {
   async function add(files: File[]) {
     setProblem(null)
     const failed: string[] = []
-    const kind = await newPhotoJob()
+    // Flat-lays are only made of what the owner has.
+    const kind = (await newPhotoJob()) && (g.wish ? 'details' : await newPhotoJob())
     for (const [i, f] of files.slice(0, room).entries()) {
       setBusy(files.length > 1 ? `${i + 1}/${Math.min(files.length, room)}` : 'Adding')
       try {
@@ -75,7 +76,7 @@ export function PhotoEditor({ g }: { g: Garment }) {
     const source = p.flat ? g.pictures.find((x) => x.full === p.of) : p
     const flat = source && flatOf(g, source)
     const options: Option<'make' | 'first' | 'delete'>[] = []
-    if (ai && source && !source.mine && !source.job) options.push({ value: 'make', label: flat ? 'Make a new flat-lay' : 'Make a flat-lay' })
+    if (ai && !g.wish && source && !source.mine && !source.job) options.push({ value: 'make', label: flat ? 'Make a new flat-lay' : 'Make a flat-lay' })
     if (i > 0) options.push({ value: 'first', label: 'Show first' })
     options.push({ value: 'delete', label: 'Delete', danger: true })
     const chosen = await choose(undefined, options)
