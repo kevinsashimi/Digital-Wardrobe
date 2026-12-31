@@ -2,7 +2,6 @@
 import { useEffect, useMemo } from 'react'
 import { BADGE, isKnown } from './Check'
 import { advise, basicName, helpful, makes, MANY, type Advice } from './buying'
-import { useAddWish } from './checking'
 import { liveGarments, liveWishes } from './db'
 import { useAtWork } from './ItemWork'
 import { useProfile } from './mine'
@@ -37,7 +36,6 @@ export function WishlistScreen() {
   const wishes = useStored(liveWishes)
   const profile = useProfile()
   const history = useHistory()
-  const add = useAddWish()
   const ready = !!all && !!wishes && !!profile && !!history
   useEffect(() => {
     scrollTo(0, 0)
@@ -57,14 +55,7 @@ export function WishlistScreen() {
       </Bar>
       <main className="wishlist">
         <Halves on="wishes" items={all.length} all={wishes} />
-        <button className="btn main" disabled={add.busy} onClick={add.start}>
-          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          {add.busy ? 'Adding photo' : 'Add to Wishlist'}
-        </button>
-        {add.field}
-        {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
+        {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items. Tap + to add the first one.</p>}
         {basics.length > 0 && (
           <section aria-label="What would help most">
             <h2>What would help most</h2>

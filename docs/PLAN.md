@@ -175,7 +175,7 @@ queued, working or failed.
 
 ## Outfits as built
 
-Three main screens, Wardrobe, Outfits and Diary, and a + for photos and new outfits. The bar is at the bottom of a phone and at the top of anything wider.
+Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and new outfits. It is the one place to add anything (`src/AddMenu.tsx`). The bar is at the bottom of a phone and at the top of anything wider.
 
 - **On an item**: whole outfits around it. Swipe for the next, tap a piece to swap
   only that one, save the good ones. Outfits it is in already are listed below.
