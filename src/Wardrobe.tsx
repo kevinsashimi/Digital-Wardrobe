@@ -3,7 +3,7 @@ import { backupDue } from './backup'
 import { addPhotos, useAdding } from './adding'
 import { liveGarments, liveWishes } from './db'
 import {
-  CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
+  CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, TYPES, cover, nameSoFar, needsDetails, needsSorting, brandKey, brandsOf, tagKey,
   type Category, type Colour, type Condition, type Garment, type Material, type Occasion,
 } from './model'
 import { useAdded } from './found'
@@ -408,7 +408,7 @@ function Notice({ name, about, days, act, onAct, children }: { name: string; abo
 }
 
 function Tile({ g, progress }: { g: Garment; progress: string | null }) {
-  const name = title(g)
+  const name = nameSoFar(g)
   const page = `${g.found ? 'found' : 'garment'}/${g.id}`
   return (
     <li>

@@ -343,6 +343,17 @@ export const severalIn = (g: Garment): { photo: ItemPicture; found: Found } | nu
 /** A new photo, added by itself. If it shows several things, the owner is asked about them. */
 export const maySeveral = (g: Garment, p: ItemPicture) =>
   !!p.job?.fill && !p.job.renew && !p.job.everything && !g.category && !g.edited.length && g.pictures.length === 1 && !p.only && !p.one
+/**
+ * A new photo that is not known yet: it may show one item or several. Until then it is not treated as an item, or what
+ * the owner changes would be lost, or keep the rest from being found.
+ */
+export function lookingAt(g: Garment): 'one or several' | 'which' | null {
+  const p = g.pictures[0]
+  if (g.deleted || g.found || !p?.job || p.job.state === 'failed') return null
+  return p.job.kind === 'items' ? 'which' : maySeveral(g, p) ? 'one or several' : null
+}
+/** What a photo is called until it is known, unless it was recognised while it was matched with others */
+export const nameSoFar = (g: Garment): string => (g.found || (lookingAt(g) && !g.name.trim()) ? 'New Photo' : title(g))
 /** The side a flat-lay of this photo shows. One that is worn is drawn from the front. */
 export const sideOf = (p: ItemPicture, view = p.view): View | null => ((p.only || p.found) && view !== 'back' ? 'front' : view)
 /**

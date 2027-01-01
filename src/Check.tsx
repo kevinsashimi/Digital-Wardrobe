@@ -10,7 +10,7 @@ import { Reel } from './Idea'
 import { ItemWork, useAtWork } from './ItemWork'
 import { slotOf, suggest } from './match'
 import { useProfile } from './mine'
-import { COLOURS, OCCASIONS, TYPES, cover, isFilling, title, type Garment } from './model'
+import { COLOURS, OCCASIONS, TYPES, cover, isFilling, lookingAt, title, type Garment } from './model'
 import { back, behind, go, goInstead } from './router'
 import { useStored } from './store'
 import { tasteOf, typesOf, type Profile } from './taste'
@@ -18,6 +18,7 @@ import { Waiting } from './Trouble'
 import { Bar, Photo, Tick } from './ui'
 import { Viewer } from './Viewer'
 import { useHistory } from './Wearing'
+import { FillInMyself } from './NewPhoto'
 import type { History } from './worn'
 
 /** Enough is known to compare it with the wardrobe */
@@ -123,9 +124,13 @@ function Unknown({ g, onEdit }: { g: Garment; onEdit: () => void }) {
           {works && <span className="spin" aria-hidden="true" />}
           <p>{works ? 'Looking at the photo. Then you see what it would add to your wardrobe.' : 'The photo is saved. The AI will look at it later, automatically.'}</p>
         </div>
-        <button className="btn" onClick={onEdit}>
-          Fill in the details yourself
-        </button>
+        {!lookingAt(g) ? (
+          <button className="btn" onClick={onEdit}>
+            Fill in the details yourself
+          </button>
+        ) : (
+          !works && <FillInMyself g={g} label="Fill in the details yourself" />
+        )}
       </>
     )
   return (

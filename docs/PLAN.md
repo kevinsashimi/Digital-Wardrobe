@@ -212,6 +212,9 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   asks wherever another item of that kind has about the same colour, as the AI can be
   certain and wrong there. In twelve tests with 40 invented photos, many of them alike, this
   was right without a question in the order taken, and no wrong pair went unasked.
+- **A new photo** (`src/NewPhoto.tsx`, `lookingAt` in `src/model.ts`) is no item until it is known whether it shows one
+  or several. What the owner changed before that used to be lost, or kept the other items from being found. Without the AI
+  at hand, the owner can say that it is one item and fill it in. Photos that were matched first keep the name from there.
 - **Several items in one photo** (`src/InPhoto.tsx`, `src/found.ts`): when a new photo is described, the AI also
   counts what it shows. If that is more than one thing, a second look finds each with its place in the photo, and
   the owner ticks what to add. Nothing is made before that. What they seem to own already is not ticked. Each

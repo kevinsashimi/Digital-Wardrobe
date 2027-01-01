@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, lookingAt, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
   type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type Seen, type StoredImage, type View, type Worn, together,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -179,6 +179,8 @@ const empty = (id: string, now: number, pictures: ItemPicture[]): Garment => ({
 export function itemFrom(photos: Batch['photos'], kind: Job['kind'] | null, now: number): Garment {
   const pictures = inOrder(photos.map((p): ItemPicture => ({ full: p.full, thumb: p.thumb, flat: false, view: p.view, of: null, mine: false, job: null })))
   const g = empty(crypto.randomUUID(), now, pictures)
+  // Recognised while it was matched. The AI may say it better once it has looked closer.
+  g.name = nameCase((photos.find((p) => p.view === 'front') ?? photos[0]).name)
   const main = mainPhoto(g)
   for (const p of kind ? pictures : [])
     if (p === main) p.job = { kind: kind!, state: 'queued', fill: true }
@@ -501,8 +503,10 @@ export const lookAgain = () =>
  * Asks for all details. With `everything` the owner gives up their own choices, but not a name they typed. The old
  * ones stay until there are new ones, and what is set in the meantime counts as the owner's again.
  */
-export const askAi = (id: string, full: string, everything: boolean) =>
+export const askAi = (id: string, full: string, everything: boolean, one = false) =>
   changePhoto(id, full, (p, g) => {
+    // Whoever edits it takes it for one item.
+    if (one) p.one = true
     if (everything) g.edited = g.edited.filter((d) => d === 'name' && g.name.trim())
     p.job = { kind: 'details', fill: true, state: 'queued', ...(everything && { everything }) }
   })
@@ -618,6 +622,15 @@ const isOne = (p: ItemPicture, kind: Found['then']) => {
   p.one = true
   p.job = { kind, state: 'queued', fill: true }
 }
+/** The owner does not wait for the AI, and says that a new photo shows one item. It is looked at as such later. */
+export const itIsOne = (id: string) =>
+  change(id, (g) => {
+    const p = g.pictures[0]
+    if (!p || !lookingAt(g)) return
+    p.one = true
+    p.job = { kind: p.job!.kind === 'items' ? (p.job!.then ?? 'details') : p.job!.kind, state: 'queued', fill: true }
+  })
+
 /** What is chosen in a photo: one thing, or several that belong together, of which `item` is the main one */
 export interface Chosen {
   item: FoundItem

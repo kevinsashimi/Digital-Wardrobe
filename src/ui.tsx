@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { db } from './db'
 import { hasAi, type Device } from './device'
-import { COLOURS, willRetry, type Colour, type Garment } from './model'
+import { COLOURS, lookingAt, willRetry, type Colour, type Garment } from './model'
 import { isOnline, usePretend } from './pretend'
 
 // Thumbnails never change once stored, so their addresses are kept for smooth scrolling.
@@ -200,6 +200,8 @@ export function progressOf(g: Garment, online: boolean, device?: Device, pcAway 
   if (device && (device.paused.details || device.paused.flatlay || !hasAi(device))) return 'On hold'
   if (!online) return 'Waiting for internet'
   if (pcAway || !jobs.some((j) => j.state === 'working')) return 'Waiting'
+  const looking = lookingAt(g)
+  if (looking) return looking === 'which' ? 'Finding items' : 'Looking at photo'
   return jobs.some((j) => j.fill) ? 'Filling in' : 'Making flat-lay'
 }
 

@@ -1040,3 +1040,18 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 }
 @media (prefers-reduced-motion: reduce) { .spot, .spot.pop, .mix-track button, .with, .idea { animation: none; transition: none; } }
 @media (prefers-reduced-motion: reduce) { .along.moving i { animation-duration: 6s; } }
+
+/* A new photo, before it is known what it shows */
+.new-photo { display: grid; gap: 16px; }
+.new-photo > img, .new-photo > .blank { width: 100%; max-height: 52dvh; object-fit: contain; border-radius: 14px; background: var(--tile); }
+.new-photo > .blank { aspect-ratio: 3 / 4; }
+.new-photo > div { display: grid; gap: 16px; justify-items: start; align-content: start; }
+.new-photo .working { width: 100%; margin: 0; }
+.new-photo b { font-weight: 600; }
+.new-photo .working p { margin-top: 3px; font-size: 15px; line-height: 1.35; color: var(--mute); }
+.by-myself { display: grid; gap: 7px; justify-items: start; }
+.by-myself p { font-size: 15px; line-height: 1.35; color: var(--mute); }
+@media (min-width: 760px) {
+  .new-photo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px; max-width: 1100px; }
+  .new-photo > img { max-height: calc(100dvh - 150px); }
+}

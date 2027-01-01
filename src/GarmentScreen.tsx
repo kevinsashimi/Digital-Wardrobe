@@ -5,13 +5,14 @@ import { EditScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
 import { misfiled, misfiledText } from './misfiled'
 import { isSample } from './samples'
-import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatFor, title, type Fresh, type Garment } from './model'
+import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatFor, lookingAt, title, type Fresh, type Garment } from './model'
 import { back, go, goInstead, leaveItem } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Heart, Photo, Swatch, Turn } from './ui'
 import { Viewer, type Shot } from './Viewer'
 import { Wear } from './Wear'
+import { NewPhoto } from './NewPhoto'
 import { ItemWorn } from './Wearing'
 
 /** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
@@ -39,6 +40,7 @@ export function GarmentScreen({ id, view, picture }: { id: string; view?: string
       </>
     )
   if (editing) return <EditScreen g={g} picture={picture} />
+  if (lookingAt(g)) return <NewPhoto g={g} />
 
   const fresh = g.pending[0]
   const shots = fresh ? comparison(g, fresh) : shotsOf(g)
