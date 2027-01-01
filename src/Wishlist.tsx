@@ -102,6 +102,7 @@ function Rows({ rows }: { rows: { g: Garment; a: Advice | null }[] }) {
               <Photo thumb id={cover(g).thumb} alt="" />
             </span>
             <span>
+              {(a || !isFilling(g)) && g.brand.trim() && <i className="brand-name">{g.brand}</i>}
               {(a || !isFilling(g)) && <b>{title(g)}</b>}
               <small>{g.found ? `${g.found.items.length} items found in this photo` : a ? inShort(a) : !isFilling(g) ? 'Details are missing' : works ? 'Looking at the photo' : 'The AI will look at it later'}</small>
             </span>

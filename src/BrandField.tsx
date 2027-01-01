@@ -66,8 +66,10 @@ export function BrandField({ g, save }: { g: Garment; save: (brand: string) => v
             setOpen(true)
             if (offers.length) setMarked((marked + (e.key === 'ArrowDown' ? 1 : marked < 0 ? 0 : -1) + offers.length) % offers.length)
           } else if (e.key === 'Enter') {
-            if (shown && marked >= 0) choose(offers[marked].name)
-            else e.currentTarget.blur()
+            if (shown && marked >= 0) {
+              e.preventDefault() // in a window, that would save it at once
+              choose(offers[marked].name)
+            } else e.currentTarget.blur()
           } else if (e.key === 'Escape') setOpen(false)
         }}
       />
