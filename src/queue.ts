@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { askForMissing, db, detailsDone, fillIn, keepFound, moveJob, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
-import { LISTED, maySeveral, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
+import { LISTED, maySeveral, meant, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
 import { AiError, drawFlatlay, findItems, readFound, seeDetails, tidy, type Seen } from './openai'
 import { isOnline } from './pretend'
 import { OLD, PcError, canFind, forget, picture, send, status, type Pc } from './pc'
@@ -148,7 +148,7 @@ async function doOne(t: Task, key: string): Promise<boolean> {
       const began = Date.now()
       try {
         if (drawing) {
-          const { picture, dollars } = await drawFlatlay(photo.blob, key, p.only)
+          const { picture, dollars } = await drawFlatlay(photo.blob, key, meant(g, p, job))
           await countSpend('flatlay', dollars)
           await useFlatlay(t, picture, job)
         } else if (job.kind === 'items') {
@@ -289,8 +289,9 @@ async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> 
     const photo = await db.images.get(p.full)
     if (!photo) return fail('The photo is missing.', false)
     try {
-      if (!finds && (p.only || job.kind === 'items')) throw new PcError('away', OLD)
-      await send(pc, id, job.kind, photo.blob, { only: p.only, several: finds && job.kind !== 'items' && maySeveral(g, p) })
+      const only = meant(g, p, job)
+      if (!finds && (only || job.kind === 'items')) throw new PcError('away', OLD)
+      await send(pc, id, job.kind, photo.blob, { only, several: finds && job.kind !== 'items' && maySeveral(g, p) })
     } catch (e) {
       if (e instanceof PcError && e.kind === 'other') return fail(e.message)
       throw e

@@ -120,7 +120,7 @@ async function standInPc(box) {
       if (kind === 'items') return send(200, { state: 'done', result: pc.found, picture: false })
       if (asked.several && pc.count > 1) return send(200, { state: 'done', result: { ...tee, items: pc.count }, picture: false })
       if (asked.only) {
-        const known = [...SUIT.items, ...BED.items].find((i) => i.name.toLowerCase() === asked.only.toLowerCase())
+        const known = [...SUIT.items, ...BED.items].find((i) => i.name.toLowerCase() === asked.only.toLowerCase()) ?? { ...BED.items[0], name: asked.only }
         return send(200, { state: 'done', result: kind === 'flatlay' ? null : { ...tee, view: 'worn', name: known.name, category: known.category, type: known.type, colours: [{ colour: known.colour, share: 100 }], pattern: known.pattern }, picture: kind !== 'details' })
       }
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
@@ -852,7 +852,7 @@ const checks = [
     await page.getByRole('alertdialog').getByRole('button', { name: 'Save as one' }).click()
     await page.getByText('Navy Striped Tee').waitFor()
     await flats(page, 2)
-    assert.deepEqual(pc.queries.slice(before), [{ kind: 'photo' }], 'asked once more, as an ordinary photo')
+    assert.deepEqual(pc.queries.slice(before), [{ kind: 'details' }, { kind: 'flatlay', only: 'Navy Striped Tee' }], 'described first, and the AI is told what to draw')
 
     // It was a mistake after all. Meanwhile it has a flat-lay and is part of an outfit.
     await page.getByRole('link', { name: 'Navy Striped Tee' }).click()

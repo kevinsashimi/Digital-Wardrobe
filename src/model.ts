@@ -333,7 +333,12 @@ export const severalIn = (g: Garment): { photo: ItemPicture; found: Found } | nu
 export const maySeveral = (g: Garment, p: ItemPicture) =>
   !!p.job?.fill && !p.job.renew && !p.job.everything && !g.category && !g.edited.length && g.pictures.length === 1 && !p.only && !p.one
 /** The side a flat-lay of this photo shows. One that is worn is drawn from the front. */
-export const sideOf = (p: ItemPicture, view = p.view): View | null => (p.only && view !== 'back' ? 'front' : view)
+export const sideOf = (p: ItemPicture, view = p.view): View | null => ((p.only || p.found) && view !== 'back' ? 'front' : view)
+/**
+ * What the AI is told to look for when a photo shows more than the item. If the owner has saved such a photo as one item,
+ * that is its name, as soon as there is one. Without it, the AI would have to ask which thing is meant.
+ */
+export const meant = (g: Garment, p: ItemPicture, job: Job): string | undefined => p.only ?? (p.found && job.kind === 'flatlay' ? g.name.trim() || undefined : undefined)
 
 /** The AI is about to fill in the item */
 export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')

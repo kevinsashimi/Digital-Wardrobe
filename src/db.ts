@@ -382,7 +382,7 @@ export async function stopDrawing(id: string): Promise<string[]> {
 export const detailsDone = (id: string, full: string, begun: Job) =>
   changePhoto(id, full, (p, g) => {
     if (!isStill(p, begun)) return
-    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.view === 'front' || p.view === 'back') && !hasSide(g, p)
+    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.found || p.view === 'front' || p.view === 'back') && !hasSide(g, p)
     p.job = draw ? { kind: 'flatlay', state: 'queued', fill: false } : null
   })
 
@@ -526,7 +526,9 @@ export const notSeveral = (id: string) =>
   change(id, (g) => {
     const p = g.pictures[0]
     if (g.found && p) {
-      isOne(p, g.found.then)
+      p.one = true
+      // Its name comes first, so that the flat-lay can be made of what is meant.
+      p.job = { kind: 'details', state: 'queued', fill: true, ...(g.found.then === 'photo' && { then: 'photo' }) }
       p.found = g.found
     }
     delete g.found

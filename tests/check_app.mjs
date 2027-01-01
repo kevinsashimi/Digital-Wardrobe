@@ -1227,8 +1227,8 @@ try {
 
     // An idea that is worn, from another page
     await nav('Outfits')
-    // Not one with the polo, which is searched for below
-    while (await page.locator('.idea').getByRole('button', { name: 'Swap Navy Polo' }).count()) await page.locator('.idea').getByRole('button', { name: 'Another' }).click()
+    // Not one with a polo or chinos, which are searched for below
+    while (await page.locator('.idea').getByRole('button', { name: /^Swap .*(Polo|Chinos)/ }).count()) await page.locator('.idea').getByRole('button', { name: 'Another' }).click()
     await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click()
     await page.locator('.idea').getByRole('button', { name: 'Wearing' }).waitFor()
