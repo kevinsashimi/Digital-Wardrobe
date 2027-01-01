@@ -216,7 +216,8 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   the owner ticks what to add. Nothing is made before that. What they seem to own already is not ticked. Each
   becomes an item with its part of the photo, and its name goes along with every later question about it
   (`only`). If someone is wearing the things, they can be saved as an outfit too, with owned items where there
-  are some. The wishlist works the same, without the outfit. Invented photos to try it with are in
+  are some. The wishlist works the same, without the outfit. A photo that
+  was not meant can be deleted right there. Invented photos to try it with are in
   `samples/several-items`.
 - **Find duplicates** compares photos, and category, type, colours, pattern, brand and
   material. The owner can mark a group as not duplicates, or in a larger one

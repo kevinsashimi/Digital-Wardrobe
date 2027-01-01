@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ask } from './ask'
 import { Board } from './Board'
 import { alike } from './buying'
-import { addFound, db, liveGarments, liveOutfits, notSeveral } from './db'
+import { addFound, db, deleteGarment, liveGarments, liveOutfits, notSeveral } from './db'
 import { told } from './found'
 import { cutOut } from './images'
 import { MOST, inOrder, newName } from './match'
@@ -124,6 +124,12 @@ function Choose({ id, found, wish, all, photo, leave }: { id: string; found: Fou
     }
   }
 
+  async function remove() {
+    if (!(await ask({ title: 'Delete this photo?', text: 'Nothing from it has been added yet. Your gallery stays as it is.', yes: 'Delete', danger: true }))) return
+    leave()
+    await deleteGarment(id)
+  }
+
   const items = `${count} ${count === 1 ? 'item' : 'items'}`
   return (
     <>
@@ -143,7 +149,12 @@ function Choose({ id, found, wish, all, photo, leave }: { id: string; found: Fou
           ))}
         </div>
         <div>
-          <p>Tap what you want to add.</p>
+          <div className="found-head">
+            <p>Tap what you want to add.</p>
+            <button disabled={busy} onClick={remove}>
+              Delete photo
+            </button>
+          </div>
           <ul className="founds">
             {found.items.map((i, n) => (
               <li key={n}>

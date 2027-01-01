@@ -865,7 +865,8 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 
 /* A photo that shows several items */
 .inphoto { display: grid; gap: 14px; }
-.inphoto > div > p { color: var(--mute); }
+.found-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; color: var(--mute); }
+.found-head button { flex: none; min-height: 44px; font-weight: 600; color: var(--bad); }
 /* Its frames and numbers stay below the title when scrolling */
 .marked { position: relative; isolation: isolate; justify-self: center; width: fit-content; border-radius: 14px; overflow: hidden; background: var(--tile); }
 .marked img { width: auto; max-width: 100%; max-height: 52dvh; }
