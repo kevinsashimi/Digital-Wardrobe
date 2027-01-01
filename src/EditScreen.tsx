@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ask } from './ask'
-import { db, deleteGarment, liveOutfits, liveWorn, notMine, proposeFlatlay, saveEdits, type Editable, type Edits } from './db'
+import { db, deleteGarment, notMine, proposeFlatlay, saveEdits, whereUsed, type Editable, type Edits } from './db'
 import { Details } from './Details'
 import { hasAi, useDevice } from './device'
 import { ItemWork } from './ItemWork'
-import { DETAILS, isFilling, mainPhoto, tagKey, title, type Garment } from './model'
+import { DETAILS, isFilling, mainPhoto, severalIn, tagKey, title, type Garment } from './model'
 import { PhotoEditor } from './PhotoEditor'
 import { FLATLAY_PROMPT } from './prompt'
-import { back, goInstead, leaveItem } from './router'
+import { back, go, goInstead, leaveItem } from './router'
 import { isSample } from './samples'
 import { useStored } from './store'
 import { keep, kept, useUnsaved } from './unsaved'
@@ -45,6 +45,7 @@ export function EditScreen({ g }: { g: Garment }) {
     })
   const saveTags = (work: (names: string[]) => string[]) => setEdits((before) => ({ ...before, tags: work(before.tags ?? g.tags) }))
 
+  const several = severalIn(g)
   const left = useRef(false)
   const page = `${g.wish ? 'check' : 'garment'}/${g.id}`
   const leave = () => back(page)
@@ -78,9 +79,7 @@ export function EditScreen({ g }: { g: Garment }) {
     leave()
   }
   async function wish() {
-    const outfits = (await liveOutfits()).filter((o) => o.items.includes(g.id)).length
-    const worn = (await liveWorn()).some((w) => w.items.includes(g.id))
-    const where = [outfits && (outfits === 1 ? '1 outfit' : `${outfits} outfits`), worn && 'your diary'].filter(Boolean).join(' and ')
+    const where = await whereUsed(g.id)
     if (where && !(await ask({ title: 'Move it to your wishlist?', text: `It is in ${where}. It is not shown there until you say that you bought it.`, yes: 'Move' }))) return
     if (!(await store())) return
     settle()
@@ -129,6 +128,16 @@ export function EditScreen({ g }: { g: Garment }) {
                 Move to Wishlist
               </button>
               <p className="saved">For something you have not bought yet.</p>
+            </div>
+          )}
+          {several && (
+            <div className="again-find">
+              <p>
+                The app found {several.found.items.length} items in {g.pictures.length > 1 ? 'one of these photos' : 'this photo'}, and you saved it as one.
+              </p>
+              <button className="btn" onClick={() => go(`found/${g.id}`)}>
+                Choose the items after all
+              </button>
             </div>
           )}
           <button

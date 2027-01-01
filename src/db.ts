@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, sideOf, tagKey, toFillIn, toRenew,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, severalIn, sideOf, tagKey, toFillIn, toRenew,
   type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -257,6 +257,12 @@ export async function addWorn(w: Pick<Worn, 'day' | 'items' | 'name'>): Promise<
   await inTime(Promise.resolve(db.worn.add(made)), 20_000, 'saving')
   return made
 }
+/** In words, where an item would be missed: "2 outfits and your diary". Empty when nowhere. */
+export async function whereUsed(id: string): Promise<string> {
+  const outfits = (await liveOutfits()).filter((o) => o.items.includes(id)).length
+  const worn = (await liveWorn()).some((w) => w.items.includes(id))
+  return [outfits && (outfits === 1 ? '1 outfit' : `${outfits} outfits`), worn && 'your diary'].filter(Boolean).join(' and ')
+}
 export const moveWorn = (id: string, day: string) => db.worn.update(id, { day, updated: Date.now() })
 export const deleteWorn = (id: string) => db.worn.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
 
@@ -483,11 +489,14 @@ const isOne = (p: ItemPicture, kind: Found['then']) => {
 export const notSeveral = (id: string) =>
   change(id, (g) => {
     const p = g.pictures[0]
-    if (g.found && p) isOne(p, g.found.then)
+    if (g.found && p) {
+      isOne(p, g.found.then)
+      p.found = g.found
+    }
     delete g.found
   })
 
-/** Makes an item of each thing that was chosen, and takes away the photo they were found in. All of it, or nothing. */
+/** Makes an item of each thing that was chosen, and takes away the photo they were found in, or the one item it was saved as. All of it, or nothing. */
 export async function addFound(id: string, chosen: { item: FoundItem; cut: Blob }[], outfit?: { name: string; occasions: string[]; items: (string | number)[] }): Promise<string[]> {
   const ready: { item: FoundItem; made: Rendered }[] = []
   for (const { item, cut } of chosen) ready.push({ item, made: await inTime(makePicture(cut), 40_000, 'preparing the picture') })
@@ -495,9 +504,10 @@ export async function addFound(id: string, chosen: { item: FoundItem; cut: Blob 
   const ids = ready.map(() => crypto.randomUUID())
   const work = async () => {
     const g = await db.garments.get(id)
-    if (!g?.found || g.deleted) throw new Error('These items have been added already.')
+    const then = g && !g.deleted && severalIn(g)?.found.then
+    if (!g || !then) throw new Error('These items have been added already.')
     for (const [n, { item, made }] of ready.entries()) {
-      const p: ItemPicture = { ...photo(await save(made), { kind: g.found.then, state: 'queued', fill: true }), only: item.name }
+      const p: ItemPicture = { ...photo(await save(made), { kind: then, state: 'queued', fill: true }), only: item.name }
       await db.garments.add({
         // The first one comes first in the wardrobe, which shows the newest first.
         ...empty(ids[n], now + ready.length - n, [p]),
@@ -510,7 +520,7 @@ export async function addFound(id: string, chosen: { item: FoundItem; cut: Blob 
       })
     }
     if (outfit) await db.outfits.add({ ...outfit, items: outfit.items.map((i) => (typeof i === 'number' ? ids[i] : i)), id: crypto.randomUUID(), favourite: false, created: now, updated: now, deleted: null })
-    await Promise.all(g.pictures.map(drop))
+    await Promise.all([...g.pictures, ...g.pending].map(drop))
     await db.garments.put({ ...empty(id, g.created, []), updated: now, deleted: now })
   }
   await inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, db.outfits, work)), 20_000, 'saving')

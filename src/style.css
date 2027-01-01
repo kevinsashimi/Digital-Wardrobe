@@ -891,8 +891,10 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 .asfit > div { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: 14px; padding: 4px 0 14px; }
 .asfit .field input { background: var(--bg); }
 .wishes em.look { background: var(--denim); color: var(--on-denim); }
-.match-foot.inphoto-foot .duo { max-width: 700px; margin: auto; grid-template-columns: auto 1fr; }
-.match-foot.inphoto-foot .btn { padding-inline: 12px; white-space: nowrap; }
+.not-several { display: grid; justify-items: start; gap: 9px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.not-several h2 { font-size: 17px; }
+.not-several p { font-size: 14px; line-height: 1.4; color: var(--mute); }
+.again-find { display: grid; justify-items: start; gap: 11px; padding: 14px; border-radius: 14px; background: var(--tile); }
 
 @media (min-width: 760px) {
   .inphoto { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px; align-items: start; max-width: 1200px; margin-inline: var(--left) auto; }

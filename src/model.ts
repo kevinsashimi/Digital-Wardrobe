@@ -197,6 +197,8 @@ export interface ItemPicture extends Picture {
   only?: string
   /** The owner said that it shows one item, whatever the AI thinks */
   one?: true
+  /** What the AI had found when the owner said so, in case that was a mistake */
+  found?: Found
 }
 
 /** Something the AI found in a photo of several things */
@@ -291,6 +293,13 @@ export const LISTED = ['category', 'type', 'colours', 'pattern', 'material', 'oc
 /** The photo to look at again, unless the owner has set all of it or something is still being done */
 export const toRenew = (g: Garment): ItemPicture | undefined =>
   g.deleted || g.found || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
+
+/** The photo with several things and what was found in it, whether the owner has yet to choose or has saved it as one item */
+export const severalIn = (g: Garment): { photo: ItemPicture; found: Found } | null => {
+  const photo = g.found ? g.pictures[0] : g.pictures.find((p) => p.found)
+  const found = g.found ?? photo?.found
+  return photo && found ? { photo, found } : null
+}
 
 /** A new photo, added by itself. If it shows several things, the owner is asked about them. */
 export const maySeveral = (g: Garment, p: ItemPicture) =>

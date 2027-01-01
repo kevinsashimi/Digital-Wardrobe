@@ -833,10 +833,58 @@ const checks = [
     assert.equal(await page.locator('.asfit').count(), 0)
     await shot(page, 'several-bed')
     const before = pc.queries.length
+    // The bar at the bottom only does what the ticks say.
+    assert.deepEqual(await page.locator('.match-foot button').allInnerTexts(), ['Add 6 items'])
+    for (let n = 0; n < 6; n++) await page.locator('.founds button').nth(n).click()
+    assert(await button(page, 'Add items').isDisabled(), 'nothing is ticked, so nothing can be added')
+    await button(page, 'It is one item').scrollIntoViewIfNeeded()
+    await shot(page, 'several-none')
+    // It says what would be lost, and the way out is to choose.
     await button(page, 'It is one item').click()
+    await page.getByRole('alertdialog').getByText('The app found 6 items in this photo.').waitFor()
+    await shot(page, 'several-sure')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Choose items' }).click()
+    await page.locator('.founds').waitFor()
+    assert.equal(pc.queries.length, before)
+    await button(page, 'It is one item').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save as one' }).click()
     await page.getByText('Navy Striped Tee').waitFor()
     await page.getByText('2 flat-lays to check').waitFor()
     assert.deepEqual(pc.queries.slice(before), [{ kind: 'photo' }], 'asked once more, as an ordinary photo')
+
+    // It was a mistake after all. Meanwhile it has a flat-lay and is part of an outfit.
+    await page.getByRole('link', { name: 'Navy Striped Tee' }).click()
+    await button(page, 'Use flat-lay').click()
+    const one = new URL(page.url()).hash.split('/')[2]
+    await page.evaluate(async (id) => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('outfits', 'readwrite')
+      t.objectStore('outfits').put({ id: 'o1', name: 'Old', items: [id], occasions: [], favourite: false, created: 1, updated: 1, deleted: null })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    }, one)
+    await button(page, 'Edit').click()
+    await page.getByText('The app found 6 items in one of these photos, and you saved it as one.').waitFor()
+    await button(page, 'Choose the items after all').scrollIntoViewIfNeeded()
+    await shot(page, 'several-way-back')
+    await button(page, 'Choose the items after all').click()
+    await button(page, 'Add 6 items').waitFor()
+    await page.locator('.founds img').nth(5).waitFor()
+    await shot(page, 'several-again')
+    assert.equal(await button(page, 'Delete photo').count() + (await button(page, 'It is one item').count()), 0, 'it is saved already, so neither would say what it does')
+    // Going back changes nothing.
+    await button(page, 'Back').click()
+    await page.getByLabel('Name').waitFor()
+    await button(page, 'Choose the items after all').click()
+    for (const n of [2, 3, 4, 5]) await page.locator('.founds button').nth(n).click()
+    await button(page, 'Add 2 items').click()
+    await page.getByRole('alertdialog').getByText('It is in 1 outfit, and would leave a gap there.').waitFor()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+    await page.getByText('3 flat-lays to check').waitFor({ timeout: 20000 })
+    const [after, kept] = await stored(page, 'garments', 'images')
+    assert(after.find((g) => g.id === one).deleted, 'the one item has made way')
+    assert.equal(kept, after.filter((g) => !g.deleted).flatMap((g) => [...g.pictures, ...g.pending]).length * 2, 'and no picture is left behind')
   }],
   ['AI by PC: a PC that cannot find several items yet goes on as before', async (box) => {
     const pc = await standInPc(box)
