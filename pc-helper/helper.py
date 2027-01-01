@@ -6,12 +6,12 @@
     python helper.py newcode   change the connection code, which disconnects every device
 
 It accepts only requests to describe a garment, to make its flat-lay, to find out which photos show the
-same item, and to put outfits together for an event, always with the prompts in shared/prompts.json. The key to Hermes stays on this PC. Photos,
+same item or which items a photo shows, and to put outfits together for an event, always with the prompts in shared/prompts.json. The key to Hermes stays on this PC. Photos,
 pictures and descriptions of events are deleted once the app has collected the answer, or after a week.
 Needs nothing but Python.
 """
 import base64, hashlib, hmac, json, logging, logging.handlers, os, re, secrets, subprocess, sys, threading, time
-import urllib.error, urllib.request
+import urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -30,7 +30,8 @@ KEEP_SECONDS = 7 * 24 * 3600
 VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' / 'prompts.json').read_bytes()).hexdigest()[:12]
 # outfits: put outfits together from a list of items. It comes with a wish (see read_wish) in place of a photo
 # match: which photos of a numbered overview show the same item. matchany: the same, when their order says nothing
-KINDS = ('details', 'flatlay', 'photo', 'outfits', 'match', 'matchany')
+# items: find every separate thing in a photo that shows several
+KINDS = ('details', 'flatlay', 'photo', 'outfits', 'match', 'matchany', 'items')
 AT_ONCE = ('outfits', 'match', 'matchany')     # someone is waiting for these
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
 LISTS = 4
@@ -38,6 +39,8 @@ LISTS = 4
 # config.json may say otherwise, as quick_at_once and draw_at_once.
 QUICK_AT_ONCE, DRAW_AT_ONCE = 10, 50
 LONGEST_PAUSE = 600
+# What one thing in a photo may be called: a few words, and nothing that could pass for more
+NAME = re.compile(r"^[\w][\w '’&.,/()-]{0,79}$")
 JOB = re.compile(r'^/jobs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/picture)?$')
 TAILSCALE = r'C:\Program Files\Tailscale\tailscale.exe'
 log = logging.getLogger('helper')
@@ -89,13 +92,13 @@ class Jobs:
         temp.write_text(json.dumps(job), encoding='utf-8')
         os.replace(temp, self._file(job['id'], 'json'))
 
-    def add(self, id, kind, photo):
+    def add(self, id, kind, photo, only='', several=False):
         """Sending the same job twice changes nothing, so a phone can safely repeat itself."""
         with self.lock:
             if self.get(id):
                 return
             self.photo(id).write_bytes(photo)
-            self._write({'id': id, 'kind': kind, 'state': 'queued', 'added': time.time(), 'tries': 0})
+            self._write({'id': id, 'kind': kind, 'state': 'queued', 'added': time.time(), 'tries': 0, 'only': only, 'several': several})
         self.wake.set()
 
     def update(self, id, **change):
@@ -195,11 +198,16 @@ def ask(config, job, step, text, photo=None, timeout=900):
     return content if isinstance(content, str) else json.dumps(content)
 
 
+def about(job, prompt):
+    """Says which of several things in the photo is meant."""
+    return '\n\n' + PROMPTS[prompt].replace('{item}', job['only']) if job.get('only') else ''
+
+
 def describe(config, job, photo):
-    text = PROMPTS['details'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
+    text = PROMPTS['details'] + about(job, 'only') + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' + \
         '{"is_clothing": true, "view": "front|back|worn|other", "name": "Navy striped tee", "category": "tops|bottoms|onepieces|outerwear|shoes|bags|accessories", "type": "tshirt", ' \
         '"colours": [{"colour": "black|white|cream|grey|beige|brown|navy|blue|lightblue|green|olive|yellow|orange|red|burgundy|pink|purple|metallic", "share": 90}], ' \
-        '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "material": "cotton|linen|wool|silk|denim|leather|suede|synthetic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false}\n' \
+        '"pattern": "plain|stripes|checks|dots|floral|camouflage|colourblock|textured|graphic|other", "material": "cotton|linen|wool|silk|denim|leather|suede|synthetic|other", "warmth": 1, "occasions": ["casual|work|smart|formal|sport|outdoor|beach|home"], "rain": false, "items": 1}\n' \
         'Where values are separated by |, pick from them.'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
     said = ask(config, job, 'describe', text, photo)
@@ -265,6 +273,17 @@ def match(config, job, photo):
     return found
 
 
+def find_items(config, job, photo):
+    text = PROMPTS['items'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
+        '{"worn": true, "occasions": ["casual"], "items": [{"name": "Navy striped jumper", "category": "tops", "type": "sweater", "colour": "navy", "pattern": "stripes", "box": [24, 3, 70, 42]}]}'
+    text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
+    said = ask(config, job, 'items', text, photo, timeout=300)
+    found = find_json(said, 'items')
+    if not found or not isinstance(found['items'], list):
+        raise failed('Hermes could not tell the items in this photo apart.', said)
+    return found
+
+
 PICTURE = re.compile(r'data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)')
 MEDIA = re.compile(r'MEDIA:\s*[`"\']?([^\n`"\']+?\.(?:png|jpe?g|webp))', re.I)
 
@@ -273,7 +292,7 @@ def draw(config, job, photo, path):
     # Hermes keeps a copy of what is attached, and names it. The agent should not have to choose between two places.
     text = (f'Make one picture with the image_generate tool, so that it edits the photo attached here. As image_url, pass '
             f'the path that follows "Image attached at:". Only if there is no such line, pass image_url="{path}", '
-            f'which is the same photo. Use aspect_ratio="portrait" and exactly this prompt:\n\n{PROMPTS["flatlay"]}\n\n'
+            f'which is the same photo. Use aspect_ratio="portrait" and exactly this prompt:\n\n{PROMPTS["flatlay"]}{about(job, "drawOnly")}\n\n'
             'Never draw the item without passing the photo. Make only one picture. '
             'Then reply with exactly one line: MEDIA: followed by the full path of the finished picture. '
             'If it did not work, reply with one short sentence saying why.')
@@ -411,9 +430,13 @@ class Worker(threading.Thread):
             else:
                 result = (dress(self.config, job, read_wish(photo)) if job['kind'] == 'outfits' else
                           match(self.config, job, photo) if job['kind'] in ('match', 'matchany') else
+                          find_items(self.config, job, photo) if job['kind'] == 'items' else
                           describe(self.config, job, photo))
                 # The app can use this already. A flat-lay then waits for its turn, so that all photos are described first.
-                wanted = job['kind'] == 'photo' and result.get('is_clothing') is not False and result.get('view') in ('front', 'back')
+                wanted = job['kind'] == 'photo' and result.get('is_clothing') is not False and (bool(job.get('only')) or result.get('view') in ('front', 'back'))
+                # Then the owner is asked first which of them are theirs.
+                if job.get('several') and isinstance(result.get('items'), int) and result['items'] > 1:
+                    wanted = False
                 self.jobs.update(job['id'], result=result, picture=False, **({'state': 'queued', 'tries': 0} if wanted else {'state': 'done'}))
         except Away as e:
             # Not this photo's fault. What ChatGPT refused is asked as a new request, or Hermes repeats its answer.
@@ -489,10 +512,13 @@ def make_server(config, jobs, worker, port=PORT):
                 return
             path, _, query = self.path.partition('?')
             found = JOB.match(path)
-            kind = query.removeprefix('kind=')
+            asked = dict(urllib.parse.parse_qsl(query, keep_blank_values=True))
+            kind, only, several = asked.pop('kind', ''), asked.pop('only', ''), asked.pop('several', '')
             try:
                 size = int(self.headers.get('Content-Length', ''))
             except ValueError:
+                size = -1
+            if asked or several not in ('', '1') or (only and not (kind in ('details', 'flatlay', 'photo') and NAME.match(only))):
                 size = -1
             if not found or found.group(2) or kind not in KINDS or not 0 < size <= (MAX_WISH if kind == 'outfits' else MAX_PHOTO):
                 self.close_connection = True
@@ -501,7 +527,7 @@ def make_server(config, jobs, worker, port=PORT):
             if len(photo) != size or not (read_wish(photo) if kind == 'outfits' else photo[:3] == b'\xff\xd8\xff'):
                 self.close_connection = True
                 return self.reply(400, {'error': 'not a JPEG photo or a list of items'})
-            jobs.add(found.group(1), kind, photo)
+            jobs.add(found.group(1), kind, photo, only, several == '1')
             self.reply(202, {'state': jobs.get(found.group(1))['state']})
 
         def do_DELETE(self):

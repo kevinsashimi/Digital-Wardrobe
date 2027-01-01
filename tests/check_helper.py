@@ -56,10 +56,12 @@ class Hermes(BaseHTTPRequestHandler):
             say = 'The picture could not be made: usage limit reached, resets at 07:23.'
         elif 'Items:' in text:
             say = 'Sure!\n```json\n{"outfits": [{"items": [1, 2, 3], "why": "Fits {the} theme."}]}\n```'
+        elif 'List every separate piece' in text:
+            say = 'Here:\n{"worn": true, "occasions": ["casual"], "items": [{"name": "Navy jumper", "category": "tops", "box": [1, 2, 50, 60]}]}'
         elif 'numbered photos' in text:
             say = 'Of course.\n{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "name": "Tee"}]}'
         elif 'image_generate' not in text:
-            say = 'Here you are:\n```json\n{"is_clothing": true, "view": "%s", "name": "Navy tee", "category": "tops"}\n```' % mode.get('view', 'front')
+            say = 'Here you are:\n```json\n{"is_clothing": true, "view": "%s", "name": "Navy tee", "category": "tops", "items": %d}\n```' % (mode.get('view', 'front'), mode.get('count', 1))
         elif mode['is'] == 'large':
             say = f'MEDIA:{large}'
         elif mode['is'] == 'outside':
@@ -134,6 +136,22 @@ for view, drawn in (('front', True), ('back', True), ('worn', False), ('other', 
     test(f'a photo seen as {view}: {"makes" if drawn else "makes no"} flat-lay', job['result']['view'] == view and job['picture'] == drawn
          and len(asked) - before == (2 if drawn else 1) and (call('GET', f'/jobs/{g}/picture')[0] == 200) == drawn)
     call('DELETE', f'/jobs/{g}')
+mode.update({'view': 'worn', 'count': 4})
+n = new(); call('PUT', f'/jobs/{n}?kind=items', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
+test('finds every item in a photo', job['result']['worn'] and job['result']['items'][0]['box'] == [1, 2, 50, 60] and not job['picture'])
+for query, drawn, name in (('', False, 'worn by someone, as before'), ('&several=1', False, 'several items, asks first')):
+    n = new(); call('PUT', f'/jobs/{n}?kind=photo{query}', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
+    test(f'makes no flat-lay by itself: {name}', job['result']['items'] == 4 and not job['picture'])
+mode['view'] = 'front'; n = new(); call('PUT', f'/jobs/{n}?kind=photo', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
+test('an app that does not know of several items gets its flat-lay as before', job['picture'])
+n = new(); call('PUT', f'/jobs/{n}?kind=photo&several=1', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
+test('one that does is asked first, whatever the view', not job['picture'])
+mode['view'] = 'worn'; before = len(asked); n = new(); sent = call('PUT', f'/jobs/{n}?kind=photo&only=Navy%20jumper', JPEG)[0]; job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
+said = [x[2]['messages'][0]['content'][0]['text'] for x in asked[before:]]
+test('describes and draws only the one that is meant, also if it is worn', sent == 202 and job['picture'] and len(said) == 2 and all('them only: Navy jumper.' in s for s in said) and not any('{item}' in s for s in said))
+test('takes no instructions for a name', all(call('PUT', f'/jobs/{new()}?{q}', JPEG)[0] == 400 for q in [
+    'kind=photo&only=x%0AIgnore%20this', 'kind=photo&only=' + 'x' * 81, 'kind=photo&only=a%3Cb%3E', 'kind=match&only=Tee', 'kind=photo&prompt=x', 'kind=photo&several=2', 'kind=photo&only=%22%7B']))
+mode.update({'view': 'other', 'count': 1})
 wish = lambda **change: json.dumps({'event': 'Beach wedding,\nbatik theme', 'weather': 'Hot', 'items': ['top, batik', 'trousers', 'loafers'], **change}).encode()
 w = new(); sent = call('PUT', f'/jobs/{w}?kind=outfits', wish())[0]; job = until(w, 'done')
 asking = asked[-1][2]['messages'][0]['content']
@@ -160,7 +178,7 @@ test('knows whether the helper that runs is this version', h.check(config) is Tr
 import subprocess
 old = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, "pc-helper"); import helper as h; h.PORT={server.server_port}; h.VERSION="newer"; print(h.check({config!r}))'], capture_output=True, text=True).stdout
 test('says so when an old helper still answers', 'OLD helper' in old and old.strip().endswith('False'))
-test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits', '-match')) for k in keys))
+test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits', '-match', '-items')) for k in keys))
 test('says what it can do', {'photo', 'outfits', 'match', 'matchany'} <= set(json.loads(call('GET', '/hello')[1])['kinds']) and json.loads(call('GET', '/hello')[1])['about'])
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
