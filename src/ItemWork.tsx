@@ -24,6 +24,8 @@ export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editin
   const filling = busy.some((p) => p.job!.fill)
   /** Only finding out what a further photo shows */
   const looking = busy.every((p) => p.job!.kind === 'details' && !p.job!.fill)
+  /** Which things the photo shows, before the owner chooses between them */
+  const finding = busy.some((p) => p.job!.kind === 'items')
   const drawing = busy.some((p) => p.job!.kind === 'flatlay' || p.job!.kind === 'photo' || (p.job!.kind === 'details' && p.job!.fill && p.job!.then === 'photo'))
   const turning = useAtWork() && busy.some((p) => p.job!.state === 'working')
   const held = device && (device.paused.details || device.paused.flatlay)
@@ -60,10 +62,13 @@ export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editin
                     ? 'Waiting for its turn.'
                     : looking
                       ? 'Looking at the new photo.'
-                      : filling && !drawing
-                      ? 'Filling in the details.'
-                      : `Making the ${what}. This can take a few minutes. ${device?.pc ? 'You can close the app.' : 'Keep the app open.'}`}
+                      : finding
+                        ? 'Finding the items in this photo. You can then choose which to add.'
+                        : filling && !drawing
+                          ? 'Filling in the details.'
+                          : `Making the ${what}. This can take a few minutes. ${device?.pc ? 'You can close the app.' : 'Keep the app open.'}`}
             {filling &&
+              !finding &&
               (busy.some((p) => p.job!.everything)
                 ? ' Anything you set yourself will be replaced.'
                 : ' Anything you set yourself is kept.')}

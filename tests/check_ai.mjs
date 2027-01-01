@@ -124,7 +124,7 @@ async function standInPc(box) {
       if (picture) return route.fulfill({ status: 200, headers, contentType: 'application/octet-stream', body: png })
       if (kind === 'outfits') return send(200, pc.dress ?? { state: 'working' })
       if (kind.startsWith('match')) return send(200, pc.match === null ? { state: 'working' } : { state: 'done', result: pc.match?.(kind) ?? { items: [{ photos: [{ n: 1, view: 'front' }] }] } })
-      if (!pc.finish) return send(200, { state: 'working' })
+      if (!pc.finish || pc.hold === kind) return send(200, { state: 'working' })
       const asked = pc.queries[pc.sent.indexOf(id)]
       if (kind === 'items') return send(200, { state: 'done', result: pc.found, picture: false })
       if (asked.several && pc.count > 1) return send(200, { state: 'done', result: { ...tee, items: pc.count }, picture: false })
@@ -617,7 +617,8 @@ const checks = [
     await shot(page, 'pc-working')
     await page.locator('.spin').waitFor()
     await button(page, 'Edit').click()
-    await page.locator('.photo-busy').waitFor() // here a flat-lay is made from the photo
+    await page.locator('.at-work .spin').waitFor()
+    assert.equal(await page.locator('.photo-busy').count(), 0, 'with one photo, there is no need to say which')
     await button(page, 'Done').click()
     assert.equal(pc.sent.length, 2)
     page = await box.restart() // the app is closed while the PC works
@@ -979,9 +980,19 @@ const checks = [
   ['AI by PC: one thing with what is attached to it is added without asking', async (box) => {
     const pc = await standInPc(box)
     const tote = { worn: false, occasions: [], items: BAGS.items.filter((i) => /tote|camera|ray/.test(i.name)).map((i) => (i.on ? { ...i, on: 1 } : i)) }
-    Object.assign(pc, { finish: true, count: 3, found: tote })
+    Object.assign(pc, { finish: true, count: 3, found: tote, hold: 'items' })
     const page = await paired(box)
     await choose(page, 'My items', sample('accessories-table'))
+    // Until then it says what it is really doing.
+    await page.locator('.grid a').click()
+    await page.getByText('Finding the items in this photo. You can then choose which to add.').waitFor({ timeout: 15000 })
+    await button(page, 'Edit').click()
+    await page.getByText('Finding the items in this photo.').waitFor()
+    await page.locator('.at-work .spin').waitFor()
+    assert.equal(await page.getByText('Anything you set yourself').count() + (await page.locator('.photo-busy').count()), 0)
+    await shot(page, 'finding')
+    await page.goto(`${url}#/`)
+    pc.hold = null
     await page.getByText('1 new item. Details and flat-lays are being made.').waitFor({ timeout: 15000 })
     assert.equal(await page.getByText('shows several items').count(), 0)
     await flats(page, 1)
@@ -1151,8 +1162,12 @@ const checks = [
     await button(page.locator('.viewer'), 'Make a flat-lay').click()
     const window = page.getByRole('alertdialog')
     await window.getByText('It will replace the current one').waitFor()
+    pc.hold = 'flatlay'
     await button(window, 'Make new').click()
     await page.locator('.viewer').waitFor({ state: 'detached' })
+    await page.locator(`[data-picture="${second}"] .photo-busy`).waitFor()
+    assert.equal(await page.locator('.photo-busy').count(), 1, 'says from which of the photos it is made')
+    pc.hold = null
     await button(page, 'Done').click()
     await button(page, 'Replace the current one').click({ timeout: 15000 })
     await page.locator('.gallery-count').getByText('1/6').waitFor()

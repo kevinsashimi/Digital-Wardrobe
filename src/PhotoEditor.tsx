@@ -131,8 +131,8 @@ export function PhotoEditor({ g, picture }: { g: Garment; /** The id of the enla
             <li key={id} data-picture={id} className={held === id ? 'held' : ''} {...tile(id)}>
               <button className={p.flat ? 'photo flat' : 'photo'} aria-label={name} onClick={() => go(`${page}/${p.full}`)}>
                 <Photo thumb id={p.thumb} alt="" />
-                {/* Only a flat-lay is made from this very photo. Details are said below. */}
-                {atWork && p.job?.state === 'working' && p.job.kind !== 'details' && <span className="photo-busy" aria-label="Making the flat-lay" />}
+                {/* Says from which of several photos a flat-lay is being made. The rest is said below. */}
+                {atWork && photosOf(g).length > 1 && p.job?.state === 'working' && (p.job.kind === 'flatlay' || p.job.kind === 'photo') && <span className="photo-busy" aria-label="Making the flat-lay" />}
               </button>
               <button className="photo-x" aria-label={`Delete picture ${i + 1}`} onClick={() => remove(p)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
