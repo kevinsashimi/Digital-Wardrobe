@@ -18,7 +18,6 @@ import { Waiting } from './Trouble'
 import { Bar, Photo, Tick } from './ui'
 import { Viewer } from './Viewer'
 import { useHistory } from './Wearing'
-import { Naming } from './Naming'
 import { FillInMyself } from './NewPhoto'
 import type { History } from './worn'
 
@@ -82,12 +81,13 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
               <Photo thumb id={picture.thumb} alt="" />
             </button>
             <div>
-              {lookingAt(g) || !(known || g.name.trim()) ? <h2>New photo</h2> : <Naming g={g} />}
+              {g.brand.trim() && <p className="brand-name">{g.brand}</p>}
+              <h2>{!lookingAt(g) && (known || g.name.trim()) ? title(g) : 'New photo'}</h2>
               {about && <p>{about}</p>}
               {g.occasions.length > 0 && <p>{g.occasions.map((o) => OCCASIONS[o]).join(', ')}</p>}
               {known && (
                 <button className="link" onClick={edit}>
-                  Change details
+                  Edit
                 </button>
               )}
             </div>

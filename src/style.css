@@ -847,11 +847,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .candidate img, .candidate .blank { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--tile); }
 .candidate h2 { font-size: 21px; overflow-wrap: anywhere; }
 .brand-name { display: block; font-size: 14px; font-style: normal; font-weight: 600; line-height: 1.3; color: var(--mute); overflow-wrap: anywhere; }
-.renames { display: flex; align-items: center; gap: 9px; min-height: 44px; font: inherit; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
-.renames svg { flex: none; width: 21px; color: var(--denim); }
-.naming form { display: grid; gap: 16px; }
-/* Upwards, so that it does not lie over the buttons or move them under the finger */
-.naming .brand ul { inset: auto 0 52px; max-height: 152px; }
 .candidate p { margin-top: 3px; font-size: 15px; line-height: 1.4; color: var(--mute); }
 .verdict { padding: 14px 16px; border-radius: 16px; background: var(--tile); }
 .verdict h2 { font-size: 22px; font-weight: 650; }

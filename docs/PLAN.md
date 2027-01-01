@@ -220,8 +220,8 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   the owner ticks what to add. Nothing is made before that. What they seem to own already is not ticked. Each
   becomes an item with its part of the photo, and its name goes along with every later question about it
   (`only`). If someone is wearing the things, they can be saved as an outfit too, with owned items where there
-  are some. The wishlist works the same, without the outfit. There, the name and brand can be
-  changed right on the page (`src/Naming.tsx`), and the brand is shown, as on the label in the shop. A photo that
+  are some. The wishlist works the same, without the outfit. There, the brand is
+  shown above the name, as on the label in the shop. A photo that
   was not meant can be deleted right there. The AI also says what is attached to what (`on`), such as a keyring to its bag, and that
   becomes one item, named after the main thing. If that is all there is in the
   photo, it is added without asking. The owner can separate it, and combine anything else, as often as
