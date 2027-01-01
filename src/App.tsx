@@ -8,6 +8,7 @@ import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
 import { DuplicatesScreen } from './Items'
+import { InPhotoScreen } from './InPhoto'
 import { MatchScreen } from './Match'
 import { watchMatching } from './matching'
 import { Nav } from './Nav'
@@ -69,6 +70,8 @@ function Screen() {
         <SortScreen />
       ) : screen === 'match' && id ? (
         <MatchScreen key={id} id={id} view={view} />
+      ) : screen === 'found' && id ? (
+        <InPhotoScreen key={id} id={id} />
       ) : screen === 'shared' ? (
         <SharedScreen />
       ) : screen === 'pair' && id ? (

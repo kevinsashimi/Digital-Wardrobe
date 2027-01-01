@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, tagKey, toFillIn, toRenew,
-  type Apart, type Category, type Detail, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, sideOf, tagKey, toFillIn, toRenew,
+  type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import type { Match, Part } from './pairs'
@@ -337,7 +337,14 @@ const changePhoto = (id: string, full: string, work: (p: ItemPicture, g: Garment
 
 export const setJob = (id: string, full: string, job: Job | null) =>
   changePhoto(id, full, (p) => {
-    p.job = job
+    // What was wished for while it was being done is kept.
+    p.job = job && p.job?.kind === job.kind && p.job.then ? { then: p.job.then, ...job } : job
+  })
+/** The details are there. Goes on with a flat-lay if it was bought while they were being filled in. */
+export const detailsDone = (id: string, full: string) =>
+  changePhoto(id, full, (p) => {
+    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.view === 'front' || p.view === 'back')
+    p.job = draw ? { kind: 'flatlay', state: 'queued', fill: false } : null
   })
 
 /** The owner has seen that it did not work, and does not want another try. */
@@ -377,7 +384,7 @@ export const askAi = (id: string, full: string, everything: boolean) =>
 export const setView = (id: string, full: string, view: View) =>
   changePhoto(id, full, (p, g) => {
     p.view = view
-    for (const f of [...g.pictures, ...g.pending]) if (f.of === full) f.view = view
+    for (const f of [...g.pictures, ...g.pending]) if (f.of === full) f.view = sideOf(p, view)
     if (!g.arranged) g.pictures = inOrder(g.pictures)
   })
 
@@ -390,7 +397,7 @@ export async function proposeFlatlay(id: string, file: Blob, of: string | null) 
     const source = g.pictures.find((p) => p.full === of)
     const older = g.pending.filter((p) => p.of === of)
     await Promise.all(older.map(drop))
-    const fresh: Fresh = { ...(await save(made)), of: source ? of : null, view: source?.view ?? null }
+    const fresh: Fresh = { ...(await save(made)), of: source ? of : null, view: source ? sideOf(source) : null }
     await db.garments.update(id, {
       pending: [...g.pending.filter((p) => p.of !== of), fresh],
       pictures: g.pictures.map((p) => (p === source ? { ...p, job: null } : p)),
@@ -458,6 +465,58 @@ export const deleteGarment = (id: string) =>
     await db.garments.update(id, { pictures: [], pending: [], deleted: now, updated: now })
   })
 
+// --- Several items in one photo ---
+
+/** Holds what the AI found until the owner has chosen. One thing, or none, makes it an ordinary photo after all. */
+export const keepFound = (id: string, full: string, found: Found) =>
+  changePhoto(id, full, (p, g) => {
+    if (found.items.length > 1) {
+      g.found = found
+      p.job = null
+    } else isOne(p, found.then)
+  })
+const isOne = (p: ItemPicture, kind: Found['then']) => {
+  p.one = true
+  p.job = { kind, state: 'queued', fill: true }
+}
+/** The owner says that it is one item, whatever the AI has found. */
+export const notSeveral = (id: string) =>
+  change(id, (g) => {
+    const p = g.pictures[0]
+    if (g.found && p) isOne(p, g.found.then)
+    delete g.found
+  })
+
+/** Makes an item of each thing that was chosen, and takes away the photo they were found in. All of it, or nothing. */
+export async function addFound(id: string, chosen: { item: FoundItem; cut: Blob }[], outfit?: { name: string; occasions: string[]; items: (string | number)[] }): Promise<string[]> {
+  const ready: { item: FoundItem; made: Rendered }[] = []
+  for (const { item, cut } of chosen) ready.push({ item, made: await inTime(makePicture(cut), 40_000, 'preparing the picture') })
+  const now = Date.now()
+  const ids = ready.map(() => crypto.randomUUID())
+  const work = async () => {
+    const g = await db.garments.get(id)
+    if (!g?.found || g.deleted) throw new Error('These items have been added already.')
+    for (const [n, { item, made }] of ready.entries()) {
+      const p: ItemPicture = { ...photo(await save(made), { kind: g.found.then, state: 'queued', fill: true }), only: item.name }
+      await db.garments.add({
+        // The first one comes first in the wardrobe, which shows the newest first.
+        ...empty(ids[n], now + ready.length - n, [p]),
+        name: item.name,
+        category: item.category,
+        type: item.type,
+        colours: item.colour ? [item.colour] : [],
+        pattern: item.pattern,
+        ...(g.wish && { wish: g.wish }),
+      })
+    }
+    if (outfit) await db.outfits.add({ ...outfit, items: outfit.items.map((i) => (typeof i === 'number' ? ids[i] : i)), id: crypto.randomUUID(), favourite: false, created: now, updated: now, deleted: null })
+    await Promise.all(g.pictures.map(drop))
+    await db.garments.put({ ...empty(id, g.created, []), updated: now, deleted: now })
+  }
+  await inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, db.outfits, work)), 20_000, 'saving')
+  return ids
+}
+
 /** What the owner has. Everything but the wishlist works with these. */
 export const liveGarments = () => db.garments.filter((g) => !g.deleted && !g.wish).toArray()
 
@@ -470,8 +529,10 @@ export const nowMine = (id: string, draw: boolean) =>
     delete g.wish
     g.created = Date.now()
     const p = mainPhoto(g)
-    if (draw && p && !p.job && !g.pictures.some((x) => x.flat))
-      if (p.view === 'front' || p.view === 'back') p.job = { kind: 'flatlay', state: 'queued', fill: false }
+    if (draw && p && !g.pictures.some((x) => x.flat))
+      if (p.job) {
+        if (p.job.kind === 'details' && p.job.fill) p.job.then = 'photo'
+      } else if (p.only || p.view === 'front' || p.view === 'back') p.job = { kind: 'flatlay', state: 'queued', fill: false }
       else if (!p.view) p.job = { kind: 'photo', state: 'queued', fill: false }
   })
 /** Added as an item, but not bought yet. A flat-lay that was only ordered is called off. */

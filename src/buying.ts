@@ -32,7 +32,7 @@ export interface Advice {
 
 const NEAR: Colour[][] = [['white', 'cream'], ['cream', 'beige']]
 /** 2: very like it. 1: close to it. 0: something else */
-function alike(a: Garment, b: Garment): 0 | 1 | 2 {
+export function alike(a: Garment, b: Garment): 0 | 1 | 2 {
   if (!a.category || a.category !== b.category || (a.type ?? 'other') !== (b.type ?? 'other') || bold(a) !== bold(b)) return 0
   const [x, y] = [a.colours[0], b.colours[0]]
   if (!x || !y) return 0

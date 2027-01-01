@@ -7,6 +7,13 @@ import { isOnline, usePretend } from './pretend'
 // Thumbnails never change once stored, so their addresses are kept for smooth scrolling.
 const thumbs = new Map<string, string>()
 
+/** Shows this under an id as if it were stored, until the address is revoked. Answers with the address. */
+export function lend(id: string, blob: Blob): string {
+  const url = URL.createObjectURL(blob)
+  thumbs.set(id, url)
+  return url
+}
+
 export function Photo({ id, alt, thumb = false }: { id: string; alt: string; thumb?: boolean }) {
   const [url, setUrl] = useState(() => thumbs.get(id))
   useEffect(() => {
@@ -185,6 +192,7 @@ export const useOnline = () => useSyncExternalStore(subscribeOnline, isOnline)
 
 /** A few words on what the AI is doing for an item, or null when there is nothing to say. */
 export function progressOf(g: Garment, online: boolean, device?: Device, pcAway = false): string | null {
+  if (g.found) return `${g.found.items.length} items found`
   if (g.pending.length) return 'Check flat-lay'
   const jobs = g.pictures.flatMap((p) => p.job ?? [])
   if (!jobs.length) return null

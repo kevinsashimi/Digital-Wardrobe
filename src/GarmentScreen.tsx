@@ -23,10 +23,12 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
   }, [editing])
   // What is not the owner's yet has a page of its own. Only its details are changed here.
   const wished = !!g?.wish && !g.deleted && !editing
+  const several = !!g?.found && !g.deleted
   useEffect(() => {
-    if (wished) goInstead(`check/${id}`)
-  }, [wished])
-  if (g === undefined || wished) return <Waiting title="" onBack={() => leaveItem()} />
+    if (several) goInstead(`found/${id}`)
+    else if (wished) goInstead(`check/${id}`)
+  }, [several, wished])
+  if (g === undefined || several || wished) return <Waiting title="" onBack={() => leaveItem()} />
   if (!g || g.deleted)
     return (
       <>

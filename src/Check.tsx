@@ -33,13 +33,15 @@ export function CheckScreen({ id, view }: { id: string; view?: string }) {
   // Just moved here from the page it had as an item
   const leave = () => back(behind()?.startsWith(`garment/${id}`) ? 'wishlist' : (behind() ?? 'wishlist'))
   const mine = !!g && !g.deleted && !g.wish
+  const several = !!g?.found && !g.deleted
   useEffect(() => {
-    if (mine) goInstead(`garment/${id}`)
-  }, [mine])
+    if (several) goInstead(`found/${id}`)
+    else if (mine) goInstead(`garment/${id}`)
+  }, [several, mine])
   useEffect(() => {
     scrollTo(0, 0)
   }, [id])
-  if (g === undefined || !all || !profile || !history || mine) return <Waiting title={TITLE} onBack={leave} />
+  if (g === undefined || !all || !profile || !history || several || mine) return <Waiting title={TITLE} onBack={leave} />
   if (!g || g.deleted)
     return (
       <>

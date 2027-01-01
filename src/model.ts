@@ -120,6 +120,8 @@ export interface Garment {
   pictures: ItemPicture[]
   /** New flat-lays waiting to be accepted or rejected */
   pending: Fresh[]
+  /** Its photo shows several things, and the owner has yet to say which of them to add. Until then it is not really an item. */
+  found?: Found
   /** The owner has arranged the pictures, so new ones no longer sort themselves */
   arranged: boolean
   /** The AI has had its turn at the details, or the owner did not want it. From then on only the owner asks for it. */
@@ -142,8 +144,8 @@ export type JobKind = 'details' | 'flatlay'
 
 /** Work the AI is to do with one photo */
 export interface Job {
-  /** photo: recognise it, and make a flat-lay if it shows the front or back. The others do one of the two. */
-  kind: 'photo' | JobKind
+  /** photo: recognise it, and make a flat-lay if it shows the front or back. The next two do one of these. items: find everything a photo shows, when it is more than one item. */
+  kind: 'photo' | JobKind | 'items'
   state: 'queued' | 'working' | 'failed'
   /** Fill in the item from this photo, and not only find out what the photo shows */
   fill: boolean
@@ -151,6 +153,8 @@ export interface Job {
   renew?: boolean
   /** The owner gave up their earlier choices for this. Only changes what is said while it is being done. */
   everything?: boolean
+  /** For items: what was to be done if it had been one. For details: photo if a flat-lay is wanted afterwards, because it was bought in the meantime. */
+  then?: 'photo' | 'details'
   /** Why it failed, in words for the owner */
   note?: string
   /** The note is about the machinery, so it is shown only to those who look for it */
@@ -163,8 +167,8 @@ export interface Job {
 }
 
 /** The same work once more, from the start */
-export const anew = ({ kind, fill, renew, everything }: Job): Job => ({
-  kind, fill, state: 'queued', ...(renew && { renew }), ...(everything && { everything }),
+export const anew = ({ kind, fill, renew, everything, then }: Job): Job => ({
+  kind, fill, state: 'queued', ...(renew && { renew }), ...(everything && { everything }), ...(then && { then }),
 })
 
 export const DETAILS = ['name', 'category', 'type', 'colours', 'pattern', 'material', 'warmth', 'occasions', 'rain'] as const
@@ -189,6 +193,29 @@ export interface ItemPicture extends Picture {
   /** For a photo: never sent anywhere */
   mine: boolean
   job: Job | null
+  /** It was cut out of a photo of several things, and others may still be seen. This is the one that is meant. */
+  only?: string
+  /** The owner said that it shows one item, whatever the AI thinks */
+  one?: true
+}
+
+/** Something the AI found in a photo of several things */
+export interface FoundItem {
+  name: string
+  category: Category
+  type: string | null
+  colour: Colour | null
+  pattern: Pattern | null
+  /** left, top, right and bottom in percent of the photo */
+  box: [number, number, number, number]
+}
+export interface Found {
+  items: FoundItem[]
+  /** Someone is wearing them together */
+  worn: boolean
+  /** What they suit together, if they are worn */
+  occasions: Occasion[]
+  then: 'photo' | 'details'
 }
 export interface Fresh extends Picture {
   of: string | null
@@ -253,7 +280,7 @@ export const willRetry = (g: Garment, job: Job | null) => job?.state === 'failed
 
 /** The photo to fill the item in from now, without being asked: never tried yet, or due for another try */
 export function toFillIn(g: Garment): ItemPicture | undefined {
-  if (g.deleted || isFilling(g)) return
+  if (g.deleted || g.found || isFilling(g)) return
   const due = g.pictures.find((p) => willRetry(g, p.job) && p.job!.again! <= Date.now())
   const first = g.asked || !untouched(g) ? undefined : mainPhoto(g)
   return due ?? (first?.job ? undefined : first)
@@ -263,14 +290,20 @@ export function toFillIn(g: Garment): ItemPicture | undefined {
 export const LISTED = ['category', 'type', 'colours', 'pattern', 'material', 'occasions'] as const
 /** The photo to look at again, unless the owner has set all of it or something is still being done */
 export const toRenew = (g: Garment): ItemPicture | undefined =>
-  g.deleted || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
+  g.deleted || g.found || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
+
+/** A new photo, added by itself. If it shows several things, the owner is asked about them. */
+export const maySeveral = (g: Garment, p: ItemPicture) =>
+  !!p.job?.fill && !p.job.renew && !p.job.everything && !g.category && !g.edited.length && g.pictures.length === 1 && !p.only && !p.one
+/** The side a flat-lay of this photo shows. One that is worn is drawn from the front. */
+export const sideOf = (p: ItemPicture, view = p.view): View | null => (p.only && view !== 'back' ? 'front' : view)
 
 /** The AI is about to fill in the item */
 export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')
 
 /** New, and not about to be filled in by the AI. */
 export const needsSorting = (g: Garment) =>
-  !g.category && !isFilling(g) && !g.pictures.some((p) => willRetry(g, p.job))
+  !g.category && !g.found && !isFilling(g) && !g.pictures.some((p) => willRetry(g, p.job))
 
 export interface Brand {
   /** How it is compared: capital letters do not matter */

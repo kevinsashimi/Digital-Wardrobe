@@ -180,6 +180,8 @@ function checked(x: any): Garment {
       of: from(p.of),
       mine: p.mine === true,
       job: null,
+      ...(typeof p.only === 'string' && p.only.trim() && { only: p.only.trim().slice(0, 80) }),
+      ...(p.one === true && { one: true as const }),
     })),
     pending: list(shown.pending).map((p) => ({ ...picture(p), of: from(p.of), view: one<View>(p.view, VIEWS) })),
     arranged: shown.arranged === true,

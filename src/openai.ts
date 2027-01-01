@@ -1,10 +1,10 @@
 // The two requests the app makes to OpenAI, straight from this device with the owner's own key.
 import {
   CATEGORIES, COLOURS, MATERIALS, OCCASIONS, PATTERNS, TYPES, VIEWS, nameCase, typeIn,
-  type Colour, type Detail, type Garment, type Occasion, type View, type Warmth,
+  type Colour, type Detail, type Found, type FoundItem, type Garment, type Occasion, type View, type Warmth,
 } from './model'
 import { isOnline } from './pretend'
-import { DETAILS_PROMPT, FLATLAY_PROMPT, IN_ORDER_PROMPT, MATCH_PROMPT, OUTFITS_PROMPT } from './prompt'
+import { DETAILS_PROMPT, FLATLAY_PROMPT, IN_ORDER_PROMPT, ITEMS_PROMPT, MATCH_PROMPT, OUTFITS_PROMPT, onlyText } from './prompt'
 
 const API = 'https://api.openai.com/v1'
 export const DETAILS_MODEL = 'gpt-6-luna'
@@ -79,7 +79,7 @@ const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[]
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['is_clothing', 'view', 'name', 'category', 'type', 'colours', 'pattern', 'material', 'warmth', 'occasions', 'rain'],
+  required: ['is_clothing', 'view', 'name', 'category', 'type', 'colours', 'pattern', 'material', 'warmth', 'occasions', 'rain', 'items'],
   properties: {
     is_clothing: { type: 'boolean' },
     view: { type: 'string', enum: keys(VIEWS) },
@@ -100,17 +100,47 @@ const SCHEMA = {
     warmth: { type: 'integer', enum: [1, 2, 3] },
     occasions: { type: 'array', items: { type: 'string', enum: keys(OCCASIONS) } },
     rain: { type: 'boolean' },
+    items: { type: 'integer' },
   },
 }
 
 export interface Seen {
   isClothing: boolean
+  /** The photo shows more than one thing that could be an item */
+  several: boolean
   view: View
   details: Pick<Garment, Detail>
   dollars: number
 }
 
-export async function seeDetails(photo: Blob, key: string): Promise<Seen> {
+const SEVERAL = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['worn', 'occasions', 'items'],
+  properties: {
+    worn: { type: 'boolean' },
+    occasions: { type: 'array', items: { type: 'string', enum: keys(OCCASIONS) } },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'category', 'type', 'colour', 'pattern', 'box'],
+        properties: {
+          name: { type: 'string' },
+          category: SCHEMA.properties.category,
+          type: SCHEMA.properties.type,
+          colour: { type: 'string', enum: keys(COLOURS) },
+          pattern: SCHEMA.properties.pattern,
+          box: { type: 'array', items: { type: 'number' } },
+        },
+      },
+    },
+  },
+}
+
+/** Asks about one photo, and answers with the texts that came back. */
+async function askAbout(photo: Blob, key: string, text: string, name: string, schema: object) {
   const body = await ask(
     'responses',
     key,
@@ -125,21 +155,37 @@ export async function seeDetails(photo: Blob, key: string): Promise<Seen> {
           {
             role: 'user',
             content: [
-              { type: 'input_text', text: DETAILS_PROMPT },
+              { type: 'input_text', text },
               { type: 'input_image', image_url: await dataUrl(photo), detail: 'high' },
             ],
           },
         ],
-        text: { format: { type: 'json_schema', name: 'garment', strict: true, schema: SCHEMA } },
+        text: { format: { type: 'json_schema', name, strict: true, schema } },
       }),
     },
     90,
   )
-  for (const text of textsOf(body)) {
+  return { texts: textsOf(body), dollars: cost('details', body.usage) }
+}
+
+/** `only` names the thing that is meant, when the photo shows more. */
+export async function seeDetails(photo: Blob, key: string, only?: string): Promise<Seen> {
+  const { texts, dollars } = await askAbout(photo, key, DETAILS_PROMPT + onlyText('only', only), 'garment', SCHEMA)
+  for (const text of texts) {
     const seen = tidy(text)
-    if (seen) return { ...seen, dollars: cost('details', body.usage) }
+    if (seen) return { ...seen, dollars }
   }
   throw new AiError('other', 'OpenAI could not describe this photo.')
+}
+
+/** Every separate thing in a photo that shows several */
+export async function findItems(photo: Blob, key: string): Promise<{ found: Omit<Found, 'then'>; dollars: number }> {
+  const { texts, dollars } = await askAbout(photo, key, ITEMS_PROMPT, 'items', SEVERAL)
+  for (const text of texts) {
+    const found = readFound(text)
+    if (found) return { found, dollars }
+  }
+  throw new AiError('other', 'OpenAI could not tell the items in this photo apart.')
 }
 
 /** An answer can hold more than one message. The last comes first. */
@@ -271,6 +317,7 @@ export function tidy(text: string): Omit<Seen, 'dollars'> | null {
     if (!category) return null
     return {
       isClothing: a.is_clothing !== false,
+      several: a.is_clothing !== false && Number(a.items) > 1,
       view: a.is_clothing !== false && Object.hasOwn(VIEWS, a.view) ? (a.view as View) : 'other',
       details: {
         name: nameCase(String(a.name ?? '').trim().slice(0, 80)),
@@ -289,11 +336,37 @@ export function tidy(text: string): Omit<Seen, 'dollars'> | null {
   }
 }
 
-export async function drawFlatlay(photo: Blob, key: string): Promise<{ picture: Blob; dollars: number }> {
+/** Nobody lays out more than this for one photo, and each costs a flat-lay. */
+const MOST_FOUND = 20
+/** Takes what can be used from an answer about several things. null if it is not one at all. */
+export function readFound(text: string): Omit<Found, 'then'> | null {
+  try {
+    const a = JSON.parse(text)
+    if (!Array.isArray(a.items)) return null
+    const one = <K extends string>(v: unknown, known: Record<K, unknown>) => {
+      const k = plain(v) as K
+      return Object.hasOwn(known, k) ? k : null
+    }
+    const items = a.items.slice(0, MOST_FOUND).flatMap((i: any): FoundItem[] => {
+      const category = one(i?.category, CATEGORIES)
+      const sides: number[] = Array.isArray(i?.box) ? i.box.map((n: unknown) => Math.min(100, Math.max(0, Number(n)))) : []
+      if (!category || sides.length !== 4 || !sides.every(Number.isFinite)) return []
+      const [left, top, right, bottom] = sides
+      if (right - left < 1 || bottom - top < 1) return []
+      const name = nameCase(String(i.name ?? '').trim().slice(0, 80))
+      return [{ name: name || 'New Item', category, type: typeIn(category, i.type), colour: one(i.colour, COLOURS), pattern: one(i.pattern, PATTERNS), box: [left, top, right, bottom] }]
+    })
+    return { items, worn: a.worn === true, occasions: Array.isArray(a.occasions) ? [...new Set(a.occasions.flatMap((o: unknown) => one(o, OCCASIONS) ?? []))] as Occasion[] : [] }
+  } catch {
+    return null
+  }
+}
+
+export async function drawFlatlay(photo: Blob, key: string, only?: string): Promise<{ picture: Blob; dollars: number }> {
   const form = new FormData()
   form.append('model', FLATLAY_MODEL)
   form.append('image[]', photo, 'garment.jpg')
-  form.append('prompt', FLATLAY_PROMPT)
+  form.append('prompt', FLATLAY_PROMPT + onlyText('drawOnly', only))
   form.append('size', '1024x1536')
   form.append('quality', 'medium')
   form.append('background', 'opaque')

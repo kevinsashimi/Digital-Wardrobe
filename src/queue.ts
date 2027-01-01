@@ -1,12 +1,12 @@
 // Does the AI work that is waiting, while the app is open and online: with the owner's PC, or else with OpenAI.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { askForMissing, db, fillIn, proposeFlatlay, setJob, setView } from './db'
+import { askForMissing, db, detailsDone, fillIn, keepFound, proposeFlatlay, setJob, setView } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
-import { LISTED, toFillIn, type Detail, type Garment, type ItemPicture, type Job } from './model'
-import { AiError, drawFlatlay, seeDetails, tidy, type Seen } from './openai'
+import { LISTED, maySeveral, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
+import { AiError, drawFlatlay, findItems, readFound, seeDetails, tidy, type Seen } from './openai'
 import { isOnline } from './pretend'
-import { PcError, forget, picture, send, status, type Pc } from './pc'
+import { OLD, PcError, canFind, forget, picture, send, status, type Pc } from './pc'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let running = false
@@ -91,6 +91,10 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
   await fillIn(g.id, seen.details)
 }
 
+/** The photo shows several things, so they are found first. What was asked for waits until the owner has chosen. */
+const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? 'details' : 'photo' })
+const useFound = ({ g, p, job }: Task, found: Omit<Found, 'then'>) => keepFound(g.id, p.full, { ...found, then: job.then ?? 'details' })
+
 async function useFlatlay({ g, p }: Task, made: Blob) {
   const now = await db.garments.get(g.id)
   if (!now || now.deleted || !now.pictures.some((x) => x.full === p.full)) return
@@ -136,15 +140,21 @@ async function doOne(t: Task, key: string): Promise<boolean> {
       const began = Date.now()
       try {
         if (drawing) {
-          const { picture, dollars } = await drawFlatlay(photo.blob, key)
+          const { picture, dollars } = await drawFlatlay(photo.blob, key, p.only)
           await countSpend('flatlay', dollars)
           await useFlatlay(t, picture)
+        } else if (job.kind === 'items') {
+          const { found, dollars } = await findItems(photo.blob, key)
+          await countSpend('details', dollars)
+          await useFound(t, found)
         } else {
-          const seen = await seeDetails(photo.blob, key)
+          const seen = await seeDetails(photo.blob, key, p.only)
           await countSpend('details', seen.dollars)
+          if (seen.several && maySeveral(g, p)) return await put(findFirst(job)), true
           await useSeen(t, seen)
-          const side = seen.view === 'front' || seen.view === 'back'
-          await put(job.kind === 'photo' && side ? { kind: 'flatlay', state: 'queued', fill: false } : null)
+          const side = seen.view === 'front' || seen.view === 'back' || (!!p.only && seen.isClothing)
+          if (job.kind === 'photo' && side) await put({ kind: 'flatlay', state: 'queued', fill: false })
+          else await detailsDone(g.id, p.full)
         }
         return true
       } catch (e) {
@@ -224,7 +234,8 @@ async function workWithPc() {
     try {
       // What the PC does not have yet goes first. Once it is there, the app may be closed.
       open.sort((a, b) => Number(b.job.state === 'queued') - Number(a.job.state === 'queued'))
-      await several(open, async (t) => void (problem = (await advance(pc, t)) ?? problem))
+      const finds = open.some((t) => t.job.state === 'queued') && (await canFind(pc))
+      await several(open, async (t) => void (problem = (await advance(pc, t, finds)) ?? problem))
     } catch (e) {
       if (!(e instanceof PcError)) throw e
       if (e.kind === 'code') for (const k of ['details', 'flatlay'] as const) await pause(k, e.message)
@@ -232,7 +243,8 @@ async function workWithPc() {
     }
     setPcProblem(problem)
     if (document.visibilityState !== 'visible') return
-    await wait(4000)
+    // One answer can lead to the next question, which need not wait.
+    await wait((await tasks(['queued'])).length ? 300 : 4000)
   }
 }
 
@@ -249,7 +261,7 @@ async function several<T>(all: T[], work: (one: T) => Promise<void>) {
 }
 
 /** Moves one piece of work a step on. Answers with what is holding the PC up, if anything. */
-async function advance(pc: Pc, t: Task): Promise<string | null> {
+async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> {
   const { g, p, job } = t
   // The id is stored before the photo is sent. If the answer gets lost, the same id is sent again.
   const id = job.remote ?? crypto.randomUUID()
@@ -265,7 +277,8 @@ async function advance(pc: Pc, t: Task): Promise<string | null> {
     if (!photo) return fail('The photo is missing.', false)
     if (!job.remote) await put({ ...plain, remote: id })
     try {
-      await send(pc, id, job.kind, photo.blob)
+      if (!finds && (p.only || job.kind === 'items')) throw new PcError('away', OLD)
+      await send(pc, id, job.kind, photo.blob, { only: p.only, several: finds && job.kind !== 'items' && maySeveral(g, p) })
     } catch (e) {
       if (e instanceof PcError && e.kind === 'other') return fail(e.message)
       throw e
@@ -275,9 +288,23 @@ async function advance(pc: Pc, t: Task): Promise<string | null> {
   }
   try {
     const now = await status(pc, id)
+    if (job.kind === 'items' && now.state === 'done') {
+      const found = readFound(JSON.stringify(now.result ?? null))
+      if (!found) return fail('The items in this photo could not be told apart.', false)
+      await useFound(t, found)
+      await countSpend('details', 0)
+      await forget(pc, id)
+      return null
+    }
     if (now.result && !used.has(id)) {
       const seen = tidy(JSON.stringify(now.result))
       if (!seen) return fail('This photo could not be described.', false)
+      if (seen.several && maySeveral(g, p)) {
+        await countSpend('details', 0)
+        await put(findFirst(job))
+        await forget(pc, id)
+        return null
+      }
       await useSeen(t, seen)
       await countSpend('details', 0)
       used.add(id)
@@ -290,7 +317,7 @@ async function advance(pc: Pc, t: Task): Promise<string | null> {
       await useFlatlay(t, await picture(pc, id))
       await countSpend('flatlay', 0)
     }
-    await put(null)
+    await detailsDone(g.id, p.full)
     await forget(pc, id)
     return null
   } catch (e) {

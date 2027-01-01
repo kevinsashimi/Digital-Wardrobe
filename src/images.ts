@@ -41,6 +41,30 @@ async function render(source: ImageBitmap, longest: number, quality: number): Pr
   return blob
 }
 
+/** Cuts things out of a photo, each with a little around it. The boxes are left, top, right and bottom in percent. */
+export async function cutOut(file: Blob, boxes: [number, number, number, number][], around = 4): Promise<Blob[]> {
+  const source = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  const canvas = document.createElement('canvas')
+  try {
+    const cuts: Blob[] = []
+    for (const [l, t, r, b] of boxes) {
+      // Whole pixels that are all within the photo: Safari draws nothing at all if a cut reaches beyond it.
+      const at = (percent: number, size: number) => Math.round((Math.min(100, Math.max(0, percent)) * size) / 100)
+      const [x, y] = [Math.min(at(l - around, source.width), source.width - 1), Math.min(at(t - around, source.height), source.height - 1)]
+      canvas.width = Math.max(1, at(r + around, source.width) - x)
+      canvas.height = Math.max(1, at(b + around, source.height) - y)
+      canvas.getContext('2d')!.drawImage(source, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.94))
+      if (!blob) throw new Error('This browser could not process the picture.')
+      cuts.push(blob)
+    }
+    return cuts
+  } finally {
+    source.close()
+    canvas.width = canvas.height = 0
+  }
+}
+
 const MARGIN = 0.08
 
 /**

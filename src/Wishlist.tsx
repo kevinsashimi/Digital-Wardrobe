@@ -44,7 +44,7 @@ export function WishlistScreen() {
     if (!all || !wishes || !profile || !history) return []
     return wishes
       .map((g) => ({ g, a: isKnown(g) ? advise(g, all, history, profile) : null }))
-      .sort((x, y) => (x.a ? RANK[x.a.level] : 9) - (y.a ? RANK[y.a.level] : 9) || (y.a?.goes?.outfits ?? 0) - (x.a?.goes?.outfits ?? 0))
+      .sort((x, y) => Number(!!y.g.found) - Number(!!x.g.found) || (x.a ? RANK[x.a.level] : 9) - (y.a ? RANK[y.a.level] : 9) || (y.a?.goes?.outfits ?? 0) - (x.a?.goes?.outfits ?? 0))
   }, [all, wishes, profile, history])
   const basics = useMemo(() => (all && wishes && profile ? helpful(all, wishes, profile) : []), [all, wishes, profile])
   if (!all || !wishes || !profile || !history) return <Waiting title="Wardrobe" />
@@ -82,15 +82,15 @@ function Rows({ rows }: { rows: { g: Garment; a: Advice | null }[] }) {
     <ul className="wishes">
       {rows.map(({ g, a }) => (
         <li key={g.id}>
-          <button onClick={() => go(`check/${g.id}`)}>
+          <button onClick={() => go(g.found ? `found/${g.id}` : `check/${g.id}`)}>
             <span className="wish-photo">
               <Photo thumb id={cover(g).thumb} alt="" />
             </span>
             <span>
               {(a || !isFilling(g)) && <b>{title(g)}</b>}
-              <small>{a ? inShort(a) : !isFilling(g) ? 'Details are missing' : works ? 'Looking at the photo' : 'The AI will look at it later'}</small>
+              <small>{g.found ? `${g.found.items.length} items found in this photo` : a ? inShort(a) : !isFilling(g) ? 'Details are missing' : works ? 'Looking at the photo' : 'The AI will look at it later'}</small>
             </span>
-            {a ? <em className={a.level}>{BADGE[a.level]}</em> : isFilling(g) && works && <i className="spin" aria-hidden="true" />}
+            {g.found ? <em className="look">Look</em> : a ? <em className={a.level}>{BADGE[a.level]}</em> : isFilling(g) && works && <i className="spin" aria-hidden="true" />}
           </button>
         </li>
       ))}

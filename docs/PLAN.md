@@ -211,6 +211,13 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   asks wherever another item of that kind has about the same colour, as the AI can be
   certain and wrong there. In twelve tests with 40 invented photos, many of them alike, this
   was right without a question in the order taken, and no wrong pair went unasked.
+- **Several items in one photo** (`src/InPhoto.tsx`, `src/found.ts`): when a new photo is described, the AI also
+  counts what it shows. If that is more than one thing, a second look finds each with its place in the photo, and
+  the owner ticks what to add. Nothing is made before that. What they seem to own already is not ticked. Each
+  becomes an item with its part of the photo, and its name goes along with every later question about it
+  (`only`). If someone is wearing the things, they can be saved as an outfit too, with owned items where there
+  are some. The wishlist works the same, without the outfit. Invented photos to try it with are in
+  `samples/several-items`.
 - **Find duplicates** compares photos, and category, type, colours, pattern, brand and
   material. The owner can mark a group as not duplicates, or in a larger one
   only the items that are different from the rest. That is kept for each pair of

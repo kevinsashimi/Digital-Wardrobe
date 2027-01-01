@@ -6,6 +6,7 @@ import {
   CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, TYPES, cover, needsDetails, needsSorting, brandKey, brandsOf, tagKey, title,
   type Category, type Colour, type Condition, type Garment, type Material, type Occasion,
 } from './model'
+import { useAdded } from './found'
 import { go } from './router'
 import { hasAi, useDevice } from './device'
 import { SettingsButton } from './Outfits'
@@ -94,6 +95,7 @@ export function WardrobeScreen() {
   const [open, setOpen] = useState(false)
   const [allTags, setAllTags] = useState(false)
   const { progress, problem } = useAdding()
+  const added = useAdded()
 
   const change = (part: Partial<View>) => setView((lastView = { ...view, ...part }))
   const shown = useMemo(
@@ -116,7 +118,11 @@ export function WardrobeScreen() {
   const incomplete = all.filter(needsDetails).length
   const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
   const review = all.filter((g) => g.pending.length).length
+  const several = all.filter((g) => g.found)
   const odd = all.filter(misfiled)
+  // Added from one photo a moment ago, and still being worked on
+  const fresh = added ? all.filter((g) => added.ids.includes(g.id)) : []
+  const making = fresh.flatMap((g) => g.pictures.flatMap((p) => (p.job && p.job.state !== 'failed' ? p.job.kind : [])))
   const unworn = history ? all.filter((g) => notWornLately(g, history)).length : 0
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
@@ -287,6 +293,20 @@ export function WardrobeScreen() {
             </p>
           )}
           {waiting}
+          {added && making.length > 0 && !paused && !pcProblem && (
+            <p className="notice" role="status">
+              <span>
+                {added.ids.length === 1 ? '1 new item' : `${added.ids.length} new items`}
+                {added.outfit && ' and 1 outfit'}. {making.every((k) => k === 'details') ? 'Details' : making.includes('details') || making.includes('photo') ? 'Details and flat-lays' : 'Flat-lays'} are being made.
+              </span>
+            </p>
+          )}
+          {several.length > 0 && (
+            <button className="notice" onClick={() => go(`found/${several[0].id}`)}>
+              <span>{several.length === 1 ? '1 photo shows several items' : `${several.length} photos show several items`}</span>
+              <b>Look</b>
+            </button>
+          )}
           {review > 0 && view.only !== 'review' && (
             <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
               <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>
@@ -355,9 +375,10 @@ export function WardrobeScreen() {
 
 function Tile({ g, progress }: { g: Garment; progress: string | null }) {
   const name = title(g)
+  const page = `${g.found ? 'found' : 'garment'}/${g.id}`
   return (
     <li>
-      <a href={`#/garment/${g.id}`} onClick={(e) => (e.preventDefault(), go(`garment/${g.id}`))} className={g.pictures[0]?.flat ? 'tile flat' : 'tile'}>
+      <a href={`#/${page}`} onClick={(e) => (e.preventDefault(), go(page))} className={g.pictures[0]?.flat ? 'tile flat' : 'tile'}>
         <span className="pic">
           <Photo thumb id={cover(g).thumb} alt="" />
           {progress && <em className={g.pending.length || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}

@@ -65,7 +65,7 @@ async function call(pc: Pc, path: string, init: RequestInit = {}, seconds = init
   throw new PcError('other', 'The Host PC did not accept this.')
 }
 
-const OLD = 'The Host PC needs an update. On that PC, open the pc-helper folder and double-click update.cmd.'
+export const OLD = 'The Host PC needs an update. On that PC, open the pc-helper folder and double-click update.cmd.'
 
 /** What the helper says is written for its own log. Here it is said without the names of its parts. */
 export const inPlainWords = (note: string) =>
@@ -86,10 +86,17 @@ export async function hello(pc: Pc): Promise<string | null> {
   return kinds?.includes('photo') && lists >= LISTS ? problem && inPlainWords(problem) : OLD
 }
 
-/** Can be repeated: the PC does each id once. */
-export async function send(pc: Pc, id: string, kind: Job['kind'], photo: Blob) {
+/** Whether the PC can find the items in a photo of several. Else it is asked as before. */
+export const canFind = async (pc: Pc): Promise<boolean> => !!(await (await call(pc, '/hello')).json()).kinds?.includes('items')
+
+/** What the helper accepts as a name: a few plain words */
+const asName = (name: string) => name.replace(/[^\p{L}\p{N}_ '’&.,/()-]+/gu, ' ').replace(/^[^\p{L}\p{N}_]+/u, '').slice(0, 80).trim() || 'item'
+
+/** Can be repeated: the PC does each id once. `only` is the thing that is meant, `several` asks to stop when there is more than one. */
+export async function send(pc: Pc, id: string, kind: Job['kind'], photo: Blob, { only, several }: { only?: string; several?: boolean } = {}) {
+  const query = new URLSearchParams({ kind, ...(only && { only: asName(only) }), ...(several && { several: '1' }) })
   try {
-    await call(pc, `/jobs/${id}?kind=${kind}`, { method: 'PUT', body: photo })
+    await call(pc, `/jobs/${id}?${query}`, { method: 'PUT', body: photo })
   } catch (e) {
     // A helper from before photos could be recognised refuses them. They wait until it is updated.
     if (e instanceof PcError && e.kind === 'other' && (await hello(pc)) === OLD) throw new PcError('away', OLD)

@@ -44,9 +44,42 @@ function standIn(box, over = {}) {
   return box.restart().then(() => ai)
 }
 
+const thing = (name, category, type, colour, box, pattern = 'plain') => ({ name, category, type, colour, pattern, box })
+/** What the AI really found in two of the sample photos */
+const SUIT = {
+  worn: true, occasions: ['casual', 'smart'],
+  items: [
+    thing('Beige overcoat', 'outerwear', 'coat', 'beige', [14, 0, 80, 68]), thing('White crew-neck T-shirt', 'tops', 'tshirt', 'white', [32, 0, 55, 41]), thing('Light blue jeans', 'bottoms', 'jeans', 'lightblue', [26, 39, 62, 90]),
+    thing('White lace-up trainers', 'shoes', 'trainers', 'white', [24, 83, 61, 100]), thing('Silver bracelet watch', 'accessories', 'watch', 'metallic', [25, 35, 32, 39]),
+  ],
+}
+const BED = {
+  worn: false, occasions: [],
+  items: [
+    thing('White linen shirt', 'tops', 'shirt', 'white', [0, 10, 71, 66]), thing('Olive T-shirt', 'tops', 'tshirt', 'olive', [19, 12, 49, 59]), thing('Navy baseball cap', 'accessories', 'hat', 'navy', [63, 10, 82, 30]),
+    thing('Navy jeans', 'bottoms', 'jeans', 'navy', [43, 36, 93, 94]), thing('Brown leather belt', 'accessories', 'belt', 'brown', [64, 50, 98, 72]), thing('White canvas trainers', 'shoes', 'trainers', 'white', [4, 64, 40, 98]),
+  ],
+}
+const sample = (name) => new URL(`../samples/several-items/${name}.jpg`, import.meta.url).pathname
+/** Everything that is stored, straight from storage */
+const stored = (page, ...tables) =>
+  page.evaluate(async (tables) => {
+    const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+    const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+    const all = await Promise.all(tables.map((t) => new Promise((r) => (db.transaction(t).objectStore(t).getAll().onsuccess = (e) => r(t === 'images' ? e.target.result.length : e.target.result)))))
+    db.close()
+    return all
+  }, tables)
+/** Adds photos through the + menu, as one of the owner's items or to the wishlist. */
+async function choose(page, half, ...files) {
+  await button(page, 'Add').click()
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: half }).getByRole('button', { name: 'Choose from gallery' }).click()])
+  await chooser.setFiles(files)
+}
+
 /** Answers in place of the helper on the PC. */
 async function standInPc(box) {
-  const pc = { jobs: new Map(), sent: [], finish: false, off: false }
+  const pc = { jobs: new Map(), sent: [], queries: [], finish: false, off: false }
   box.prepare = (context) =>
     context.route('https://home-pc.example.ts.net:8443/**', async (route) => {
       const req = route.request()
@@ -55,7 +88,7 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany'])], lists: pc.lists ?? 4, ...(pc.plain ? {} : { about: true }) }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany']), ...(pc.blind ? [] : ['items'])], lists: pc.lists ?? 4, ...(pc.plain ? {} : { about: true }) }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
@@ -71,6 +104,7 @@ async function standInPc(box) {
           return send(202, { state: 'queued' })
         }
         pc.sent.push(id)
+        pc.queries.push(Object.fromEntries(searchParams))
         ;(pc.kinds ??= []).push(searchParams.get('kind'))
         pc.jobs.set(id, searchParams.get('kind'))
         return send(202, { state: 'queued' })
@@ -82,6 +116,13 @@ async function standInPc(box) {
       if (kind === 'outfits') return send(200, pc.dress ?? { state: 'working' })
       if (kind.startsWith('match')) return send(200, pc.match === null ? { state: 'working' } : { state: 'done', result: pc.match?.(kind) ?? { items: [{ photos: [{ n: 1, view: 'front' }] }] } })
       if (!pc.finish) return send(200, { state: 'working' })
+      const asked = pc.queries[pc.sent.indexOf(id)]
+      if (kind === 'items') return send(200, { state: 'done', result: pc.found, picture: false })
+      if (asked.several && pc.count > 1) return send(200, { state: 'done', result: { ...tee, items: pc.count }, picture: false })
+      if (asked.only) {
+        const known = [...SUIT.items, ...BED.items].find((i) => i.name.toLowerCase() === asked.only.toLowerCase())
+        return send(200, { state: 'done', result: kind === 'flatlay' ? null : { ...tee, view: 'worn', name: known.name, category: known.category, type: known.type, colours: [{ colour: known.colour, share: 100 }], pattern: known.pattern }, picture: kind !== 'details' })
+      }
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
       const result = kind === 'flatlay' ? null : { ...tee, view, ...pc.seen, ...pc.each?.[pc.sent.indexOf(id)] }
       if (pc.finish === 'broken') return send(200, { state: 'failed', result: null, note: 'Hermes did not answer' })
@@ -679,6 +720,135 @@ const checks = [
     assert(items.length === 24 && items.every(([name, category, fresh, job]) => name && category === 'tops' && fresh === 1 && !job), JSON.stringify(items.slice(0, 3)))
     for (let i = 0; i < 50 && pc.jobs.size; i++) await wait(100)
     assert.equal(pc.jobs.size, 0, 'nothing stays on the PC')
+  }],
+  ['AI by PC: several items in one photo, the owner chooses, and what is worn becomes an outfit', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, count: 5, found: SUIT })
+    const page = await paired(box)
+    await fill(page)
+    // The owner has trainers and a watch like those in the photo already.
+    await page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('garments', 'readwrite').objectStore('garments')
+      const one = await new Promise((r) => (t.get('c0').onsuccess = (e) => r(e.target.result)))
+      t.put({ ...one, id: 'own-shoes', name: 'My Trainers', category: 'shoes', type: 'trainers', colours: ['white'] })
+      t.put({ ...one, id: 'own-watch', name: 'My Watch', category: 'accessories', type: 'watch', colours: ['metallic'] })
+      await new Promise((r) => (t.transaction.oncomplete = r))
+      db.close()
+    })
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    await choose(page, 'My items', sample('fitting-room'))
+    const notice = page.getByRole('button', { name: '1 photo shows several items' })
+    await notice.waitFor({ timeout: 15000 })
+    await page.locator('.pic em').getByText('5 items found').waitFor()
+    await shot(page, 'several-wardrobe')
+    assert.deepEqual(pc.queries, [{ kind: 'photo', several: '1' }, { kind: 'items' }], 'found without anything being made yet')
+    await notice.click()
+    await page.getByRole('heading', { name: 'Items in This Photo' }).waitFor()
+    await button(page, 'Add 3 items and outfit').waitFor()
+    await page.getByText('You may already own this: My Trainers').waitFor()
+    await page.getByText('Together with what you already own: My Trainers and My Watch').waitFor()
+    await page.locator('.founds img').nth(4).waitFor()
+    await shot(page, 'several-page')
+    // In the photo and in the list, it is the same choice.
+    await page.locator('.marked').getByRole('button', { name: '5 Silver bracelet watch' }).click()
+    await button(page, 'Add 4 items and outfit').waitFor()
+    await page.locator('.founds button').nth(4).click()
+    await page.locator('.asfit > button').click()
+    await button(page, 'Add 3 items').waitFor()
+    await page.locator('.asfit > button').click()
+    await page.locator('.asfit input').fill('Autumn Walk')
+    await page.locator('.asfit input').scrollIntoViewIfNeeded()
+    await shot(page, 'several-outfit')
+    pc.finish = false
+    await button(page, 'Add 3 items and outfit').click()
+    await page.getByText('3 new items and 1 outfit. Details and flat-lays are being made.').waitFor()
+    assert.equal(await notice.count(), 0)
+    await shot(page, 'several-added')
+    pc.finish = true
+    await page.getByText('3 flat-lays to check').waitFor({ timeout: 20000 })
+    assert.equal(await page.getByText('are being made').count(), 0)
+    assert.deepEqual(pc.queries.slice(2).map((q) => q.only).sort(), SUIT.items.slice(0, 3).map((i) => i.name.replace(/(^|[ -])(.)/g, (m) => m.toUpperCase())).sort().map((n) => pc.queries.find((q) => q.only?.toLowerCase() === n.toLowerCase()).only))
+    assert(pc.queries.slice(2).every((q) => q.kind === 'photo' && !q.several), JSON.stringify(pc.queries))
+    const [garments, outfits, images] = await stored(page, 'garments', 'outfits', 'images')
+    const fresh = garments.filter((g) => g.pictures[0]?.only && !g.deleted)
+    assert.equal(fresh.length, 3)
+    assert(fresh.every((g) => g.pending.length === 1 && g.pending[0].view === 'front' && g.pictures[0].view === 'worn'), 'drawn from the front, although worn')
+    assert(garments.some((g) => g.deleted && !g.pictures.length), 'the photo itself is gone')
+    assert.equal(images, 3 * 4, 'and so are its pictures')
+    assert.equal(outfits[0].name, 'Autumn Walk')
+    assert.deepEqual([...outfits[0].items].sort(), [...fresh.map((g) => g.id), 'own-shoes', 'own-watch'].sort())
+    assert.deepEqual(outfits[0].occasions, ['casual', 'smart'])
+    await page.goto(`${url}#/outfits`)
+    await page.locator('.outfit-card').getByText('Autumn Walk').waitFor()
+    await shot(page, 'several-outfits')
+  }],
+  ['AI by PC: several items for the wishlist, and things laid out are no outfit', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, count: 5, found: SUIT })
+    const page = await paired(box)
+    await choose(page, 'Wishlist', sample('fitting-room'))
+    const row = page.locator('.wishes button').getByText('5 items found in this photo')
+    await row.waitFor({ timeout: 15000 })
+    await shot(page, 'several-wishlist')
+    await row.click()
+    await button(page, 'Add 5 to Wishlist').waitFor()
+    assert.equal(await page.locator('.asfit').count(), 0, 'nothing that is not owned becomes an outfit')
+    for (const n of [1, 3, 4]) await page.locator('.founds button').nth(n).click()
+    await shot(page, 'several-wish-page')
+    await button(page, 'Add 2 to Wishlist').click()
+    await page.locator('.wishes em').nth(1).waitFor({ timeout: 15000 })
+    for (let i = 0; i < 100 && pc.queries.length < 4; i++) await wait(100)
+    assert.deepEqual(pc.queries.map((q) => q.kind), ['details', 'items', 'details', 'details'], 'no flat-lay before it is bought')
+    const names = async () => (await page.locator('.wishes b').allInnerTexts()).sort()
+    assert.deepEqual(await names(), ['Beige Overcoat', 'Light Blue Jeans'])
+    await page.locator('.wishes button').getByText('Beige Overcoat').click()
+    await button(page, 'I bought it').click()
+    await page.getByText('Is it the same item?').waitFor({ timeout: 15000 })
+    assert.deepEqual([pc.queries.at(-1).kind, pc.queries.at(-1).only], ['flatlay', 'Beige Overcoat'], 'then it is drawn, and only it')
+
+    // On a bed: no outfit. And the owner may say that it is one item after all.
+    Object.assign(pc, { count: 6, found: BED })
+    await page.goto(`${url}#/`)
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
+    await button(page, 'Add 6 items').waitFor()
+    assert.equal(await page.locator('.asfit').count(), 0)
+    await shot(page, 'several-bed')
+    const before = pc.queries.length
+    await button(page, 'It is one item').click()
+    await page.getByText('Navy Striped Tee').waitFor()
+    await page.getByText('2 flat-lays to check').waitFor()
+    assert.deepEqual(pc.queries.slice(before), [{ kind: 'photo' }], 'asked once more, as an ordinary photo')
+  }],
+  ['AI by PC: a PC that cannot find several items yet goes on as before', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, count: 5, found: SUIT, blind: true })
+    const page = await paired(box)
+    await choose(page, 'My items', sample('fitting-room'))
+    await page.getByText('1 flat-lay to check').waitFor()
+    assert.deepEqual(pc.queries, [{ kind: 'photo' }])
+  }],
+  ['AI: finds several items with OpenAI too', async (box) => {
+    const ai = await standIn(box, {
+      details: (n) => {
+        const say = (x) => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(x) }] }], usage: {} }]
+        return n === 1 ? say({ ...tee, items: 6 }) : n === 2 ? say({ ...BED, items: [...BED.items, { name: 'Broken', category: 'tops', box: [5, 5] }, { name: 'Lamp', category: 'furniture', box: [1, 1, 9, 9] }] }) : say({ ...tee, view: 'other', items: 1 })
+      },
+    })
+    const page = await withKey(box)
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).click()
+    await button(page, 'Add 6 items').waitFor()
+    for (const n of [1, 2, 3, 4]) await page.locator('.founds button').nth(n).click()
+    await button(page, 'Add 2 items').click()
+    await page.getByText('2 flat-lays to check').waitFor()
+    assert.deepEqual(ai.calls, { models: 1, details: 4, flatlay: 2 })
+    const asked = ai.bodies.filter(([k]) => k === 'details').map(([, b]) => b.toString())
+    assert(asked[1].includes('List every separate piece') && asked.slice(2).some((b) => b.includes('one of them only: White Linen Shirt.')), 'what is meant is named')
+    assert(ai.bodies.filter(([k]) => k === 'flatlay').some(([, b]) => b.includes('one of them only: White Canvas Trainers.')))
   }],
   ['AI by PC: waits while the PC is off, without sending twice', async (box) => {
     const pc = await standInPc(box)
