@@ -16,6 +16,12 @@ export function dayName(day: string, today: string): string {
   const ago = daysBetween(day, today)
   return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : written(day, today, { weekday: 'long', day: 'numeric', month: 'long' })
 }
+export const addDays = (day: string, by: number) => {
+  const d = dateOf(day)
+  return dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + by, 12))
+}
+/** Weeks start on Monday, and go by that day. */
+export const weekOf = (day: string) => addDays(day, -((dateOf(day).getDay() + 6) % 7))
 /** For the end of a sentence: "today", "on 27 September" */
 export function onDay(day: string, today: string): string {
   const ago = daysBetween(day, today)

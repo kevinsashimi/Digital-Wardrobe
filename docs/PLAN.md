@@ -234,14 +234,22 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   the app is closed meanwhile, the changes are kept on the device for 14 days. Pictures,
   answers from the AI and new items that are being sorted are saved at once.
 
-- **Diary** (`src/Diary.tsx`, `src/worn.ts`): the month with a small picture of each day,
-  and one day below it, or beside it where there is room. "Wear this" on any outfit and
+- **Diary** (`src/Diary.tsx`, `src/worn.ts`): on a phone a week with a small picture of each day, so that the day below
+  it fits on the screen, and the whole month one tap away. Where there is room, the month is beside the day. "Wear this" on any outfit and
   "Worn today" on an item record it for today, and the day can be changed. An entry keeps
   its own list of items, so it stays right when the outfit changes. Suggestions avoid the
   same outfit for two weeks, rest tops for three days, and bring back what was not worn for
   two months. For a past day, the diary offers
   the outfits worn most first, and last those recorded within three days of it.
   Nothing is called "not worn" before the diary has been kept for three months.
+- **A photo of the day** (`src/wornphoto.ts`, `src/recognise.ts`, `src/DayPhoto.tsx`): the AI first finds the things in it, as
+  in any photo of several items. The app then picks up to six of the owner's most similar things for each, and the AI
+  compares them side by side in one picture (`worn`). Only what it is sure of counts as worn. Lookalikes are asked
+  about, and what it does not know can be added as new items at once, without another photo. What is left out can still be added in Edit. In
+  a trial with four invented photos and the 204 samples, all certain answers about owned things were right, and lookalikes were always
+  asked about. Something that is not in the wardrobe but has a near twin there is taken for that twin. The photo stays
+  with the day, on the device and in backups, until the owner deletes it.
+- **Edit a day** (`src/DayEdit.tsx`): every entry, however it was made. It leaves the saved outfit alone.
 - **Search in the diary** (`findsWorn` in `src/search.ts`) lists the days with an item, an
   outfit, or several items together. A day opened from there has its own place in the
   history, so Back returns to the list.
@@ -281,7 +289,7 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   asked for.
 
 Not built yet: weather from a forecast, learning from ideas that were turned down,
-reminders to fill in the diary, photos of what was worn.
+reminders to fill in the diary.
 
 ## Outfit picker
 

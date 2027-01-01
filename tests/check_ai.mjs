@@ -69,6 +69,42 @@ const BAGS = {
     { ...thing('Brown leather belt', 'accessories', 'belt', 'brown', [90, 5, 97, 45]), on: null },
   ],
 }
+/** Worn by the owner: some of it is in the wardrobe of `fill` */
+const DAY = {
+  worn: true, occasions: ['casual'],
+  items: [
+    thing('Green shirt', 'tops', 'shirt', 'green', [20, 14, 74, 48]), thing('Beige chinos', 'bottoms', 'chinos', 'beige', [28, 46, 68, 88]), thing('Brown loafers', 'shoes', 'loafers', 'brown', [26, 86, 66, 99]),
+    thing('Navy jacket', 'outerwear', 'jacket', 'navy', [16, 12, 80, 55]), thing('Grey wool cap', 'accessories', 'hat', 'grey', [36, 1, 62, 11]), thing('Gold hoop earrings', 'accessories', 'jewellery', 'metallic', [40, 9, 56, 13]),
+  ],
+}
+const row = (n, is, sure = true, also = []) => ({ n, is, sure, also })
+/** Adds a photo to the day that the diary shows */
+async function wearing(page, name = 'mirror-outfit') {
+  await page.getByRole('button', { name: /^(Take|Add) a photo$/ }).click()
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
+  await chooser.setFiles(sample(name))
+}
+/** Gives the clothes of `fill` a picture each */
+const dye = (page) =>
+  page.evaluate(async () => {
+    const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+    const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+    const rows = []
+    for (const [i, colour] of ['#2f6b4f', '#eeeeea', '#cdb58d', '#26324f', '#6b4428'].entries()) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 360 })
+      const c = canvas.getContext('2d')
+      c.fillStyle = '#fff'
+      c.fillRect(0, 0, 300, 360)
+      c.fillStyle = colour
+      c.fillRect(60, 50, 180, 260)
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg'))
+      rows.push({ id: `f${i}`, blob }, { id: `t${i}`, blob })
+    }
+    const t = db.transaction('images', 'readwrite')
+    for (const r of rows) t.objectStore('images').put(r)
+    await new Promise((r) => (t.oncomplete = r))
+    db.close()
+  })
 const sample = (name) => new URL(`../samples/several-items/${name}.jpg`, import.meta.url).pathname
 /** Everything that is stored, straight from storage */
 const stored = (page, ...tables) =>
@@ -97,7 +133,7 @@ async function standInPc(box) {
       if (pc.off) return route.abort()
       if (req.headers().authorization !== `Bearer ${CODE}`) return send(401, {})
       const { pathname, searchParams } = new URL(req.url())
-      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany']), ...(pc.blind ? [] : ['items'])], lists: pc.lists ?? 4, ...(pc.plain ? {} : { about: true }) }) })
+      if (pathname === '/hello') return send(200, { ok: true, problem: null, ...(pc.old ? {} : { kinds: ['details', 'flatlay', 'photo', ...(pc.dated ? [] : ['outfits', 'match', 'matchany']), ...(pc.blind ? [] : ['items']), ...(pc.blind || pc.unworn ? [] : ['worn'])], lists: pc.lists ?? 4, ...(pc.plain ? {} : { about: true }) }) })
       const [, , id, picture] = pathname.split('/')
       if (req.method() === 'PUT') {
         if (pc.old && searchParams.get('kind') === 'photo') return send(400, { error: 'not a request the helper accepts' })
@@ -107,6 +143,7 @@ async function standInPc(box) {
           return send(202, { state: 'queued' })
         }
         assert.equal(req.postDataBuffer().subarray(0, 3).toString('hex'), 'ffd8ff', 'photos are sent as JPEG')
+        if (searchParams.get('kind') === 'worn') (pc.sheets ??= []).push(req.postDataBuffer())
         if (searchParams.get('kind').startsWith('match')) {
           ;(pc.overviews ??= []).push([searchParams.get('kind'), req.postDataBuffer()])
           pc.jobs.set(id, searchParams.get('kind'))
@@ -126,7 +163,9 @@ async function standInPc(box) {
       if (kind.startsWith('match')) return send(200, pc.match === null ? { state: 'working' } : { state: 'done', result: pc.match?.(kind) ?? { items: [{ photos: [{ n: 1, view: 'front' }] }] } })
       if (!pc.finish || pc.hold === kind) return send(200, { state: 'working' })
       const asked = pc.queries[pc.sent.indexOf(id)]
+      if (pc.finish === 'no') return send(200, { state: 'failed', result: null, note: 'Hermes did not answer' })
       if (kind === 'items') return send(200, { state: 'done', result: pc.found, picture: false })
+      if (kind === 'worn') return send(200, { state: 'done', result: { rows: pc.worn }, picture: false })
       if (asked.several && pc.count > 1) return send(200, { state: 'done', result: { ...tee, items: pc.count }, picture: false })
       if (asked.only) {
         const known = [...SUIT.items, ...BED.items, ...BAGS.items].find((i) => asked.only.toLowerCase().startsWith(i.name.toLowerCase())) ?? { ...BED.items[0], name: asked.only }
@@ -1026,6 +1065,158 @@ const checks = [
     await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
     await button(page, 'Add 1 item').waitFor() // the tote is there already
     assert.equal(await page.locator('.founds li').count(), 2)
+  }],
+  ['AI by PC: a photo of the day fills in the diary, and asks only where it must', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, hold: 'items', found: DAY, worn: [row(1, 'A'), row(2, 'A', false, ['B']), row(3, null), row(4, null)] })
+    let page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.goto(`${url}#/diary`)
+    await page.reload()
+    await page.getByText('What are you wearing today?').waitFor()
+    assert.equal(await page.locator('.cal .day').count(), 7)
+    await shot(page, 'wear-empty')
+    await wearing(page)
+    await page.getByText('Finding what you are wearing').waitFor()
+    await page.getByText('You can close the app.').waitFor()
+    await shot(page, 'wear-looking')
+    // The app is closed meanwhile.
+    page = await box.restart()
+    pc.hold = null
+    await page.goto(`${url}#/diary`)
+    await page.getByRole('heading', { name: 'Which one is it?' }).waitFor({ timeout: 15000 })
+    assert.deepEqual(pc.queries.map((q) => q.kind), ['items', 'worn'])
+    if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/wear-sheet.jpg`, pc.sheets[0])
+    const card = page.locator('.worn')
+    const names = () => card.locator('.worn-about b, .worn-about small').first().innerText()
+    assert.equal(await names(), 'Batik Shirt', 'only what is certain counts')
+    assert.equal(await button(page, 'Save outfit').count(), 0, 'not before all is clear')
+    const news = page.getByRole('region', { name: 'Not in your wardrobe yet' })
+    assert.deepEqual(await news.locator('b').allInnerTexts(), ['Brown Loafers', 'Navy Jacket', 'Grey Wool Cap', 'Gold Hoop Earrings'])
+    await button(news, 'Add 3 items').waitFor() // not the earrings
+    await page.locator('.which h3 img').waitFor()
+    await news.locator('img').nth(3).waitFor()
+    await shot(page, 'wear-asked')
+    await page.getByRole('region', { name: 'Which one is the Beige Chinos?' }).scrollIntoViewIfNeeded()
+    await shot(page, 'wear-which')
+    // None of the lookalikes: then it may be new.
+    await button(page, 'Neither').click()
+    await button(news, 'Add 4 items').waitFor()
+    assert.equal(await page.locator('.which').count(), 0)
+    // It was not recognised, but is there.
+    await button(news, 'I have this already: Brown Loafers').click()
+    const which = page.getByRole('dialog', { name: 'Which one is it?' })
+    await which.getByText('The most similar first').waitFor()
+    await shot(page, 'wear-have')
+    await which.locator('.take').getByRole('button', { name: 'Brown Loafers' }).click()
+    await button(news, 'Add 3 items').waitFor()
+    assert.equal(await names(), 'Batik Shirt, Brown Loafers')
+    await news.locator('li').filter({ hasText: 'Navy Jacket' }).locator('button').first().click()
+    pc.finish = false
+    await button(news, 'Add 2 items').click()
+    await page.getByText('2 new items in your wardrobe. Details and flat-lays are being made.').waitFor()
+    assert.equal(await news.count(), 0)
+    await button(page, 'Save outfit').waitFor()
+    await shot(page, 'wear-added')
+    assert.deepEqual((await names()).split(', ').sort(), ['Batik Shirt', 'Beige Chinos', 'Brown Loafers', 'Grey Wool Cap'])
+    pc.finish = true
+    await page.getByText('2 new items in your wardrobe').waitFor({ state: 'detached', timeout: 15000 })
+    assert.deepEqual(pc.queries.slice(2).map((q) => `${q.kind} ${q.only}`).sort(), ['photo Beige Chinos', 'photo Grey Wool Cap'])
+    const [garments, [w], images] = await stored(page, 'garments', 'worn', 'images')
+    assert.equal(garments.length, 7)
+    assert.equal(w.items.length, 4)
+    assert.equal(images, 10 + 2 + 2 * 4, 'the photo of the day, and two pictures for each new item')
+
+    // In Edit: what was left out, and the photo
+    await button(page, 'Edit').click()
+    const also = page.getByRole('region', { name: 'Also in this photo' })
+    await also.waitFor()
+    assert.deepEqual(await also.locator('b').allInnerTexts(), ['Navy Jacket', 'Gold Hoop Earrings'])
+    await shot(page, 'wear-edit')
+    await also.locator('li button').first().click()
+    await button(also, 'Add 1 item').click()
+    await page.locator('.day-items').getByText('Navy Jacket').waitFor()
+    await button(page, 'Delete photo').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await page.locator('.day-photo').waitFor({ state: 'detached' })
+    assert.equal(await also.count(), 0)
+    await button(page, 'Done').click()
+    await page.locator('.worn .board').waitFor()
+    assert.equal(await page.locator('.worn img').count() > 0, true)
+    assert.equal(await page.locator('.day-pair').count(), 0)
+    for (let i = 0; i < 80 && (await stored(page, 'garments'))[0].some((g) => g.pictures.some((p) => p.job)); i++) await wait(100)
+    const [all, [after], left] = await stored(page, 'garments', 'worn', 'images')
+    assert.deepEqual([after.items.length, after.photo, after.seen], [5, undefined, undefined])
+    assert.equal(left, 10 + 3 * 4, 'the photo is gone')
+    assert.equal(all.length, 8)
+  }],
+  ['AI by PC: a photo of the day can be cancelled, and waits for a PC that is away or old', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: false, found: DAY, worn: [] })
+    const page = await paired(box)
+    await fill(page)
+    await page.goto(`${url}#/diary`)
+    await page.reload()
+    await wearing(page)
+    await page.getByText('Finding what you are wearing').waitFor()
+    for (let i = 0; i < 50 && !pc.jobs.size; i++) await wait(100)
+    await button(page, 'Cancel').click()
+    await page.getByText('What are you wearing today?').waitFor()
+    for (let i = 0; i < 50 && pc.jobs.size; i++) await wait(100)
+    assert.equal(pc.jobs.size, 0, 'the PC forgets it too')
+    assert.equal((await stored(page, 'images'))[0], 0)
+    // An old helper does not know the question.
+    pc.unworn = true
+    await wearing(page)
+    await page.getByText('Your photo is saved.').waitFor()
+    await page.getByText('The Host PC needs an update.').waitFor()
+    await shot(page, 'wear-old')
+    assert.equal(pc.sent.length, 1)
+    pc.unworn = false
+    pc.off = true
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await page.getByText('The Host PC did not answer.').waitFor()
+    // It fails for good, and the owner decides.
+    Object.assign(pc, { off: false, finish: 'no' })
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await button(page, 'Try again').waitFor({ timeout: 15000 })
+    await shot(page, 'wear-failed')
+    pc.finish = true
+    await button(page, 'Try again').click()
+    // No row was answered, so nothing is claimed.
+    await page.getByRole('region', { name: 'Not in your wardrobe yet' }).waitFor({ timeout: 15000 })
+    assert.equal((await stored(page, 'worn'))[0].filter((w) => !w.deleted)[0].items.length, 0)
+    await button(page, 'Leave out').click()
+    await page.getByRole('region', { name: 'Not in your wardrobe yet' }).waitFor({ state: 'detached' })
+    // Nobody in the photo
+    await button(page, 'Edit').click()
+    await button(page, 'Delete from Diary').click()
+    await page.getByRole('alertdialog').getByText('Its photo is deleted too.').waitFor()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    pc.found = { worn: false, occasions: [], items: [] }
+    await wearing(page)
+    await page.getByText('No clothes were recognised in this photo.').waitFor({ timeout: 15000 })
+    assert.equal(await button(page, 'Add another').count(), 0)
+    await button(page, 'Edit').click()
+    await button(page, 'Add items').click()
+    await page.getByRole('dialog', { name: 'Add Items' }).locator('.take').getByRole('button', { name: 'Linen Shirt' }).click()
+    await button(page, 'Done').click()
+    await page.locator('.worn-about').getByText('Linen Shirt').waitFor()
+    assert.equal(await button(page, 'Try again').count(), 0, 'nothing waits any more')
+  }],
+  ['AI: a photo of the day works with OpenAI too', async (box) => {
+    const ai = await standIn(box, {
+      details: (n) => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(n === 1 ? DAY : { rows: [row(1, 'A'), row(2, 'B'), row(3, 'A'), row(4, null)] }) }] }], usage: {} }],
+    })
+    const page = await withKey(box)
+    await fill(page)
+    await page.goto(`${url}#/diary`)
+    await page.reload()
+    await wearing(page)
+    await page.locator('.worn-about small').getByText('Batik Shirt, Navy Trousers, Brown Loafers').waitFor({ timeout: 15000 })
+    assert.equal(ai.calls.details, 2)
+    assert(ai.bodies.at(-1)[1].toString().includes('one row for each thing'))
   }],
   ['AI by PC: a PC that cannot find several items yet goes on as before', async (box) => {
     const pc = await standInPc(box)

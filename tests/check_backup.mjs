@@ -128,6 +128,61 @@ const checks = [
       await ipad.getByText('already here').waitFor()
     })
   }],
+  ['takes along the photos of the diary, with what is still open', async (box) => {
+    const phone = await start(box)
+    await dress(phone, 'Tops', 'Bottoms')
+    /** All that is stored about days, and which pictures there are */
+    const look = (page) =>
+      page.evaluate(async () => {
+        const open = indexedDB.open('digital-wardrobe-test')
+        const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+        const get = (t) => new Promise((r) => (db.transaction(t).objectStore(t).getAll().onsuccess = (e) => r(e.target.result)))
+        const [worn, images, garments] = [await get('worn'), (await get('images')).map((i) => i.id).sort(), await get('garments')]
+        db.close()
+        return { worn, images, garments }
+      })
+    const day = (id, more) =>
+      phone.evaluate(async ([id, more]) => {
+        const open = indexedDB.open('digital-wardrobe-test')
+        const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
+        const t = db.transaction(['worn', 'images', 'garments'], 'readwrite')
+        const all = (s) => new Promise((r) => (t.objectStore(s).getAll().onsuccess = (e) => r(e.target.result)))
+        const [garments, images] = [await all('garments'), await all('images')]
+        for (const k of ['f', 't']) t.objectStore('images').put({ id: `${id}-${k}`, blob: images[0].blob })
+        t.objectStore('worn').put({ id, day: '2026-12-30', items: [garments[0].id], name: '', photo: { full: `${id}-f`, thumb: `${id}-t` }, created: 5, updated: 5, deleted: null, ...more, ...(more.seen?.ask && { seen: { ...more.seen, ask: [{ n: 0, ids: [garments[1].id] }] } }) })
+        await new Promise((r) => (t.oncomplete = r))
+        db.close()
+      }, [id, more])
+    const thing = (name, on) => ({ name, category: 'bags', type: 'tote', colour: 'red', pattern: 'plain', box: [1, 2, 50, 60], ...(on !== undefined && { on }) })
+    await day('open', { seen: { state: 'ready', items: [thing('Red Tote'), thing('Blue Charm', 0), thing('Cap')], rows: [], ask: [], news: [2], left: [] } })
+    await day('busy', { seen: { state: 'comparing', remote: 'r1', items: [thing('Red Tote')], rows: [{ n: 0, ids: ['x'] }], ask: [], news: [], left: [] } })
+    await phone.reload()
+    await home(phone, 2)
+    const file = await save(phone)
+    await check('  and on the other device', async (other) => {
+      const ipad = await start(other)
+      await open(ipad, file)
+      await button(ipad, 'Merge').click()
+      await ipad.getByText('Done: 2 items added, 2 diary entries changed.').waitFor()
+      const [here, there] = [await look(phone), await look(ipad)]
+      assert.deepEqual(there.images, here.images, 'with every picture')
+      const by = (id) => there.worn.find((w) => w.id === id)
+      assert.deepEqual(by('open').seen, here.worn.find((w) => w.id === 'open').seen, 'questions stay open')
+      assert.deepEqual([by('busy').seen.state, by('busy').seen.remote, by('busy').seen.items], ['finding', undefined, []], 'what was not finished begins again')
+      // Deleted there, and back here: the photo goes, and nothing else.
+      await ipad.goto(`${url}#/worn/open`)
+      await button(ipad, 'Delete from Diary').click()
+      await ipad.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+      await ipad.locator('.that').waitFor()
+      const back = await save(ipad)
+      await open(phone, back)
+      await button(phone, 'Merge').click()
+      await phone.getByText(/^Done: 1 diary entry changed/).waitFor()
+      const after = await look(phone)
+      assert.deepEqual(after.images, here.images.filter((i) => !i.startsWith('open-')))
+      assert(after.worn.find((w) => w.id === 'open').deleted)
+    })
+  }],
   ['separates some items of a larger group, and leaves the others together', async (box) => {
     const page = await start(box)
     await dress(page, 'Shoes', 'Shoes', 'Shoes', 'Shoes')
@@ -341,6 +396,8 @@ files['manifest.json']=json.dumps(m);files['data.json']=json.dumps(d)
       [put('cut.zip', good.subarray(0, good.length - 3000)), 'This is not a wardrobe backup'],
       [put('flipped.zip', flipped), 'damaged or incomplete'],
       ...["'day':'2026-02-30'", "'day':'2026-02-03','items':['../x']", "'day':'2026-02-03','items':'x'"].map((bad, i) => [remake(`diary${i}.zip`, `d['worn']=[{'id':'w1','items':['a'],'name':'','created':1,'updated':1,'deleted':None,${bad}}]`), 'damaged']),
+      [remake('dayphoto.zip', `d['worn']=[{'id':'w1','day':'2026-02-03','items':['a'],'name':'','created':1,'updated':1,'deleted':None,'photo':{'full':'../x','thumb':'y'}}]`), 'damaged'],
+      [remake('daylost.zip', `d['worn']=[{'id':'w1','day':'2026-02-03','items':['a'],'name':'','created':1,'updated':1,'deleted':None,'photo':{'full':'x','thumb':'y'}}]`), 'damaged'],
       [remake('newer.zip', "m['format']=99"), 'newer version of the app'],
       [remake('other.zip', "m['app']='x'"), 'This is not a wardrobe backup'],
       [remake('lost.zip', "del files[[n for n in files if n.startswith('images/')][0]]"), 'damaged or incomplete'],

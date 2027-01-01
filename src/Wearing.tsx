@@ -1,14 +1,15 @@
 // Recording what is worn: the buttons for it, and the window that chooses another day.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ask } from './ask'
-import { addWorn, deleteWorn, liveWorn, moveWorn } from './db'
-import { showDay, showToday } from './chosenday'
+import { addWorn, deleteWorn, liveWorn } from './db'
+import { showToday } from './chosenday'
 import { key } from './match'
 import type { Garment, Worn } from './model'
 import { go } from './router'
 import { useStored } from './store'
 import { useToday } from './today'
 import { Arrow, Tick } from './ui'
+import { forgetWorn } from './wornphoto'
 import { dateOf, dayName, dayOf, historyOf, tale, type History } from './worn'
 
 /** What was worn when, or null while it is being read */
@@ -21,14 +22,11 @@ export function useHistory(): (History & { worn: Worn[] }) | null {
 const ids = (items: Garment[]) => items.map((g) => g.id)
 
 export const record = (items: string[], name: string, day = dayOf()) => addWorn({ day, items, name })
-export async function changeDay(w: Worn) {
-  const day = await askDay(w)
-  if (!day || day === w.day) return
-  await moveWorn(w.id, day)
-  showDay(day)
-}
-export async function removeWorn(w: Worn) {
-  if (await ask({ title: 'Delete this from your diary?', text: 'Your items and outfits stay as they are.', yes: 'Delete', danger: true })) await deleteWorn(w.id)
+/** Answers whether it is gone. */
+export async function removeWorn(w: Worn): Promise<boolean> {
+  const sure = await ask({ title: 'Delete this from your diary?', text: `${w.photo ? 'Its photo is deleted too. ' : ''}Your items and outfits stay as they are.`, yes: 'Delete', danger: true })
+  if (sure) await forgetWorn(w)
+  return sure
 }
 
 /** For an outfit. Another tap takes it back. The day can be changed in the diary. */
@@ -42,6 +40,8 @@ export function WearButton({ items, name }: { items: Garment[]; name: string }) 
       disabled={!h || !items.length}
       aria-pressed={!!now}
       onClick={async () => {
+        // With a photo, there is more to it than this outfit.
+        if (now?.photo) return showToday(), go('diary')
         if (busy.current) return
         busy.current = true
         await (now ? deleteWorn(now.id) : record(ids(items), name)).finally(() => (busy.current = false))
@@ -67,7 +67,7 @@ export function ItemWorn({ g }: { g: Garment }) {
         aria-pressed={!!now}
         onClick={async () => {
           // Taking it back here would take away the whole outfit, so that is left to the diary.
-          if (now && now.items.length > 1) return showToday(), go('diary')
+          if (now && (now.items.length > 1 || now.photo)) return showToday(), go('diary')
           if (busy.current) return
           busy.current = true
           await (now ? deleteWorn(now.id) : record([g.id], '')).finally(() => (busy.current = false))
@@ -88,7 +88,7 @@ const set = (next: typeof open) => {
   open = next
   listeners.forEach((f) => f())
 }
-const askDay = (w: Worn): Promise<string | null> => {
+export const askDay = (w: Worn): Promise<string | null> => {
   open?.answer(null)
   return new Promise((done) => set({ w, answer: (day) => (set(null), done(day)) }))
 }

@@ -111,6 +111,13 @@ export async function sendOverview(pc: Pc, id: string, ordered: boolean, picture
   await call(pc, `/jobs/${id}?kind=${ordered ? 'match' : 'matchany'}`, { method: 'PUT', body: picture })
 }
 
+/** Whether the PC can tell which of the owner's things are worn. Throws if it has to be updated for that. */
+export async function canRecognise(pc: Pc) {
+  const { kinds } = await (await call(pc, '/hello')).json()
+  if (!kinds?.includes('worn')) throw new PcError('away', OLD)
+}
+export const sendWorn = (pc: Pc, id: string, picture: Blob) => call(pc, `/jobs/${id}?kind=worn`, { method: 'PUT', body: picture })
+
 /** Asks for outfits. A PC that has not been updated for that says so. */
 export async function sendWish(pc: Pc, id: string, wish: { event: string; weather: string; items: string[]; about?: string }) {
   const { kinds, about } = await (await call(pc, '/hello')).json()

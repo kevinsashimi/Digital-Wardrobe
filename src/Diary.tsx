@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Board, Piece, tint } from './Board'
 import { addOutfit, liveGarments, liveOutfits } from './db'
-import { looking, place, showDay, useDiary } from './chosenday'
+import { looking, place, showDay, useDiary, weekMonth } from './chosenday'
+import { Looking, PhotoButton, Questions } from './DayPhoto'
+import { hasAi, useDevice } from './device'
 import { inOrder, key, newName, sharedOccasions, slotOf } from './match'
 import { title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'
@@ -9,20 +11,24 @@ import { back, go } from './router'
 import { findsWorn } from './search'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Arrow, Bar, Find } from './ui'
+import { Arrow, Bar, Find, Photo, useWide } from './ui'
 import { Shot } from './Finding'
-import { WEEK, changeDay, daysOf, monthName, monthOf, nextMonth, record, removeWorn, useHistory } from './Wearing'
-import { byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, wornMost, type History } from './worn'
+import { WEEK, daysOf, monthName, monthOf, nextMonth, record, useHistory } from './Wearing'
+import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, weekOf, wornMost, type History } from './worn'
 
 /**
- * What was worn when: the whole month, and one day below or beside it. A search lists days instead. A day that is
+ * What was worn when: a week with one day below it, or the whole month, with the day beside it where there is room. A search lists days instead. A day that is
  * `opened` from that list has a place of its own in the history, so that Back returns to the list.
  */
 export function DiaryScreen({ opened }: { opened: boolean }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const h = useHistory()
-  const { today, day, month, turn } = useDiary()
+  const { today, day, month, week, whole, turn, turnWeek, setWhole } = useDiary()
+  const wide = useWide()
+  const device = useDevice()
+  /** Beside the day there is room for the whole month. Above it, a week leaves room for what was worn. */
+  const weekly = !wide && !whole
   /** The year whose months are shown to choose from */
   const [year, setYear] = useState<number | null>(null)
   const [taps, setTaps] = useState(0)
@@ -63,7 +69,7 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
   useEffect(() => {
     const tapped = document.querySelector('.cal [aria-pressed=true]')
     const card = that.current?.querySelector('.worn, .empty-day')
-    if (!taps || !tapped || !card || innerWidth >= 760) return
+    if (!taps || weekly || !tapped || !card || innerWidth >= 760) return
     const low = document.querySelector('.nav')?.getBoundingClientRect().top ?? innerHeight
     const need = card.getBoundingClientRect().bottom + 10 - low
     const room = tapped.getBoundingClientRect().top - (document.querySelector('.bar')?.getBoundingClientRect().bottom ?? 0) - 8
@@ -88,6 +94,26 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
   const days = new Map<string, Worn[]>()
   for (const w of h.worn) days.set(w.day, [...(days.get(w.day) ?? []), w])
   const here = days.get(day) ?? []
+  const ai = !!device && hasAi(device)
+  const dayButton = (d: string) => {
+    const list = days.get(d) ?? []
+    const items = list[0] ? of(list[0]).filter(slotOf) : []
+    return (
+      <button
+        key={d}
+        className={`day${list.length ? ' has' : ''}${d === today ? ' now' : ''}`}
+        disabled={d > today}
+        aria-pressed={d === day}
+        aria-label={dayName(d, today) + (list.length ? ', recorded' : '')}
+        onClick={() => (showDay(d), setTaps(taps + 1))}
+      >
+        <em>{+d.slice(8)}</em>
+        {items.length > 0 && <Board items={items} />}
+        {list.length > 1 && <small>+{list.length - 1}</small>}
+      </button>
+    )
+  }
+  const picks = here.length ? [] : day === today ? toWear(outfits, all, h) : wornThen(outfits, all, h.worn, day)
   const [most, long] = [wornMost(all, h), longAgo(all, h)]
 
   return (
@@ -128,13 +154,18 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
           <>
         <section className="when" aria-label="Calendar">
           <div className="month">
-            <button className="month-name" aria-expanded={year !== null} onClick={() => setYear(year === null ? +month.slice(0, 4) : null)}>
-              <h2>{year ?? monthName(month)}</h2>
+            <button className="month-name" aria-expanded={year !== null} onClick={() => (weekly ? setWhole(true) : setYear(year === null ? +month.slice(0, 4) : null))}>
+              <h2>{weekly ? monthName(weekMonth(week, today)) : (year ?? monthName(month))}</h2>
               <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
                 <path d="m6 9.500 6 6 6-6" />
               </svg>
             </button>
-            {year !== null ? (
+            {weekly ? (
+              <>
+                <Arrow label="Week before" onClick={() => turnWeek(-1)} />
+                <Arrow next label="Week after" disabled={week >= weekOf(today)} onClick={() => turnWeek(1)} />
+              </>
+            ) : year !== null ? (
               <>
                 <Arrow label="Year before" onClick={() => setYear(year - 1)} />
                 <Arrow next label="Year after" disabled={year >= +today.slice(0, 4)} onClick={() => setYear(year + 1)} />
@@ -146,7 +177,12 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
               </>
             )}
           </div>
-          {year !== null ? (
+          {weekly ? (
+            <div className="cal">
+              {WEEK}
+              {Array.from({ length: 7 }, (_, i) => dayButton(addDays(week, i)))}
+            </div>
+          ) : year !== null ? (
             <div className="months">
               {Array.from({ length: 12 }, (_, i) => {
                 const m = `${year}-${String(i + 1).padStart(2, '0')}`
@@ -163,26 +199,13 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
           ) : (
             <div className="cal">
               {WEEK}
-              {daysOf(month).map((d, i) => {
-                if (!d) return <i key={i} />
-                const list = days.get(d) ?? []
-                const items = list[0] ? of(list[0]).filter(slotOf) : []
-                return (
-                  <button
-                    key={d}
-                    className={`day${list.length ? ' has' : ''}${d === today ? ' now' : ''}`}
-                    disabled={d > today}
-                    aria-pressed={d === day}
-                    aria-label={dayName(d, today) + (list.length ? ', recorded' : '')}
-                    onClick={() => (showDay(d), setTaps(taps + 1))}
-                  >
-                    <em>{+d.slice(8)}</em>
-                    {items.length > 0 && <Board items={items} />}
-                    {list.length > 1 && <small>+{list.length - 1}</small>}
-                  </button>
-                )
-              })}
+              {daysOf(month).map((d, i) => (d ? dayButton(d) : <i key={i} />))}
             </div>
+          )}
+          {!wide && (
+            <button className="link week-more" onClick={() => (setYear(null), setWhole(weekly))}>
+              {weekly ? 'Show month' : 'Show week'}
+            </button>
           )}
         </section>
 
@@ -193,28 +216,36 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
               {here.map((w) => (
                 <Entry key={w.id} w={w} items={of(w)} outfits={outfits} all={all} />
               ))}
-              <button className="btn" onClick={() => go(`create/worn/${day}`)}>
-                <Plus />
-                Add another
-              </button>
+              {!here.some(isLooking) && (
+                <button className="btn" onClick={() => go(`create/worn/${day}`)}>
+                  <Plus />
+                  Add another
+                </button>
+              )}
             </>
           ) : (
             <div className="empty-day">
               <h3>{day === today ? 'What are you wearing today?' : 'What did you wear?'}</h3>
-              <div className="picks">
-                {(day === today ? toWear(outfits, all, h) : wornThen(outfits, all, h.worn, day)).map((o) => (
-                  <button key={o.id} onClick={() => record(present(o, all).map((g) => g.id), o.name, day)}>
-                    <Board items={present(o, all)} />
-                    <b>{o.name}</b>
-                  </button>
-                ))}
+              <div className={ai ? 'log-two' : 'log-two one'}>
+                {ai && <PhotoButton day={day} today={day === today} />}
                 <button onClick={() => go(`create/worn/${day}`)}>
-                  <span className="else">
-                    <Plus />
-                  </span>
-                  <b>{outfits.length ? 'Something else' : 'Choose items'}</b>
+                  <Plus />
+                  Choose items
                 </button>
               </div>
+              {picks.length > 0 && (
+                <>
+                  <p>Or one of your outfits</p>
+                  <div className="picks">
+                    {picks.map((o) => (
+                      <button key={o.id} onClick={() => record(present(o, all).map((g) => g.id), o.name, day)}>
+                        <Board items={present(o, all)} />
+                        <b>{o.name}</b>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </section>
@@ -276,6 +307,8 @@ function toWear(outfits: Outfit[], all: Garment[], h: History) {
     .map(({ o }) => o)
 }
 
+const isLooking = (w: Worn) => !!w.photo && !!w.seen && w.seen.state !== 'ready'
+
 /** One thing worn that day. It leads to the item or the saved outfit, or can be saved as one. */
 function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits: Outfit[]; all: Garment[] }) {
   const busy = useRef(false)
@@ -293,13 +326,14 @@ function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits:
     const occasions = sharedOccasions(shown)
     await addOutfit({ name: w.name && !taken.includes(w.name) ? w.name : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
   }
+  const names = items.map(title).join(', ')
   const about = (
     <span className="worn-about">
       <span>
         {(one || name) && <b>{one ? title(one) : name}</b>}
-        {!one && <small>{items.map(title).join(', ')}</small>}
+        {!one && names && <small>{names}</small>}
         {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
-        {!to && shown.length > 0 && <small>Tap a piece to see it</small>}
+        {!to && !w.photo && shown.length > 0 && <small>Tap a piece to see it</small>}
       </span>
       {to && (
         <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
@@ -308,9 +342,31 @@ function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits:
       )}
     </span>
   )
+  const edit = (
+    <button className="btn" onClick={() => go(`worn/${w.id}`)}>
+      Edit
+    </button>
+  )
+  if (isLooking(w)) return <Looking w={w} edit={edit} />
+  const asked = !!w.seen && w.seen.ask.length + w.seen.news.length > 0
   return (
     <div className="worn" style={tint(items)}>
-      {to ? (
+      {w.photo ? (
+        <>
+          <div className={shown.length ? 'day-pair' : 'day-pair alone'}>
+            <Photo thumb id={w.photo.thumb} alt="Your photo" />
+            {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
+          </div>
+          {to ? (
+            <button className="opens" onClick={() => go(to)}>
+              {about}
+            </button>
+          ) : (
+            about
+          )}
+          <Questions w={w} all={all} />
+        </>
+      ) : to ? (
         <button className="opens" onClick={() => go(to)}>
           {shown.length > 0 && <Board items={shown} />}
           {about}
@@ -322,17 +378,12 @@ function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits:
         </>
       )}
       <div className="worn-acts">
-        {ids.length > 1 && !saved && (
+        {ids.length > 1 && !saved && !asked && (
           <button className="btn main" onClick={save}>
             Save outfit
           </button>
         )}
-        <button className="btn" onClick={() => changeDay(w)}>
-          Change date
-        </button>
-        <button className="btn" onClick={() => removeWorn(w)}>
-          Delete
-        </button>
+        {edit}
       </div>
     </div>
   )

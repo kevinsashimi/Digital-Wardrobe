@@ -94,7 +94,7 @@ export const removeSamples = (gone: (id: string) => boolean = isSample) =>
         for (const w of await db.worn.toArray()) {
           const items = w.items.filter((id) => !gone(id))
           if (items.length === w.items.length) continue
-          if (items.length) await db.worn.update(w.id, { items, updated: Date.now() })
+          if (items.length || w.photo) await db.worn.update(w.id, { items, updated: Date.now() })
           else await db.worn.delete(w.id)
         }
         for (const o of await db.outfits.toArray()) {

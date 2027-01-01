@@ -198,12 +198,12 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
 
 const ONE: Record<Slot, string> = { outer: 'outerwear', piece: 'a one-piece', top: 'a top', bottom: 'a bottom', shoes: 'shoes', bag: 'a bag', extra: 'an accessory' }
 
-/** One item for a place in an outfit. Closes with the first tap. */
-export function FindWindow({ slot, items, rest, taste, picked, onPick, onClose }: { slot: Slot; items: Garment[]; rest: Garment[]; taste: Taste; picked?: string; onPick: (g: Garment) => void; onClose: () => void }) {
+/** One item for a place in an outfit, or for what was worn. Closes with the first tap. */
+export function FindWindow({ slot, heading = `Choose ${ONE[slot!]}`, sorting = 'Newest first', items, rest = [], taste, picked, onPick, onClose }: { slot?: Slot; heading?: string; /** How the items are sorted already */ sorting?: string; items: Garment[]; rest?: Garment[]; taste?: Taste; picked?: string; onPick: (g: Garment) => void; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null)
   const [typed, setTyped] = useState('')
   const [sorted] = useState(() =>
-    rest.length ? items.map((g) => ({ g, score: judge([...rest, g]).score + taste.rate([...rest, g]) - (taste.allow(g) ? 0 : 1000) })).sort((a, b) => b.score - a.score || b.g.created - a.g.created).map(({ g }) => g) : items,
+    rest.length && taste ? items.map((g) => ({ g, score: judge([...rest, g]).score + taste.rate([...rest, g]) - (taste.allow(g) ? 0 : 1000) })).sort((a, b) => b.score - a.score || b.g.created - a.g.created).map(({ g }) => g) : items,
   )
   useEffect(() => {
     if (!box.current?.open) box.current?.showModal()
@@ -211,19 +211,19 @@ export function FindWindow({ slot, items, rest, taste, picked, onPick, onClose }
   const find = typed.trim()
   const found = find ? sorted.filter((g) => finds(find, wordsOf(g))) : sorted
   return (
-    <dialog ref={box} className="ask finder" aria-label={`Choose ${ONE[slot]}`} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <dialog ref={box} className="ask finder" aria-label={heading} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div>
         <div className="finder-head">
-          <h2>Choose {ONE[slot]}</h2>
+          <h2>{heading}</h2>
           <button className="icon" aria-label="Close" onClick={onClose}>
             <Cross />
           </button>
         </div>
-        <Find label={`Search ${items[0]?.category ? CATEGORIES[items[0].category].toLowerCase() : 'items'}`} value={typed} onChange={setTyped} />
+        <Find label={`Search ${slot && items[0]?.category ? CATEGORIES[items[0].category].toLowerCase() : 'items'}`} value={typed} onChange={setTyped} />
         <div className="finder-list">
           {found.length ? (
             <>
-              <p>{find ? `${found.length} found` : rest.length ? 'What goes best with the rest comes first' : 'Newest first'}</p>
+              <p>{find ? `${found.length} found` : rest.length ? 'What goes best with the rest comes first' : sorting}</p>
               <Grid items={found} on={picked ? [picked] : []} onTake={(id) => onPick(items.find((g) => g.id === id)!)} />
             </>
           ) : (

@@ -403,6 +403,25 @@ export interface Outfit {
 }
 
 /** One entry of the diary: what was worn on a day. There can be several for a day. */
+/** What the AI makes of a photo of the day. `n` is always a place in `items`. */
+export interface Seen {
+  /** First what is worn is found in the photo, then it is compared with the wardrobe. */
+  state: 'finding' | 'comparing' | 'ready'
+  /** The id of the request on the PC */
+  remote?: string
+  /** Why it did not work. Nothing goes on until the owner says so. */
+  note?: string
+  items: FoundItem[]
+  /** What each is compared with */
+  rows: { n: number; ids: string[] }[]
+  /** Several of the owner's things look like it, so they are asked. */
+  ask: { n: number; ids: string[] }[]
+  /** Not in the wardrobe, as far as the AI can tell */
+  news: number[]
+  /** Left out by the owner. Can still be added. */
+  left: number[]
+}
+
 export interface Worn {
   id: string
   /** 2026-12-31, where the owner was */
@@ -411,6 +430,9 @@ export interface Worn {
   items: string[]
   /** What the outfit was called then. Empty when it was not a saved one. */
   name: string
+  /** The owner on that day */
+  photo?: Picture
+  seen?: Seen
   created: number
   updated: number
   deleted: number | null

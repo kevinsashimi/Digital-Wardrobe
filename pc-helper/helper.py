@@ -31,8 +31,9 @@ VERSION = hashlib.sha256(Path(__file__).read_bytes() + (HERE.parent / 'shared' /
 # outfits: put outfits together from a list of items. It comes with a wish (see read_wish) in place of a photo
 # match: which photos of a numbered overview show the same item. matchany: the same, when their order says nothing
 # items: find every separate thing in a photo that shows several
-KINDS = ('details', 'flatlay', 'photo', 'outfits', 'match', 'matchany', 'items')
-AT_ONCE = ('outfits', 'match', 'matchany')     # someone is waiting for these
+# worn: which of the owner's things someone wears, from a picture that shows both side by side
+KINDS = ('details', 'flatlay', 'photo', 'outfits', 'match', 'matchany', 'items', 'worn')
+AT_ONCE = ('outfits', 'match', 'matchany', 'worn')     # someone is waiting for these
 # Raise this, here and in src/pc.ts, when the lists in describe() grow
 LISTS = 4
 # At once: quick ones, and flat-lays. Hermes must allow both together (gateway.api_server.max_concurrent_runs).
@@ -284,6 +285,17 @@ def find_items(config, job, photo):
     return found
 
 
+def recognise(config, job, photo):
+    text = PROMPTS['worn'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
+        '{"rows": [{"n": 1, "is": "B", "sure": false, "also": ["D"]}, {"n": 2, "is": null, "sure": true, "also": []}]}'
+    text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
+    said = ask(config, job, 'worn', text, photo, timeout=300)
+    found = find_json(said, 'rows')
+    if not found or not isinstance(found['rows'], list):
+        raise failed('Hermes could not compare this photo with the wardrobe.', said)
+    return found
+
+
 PICTURE = re.compile(r'data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)')
 MEDIA = re.compile(r'MEDIA:\s*[`"\']?([^\n`"\']+?\.(?:png|jpe?g|webp))', re.I)
 
@@ -431,6 +443,7 @@ class Worker(threading.Thread):
                 result = (dress(self.config, job, read_wish(photo)) if job['kind'] == 'outfits' else
                           match(self.config, job, photo) if job['kind'] in ('match', 'matchany') else
                           find_items(self.config, job, photo) if job['kind'] == 'items' else
+                          recognise(self.config, job, photo) if job['kind'] == 'worn' else
                           describe(self.config, job, photo))
                 # The app can use this already. A flat-lay then waits for its turn, so that all photos are described first.
                 wanted = job['kind'] == 'photo' and result.get('is_clothing') is not False and (bool(job.get('only')) or result.get('view') in ('front', 'back'))

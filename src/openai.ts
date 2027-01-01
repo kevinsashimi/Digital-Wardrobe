@@ -4,7 +4,7 @@ import {
   type Colour, type Detail, type Found, type FoundItem, type Garment, type Occasion, type View, type Warmth,
 } from './model'
 import { isOnline } from './pretend'
-import { DETAILS_PROMPT, FLATLAY_PROMPT, IN_ORDER_PROMPT, ITEMS_PROMPT, MATCH_PROMPT, OUTFITS_PROMPT, onlyText } from './prompt'
+import { DETAILS_PROMPT, FLATLAY_PROMPT, IN_ORDER_PROMPT, ITEMS_PROMPT, MATCH_PROMPT, OUTFITS_PROMPT, WORN_PROMPT, onlyText } from './prompt'
 
 const API = 'https://api.openai.com/v1'
 export const DETAILS_MODEL = 'gpt-6-luna'
@@ -281,6 +281,36 @@ export async function matchPhotos(picture: Blob, count: number, ordered: boolean
     }
   }
   throw new AiError('other', 'OpenAI could not compare the photos.')
+}
+
+const WORN = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['rows'],
+  properties: {
+    rows: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['n', 'is', 'sure', 'also'],
+        properties: { n: { type: 'integer' }, is: { type: ['string', 'null'] }, sure: { type: 'boolean' }, also: { type: 'array', items: { type: 'string' } } },
+      },
+    },
+  },
+}
+/** Asks which of the owner's things are worn. Whoever calls this checks the answer. */
+export async function findWorn(picture: Blob, key: string): Promise<{ answer: unknown; dollars: number }> {
+  const { texts, dollars } = await askAbout(picture, key, WORN_PROMPT, 'worn', WORN)
+  for (const text of texts) {
+    try {
+      const answer = JSON.parse(text)
+      if (answer?.rows) return { answer, dollars }
+    } catch {
+      // Not the message with the answer
+    }
+  }
+  throw new AiError('other', 'OpenAI could not compare this photo with your wardrobe.')
 }
 
 const plain = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '')

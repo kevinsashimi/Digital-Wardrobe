@@ -3,9 +3,10 @@ import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
   CATEGORIES, COLOURS, CONDITIONS, DETAILS, MATERIALS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, settle, tagKey, typeIn,
-  type Apart, type Category, type Colour, type Condition, type Detail, type Garment, type Material, type Occasion, type Outfit, type Pattern, type Picture, type View, type Warmth, type Worn,
+  type Apart, type Category, type Colour, type Condition, type Detail, type Garment, type Material, type Occasion, type Outfit, type Pattern, type Picture, type Seen, type View, type Warmth, type Worn,
 } from './model'
 import { readLabels } from './labels'
+import { readFound } from './openai'
 import { isSample } from './samples'
 import { readProfile, type Profile } from './taste'
 import { isDay } from './worn'
@@ -13,10 +14,11 @@ import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist
-const FORMAT = 13
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist. 14: photos in the diary
+const FORMAT = 14
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
+const dayImages = (w: Worn) => (w.deleted || !w.photo ? [] : [w.photo.full, w.photo.thumb])
 const imageName = (id: string) => `images/${id}.jpg`
 
 export const backupName = () => {
@@ -30,13 +32,14 @@ export const backupName = () => {
 export async function makeBackup(onProgress: (text: string) => void): Promise<Blob> {
   // Sample items stay out of it, and so do outfits made only of them.
   const garments = (await db.garments.toArray()).filter((g) => !isSample(g.id)).map((g) => ({ ...g, pictures: g.pictures.map((p) => ({ ...p, job: null })) }))
-  const ids = garments.flatMap(imageIds)
   const outfits = (await db.outfits.toArray())
     .filter((o) => !o.items.length || !o.items.every(isSample))
     .map((o) => ({ ...o, items: o.items.filter((id) => !isSample(id)) }))
   const worn = (await db.worn.toArray())
-    .filter((w) => !w.items.length || !w.items.every(isSample))
-    .map((w) => ({ ...w, items: w.items.filter((id) => !isSample(id)) }))
+    .filter((w) => w.photo || !w.items.length || !w.items.every(isSample))
+    // What this device has asked of the PC is of no use to another.
+    .map((w) => ({ ...w, items: w.items.filter((id) => !isSample(id)), ...(w.seen && { seen: { ...w.seen, remote: undefined } }) }))
+  const ids = [...garments.flatMap(imageIds), ...worn.flatMap(dayImages)]
   const apart = (await db.apart.toArray()).filter((p) => !p.id.split(' ').some(isSample))
   const json = (value: unknown) => async () => new Blob([JSON.stringify(value)])
   const zip = await makeZip(
@@ -87,7 +90,8 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   const data = await text('data.json')
   if (!Array.isArray(data?.garments)) throw new Error('This backup is damaged or incomplete.')
   const garments: Garment[] = data.garments.map((x: unknown) => settle(checked(x)))
-  const ids = garments.flatMap(imageIds)
+  const worn: Worn[] = data.worn === undefined ? [] : Array.isArray(data.worn) ? data.worn.map(checkedWorn) : damaged()
+  const ids = [...garments.flatMap(imageIds), ...worn.flatMap(dayImages)]
   for (const [i, id] of ids.entries()) {
     onProgress(`Checking ${i + 1} of ${ids.length}`)
     const bytes = await files.get(imageName(id))?.read()
@@ -97,7 +101,6 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   const tags = names(data.tags?.map?.((t: any) => t?.name)).map((name) => ({ key: tagKey(name), name }))
   const outfits = data.outfits === undefined ? [] : Array.isArray(data.outfits) ? data.outfits.map(checkedOutfit) : damaged()
   const apart = data.apart === undefined ? [] : Array.isArray(data.apart) ? data.apart.map(checkedPair) : damaged()
-  const worn = data.worn === undefined ? [] : Array.isArray(data.worn) ? data.worn.map(checkedWorn) : damaged()
   return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted && !g.wish).length, garments, tags, outfits, apart, worn, profile: data.profile === undefined ? undefined : readProfile(data.profile), files }
 }
 
@@ -115,7 +118,24 @@ function checkedWorn(x: any): Worn {
   const ids = Array.isArray(x?.items) ? x.items : damaged()
   if (typeof x.id !== 'string' || ![x.id, ...ids].every((v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)) || ids.length > 20) damaged()
   if (!isDay(x.day) || ![x.created, x.updated].every(Number.isFinite)) damaged()
-  return { id: x.id, day: x.day, items: ids, name: String(x.name ?? '').slice(0, 40), created: x.created, updated: x.updated, deleted: x.deleted == null ? null : Number(x.deleted) || x.updated }
+  const made: Worn = { id: x.id, day: x.day, items: ids, name: String(x.name ?? '').slice(0, 40), created: x.created, updated: x.updated, deleted: x.deleted == null ? null : Number(x.deleted) || x.updated }
+  if (made.deleted || !x.photo) return made
+  if (![x.photo.full, x.photo.thumb].every((v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v))) damaged()
+  made.photo = { full: x.photo.full, thumb: x.photo.thumb }
+  if (x.seen) made.seen = checkedSeen(x.seen)
+  return made
+}
+/** What was found in the photo of a day, as far as it makes sense. If it was not finished, it is done again here. */
+function checkedSeen(x: any): Seen {
+  const items = readFound(JSON.stringify({ items: Array.isArray(x?.items) ? x.items.map((i: any) => ({ ...i, on: Number.isInteger(i?.on) ? i.on + 1 : null })) : [] }))?.items ?? []
+  const whole = x?.state === 'ready' && Array.isArray(x.items) && items.length === x.items.length
+  const at = (l: unknown): number[] => (Array.isArray(l) ? [...new Set(l)].filter((n) => Number.isInteger(n) && !!items[n]) : [])
+  if (!whole) return { state: 'finding', items: [], rows: [], ask: [], news: [], left: [] }
+  const ask = (Array.isArray(x.ask) ? x.ask : []).flatMap((a: any) => {
+    const same = (Array.isArray(a?.ids) ? a.ids : []).filter((v: unknown) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)).slice(0, 3)
+    return at([a?.n]).length && same.length ? [{ n: a.n as number, ids: same as string[] }] : []
+  })
+  return { state: 'ready', items, rows: [], ask, news: at(x.news), left: at(x.left) }
 }
 function checkedPair(x: any): Apart {
   if (typeof x?.id !== 'string' || !/^[\w-]{1,64} [\w-]{1,64}$/.test(x.id) || !Number.isFinite(x.updated)) damaged()
@@ -221,7 +241,9 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
   // Pictures go in first, a few at a time. Until the garments below point to them they are not seen,
   // so if anything goes wrong here the wardrobe is still as it was.
   const have = new Set(await db.images.toCollection().primaryKeys())
-  const need = take.flatMap(imageIds).filter((id) => !have.has(id))
+  const dayHere = new Map((await db.worn.toArray()).map((w) => [w.id, w.updated]))
+  const takeDays = b.worn.filter((w) => how === 'replace' || w.updated > (dayHere.get(w.id) ?? 0))
+  const need = [...take.flatMap(imageIds), ...takeDays.flatMap(dayImages)].filter((id) => !have.has(id))
   const bytes = need.reduce((n, id) => n + b.files.get(imageName(id))!.size, 0)
   const space = await navigator.storage?.estimate?.().catch(() => undefined)
   if (space?.quota != null && space.usage != null && space.quota - space.usage < bytes * 1.1)
@@ -266,13 +288,13 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       if (how === 'replace') await db.outfits.clear()
       const theirs = b.outfits.filter((o) => how === 'replace' || !mine.has(o.id) || o.updated > mine.get(o.id)!.updated)
       await db.outfits.bulkPut(theirs)
-      out.outfits = theirs.filter((o) => mine.get(o.id)?.updated !== o.updated && !(o.deleted && (mine.get(o.id)?.deleted ?? 1))).length
+      out.outfits = theirs.filter((o) => mine.get(o.id)?.updated !== o.updated && !(o.deleted && mine.get(o.id)?.deleted !== null)).length
       if (how === 'replace') out.outfits += [...mine.values()].filter((o) => !o.deleted && !theirs.some((t) => t.id === o.id)).length
       const diary = new Map((await db.worn.toArray()).map((w) => [w.id, w]))
       if (how === 'replace') await db.worn.clear()
       const days = b.worn.filter((w) => how === 'replace' || !diary.has(w.id) || w.updated > diary.get(w.id)!.updated)
       await db.worn.bulkPut(days)
-      out.diary = days.filter((w) => diary.get(w.id)?.updated !== w.updated && !(w.deleted && (diary.get(w.id)?.deleted ?? 1))).length
+      out.diary = days.filter((w) => diary.get(w.id)?.updated !== w.updated && !(w.deleted && diary.get(w.id)?.deleted !== null)).length
       if (how === 'replace') out.diary += [...diary.values()].filter((w) => !w.deleted && !days.some((d) => d.id === w.id)).length
       if (how === 'replace') await db.apart.clear()
       const pairs = new Map((await db.apart.toArray()).map((p) => [p.id, p.updated]))
@@ -289,15 +311,15 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       return out
     })
   } catch (e) {
-    await db.transaction('rw', db.garments, db.images, db.batches, sweep).catch(() => {})
+    await db.transaction('rw', db.garments, db.images, db.batches, db.worn, sweep).catch(() => {})
     throw e
   }
 }
 
-/** Removes pictures that no garment uses, and no photo that still waits to become one. */
+/** Removes pictures that no garment and no day uses, and no photo that still waits to become a garment. */
 async function sweep() {
   const waiting = (await db.batches.toArray()).flatMap((b) => b.photos.flatMap((p) => [p.full, p.thumb]))
-  const used = new Set([...(await db.garments.toArray()).flatMap(imageIds), ...waiting])
+  const used = new Set([...(await db.garments.toArray()).flatMap(imageIds), ...(await db.worn.toArray()).flatMap(dayImages), ...waiting])
   const unused = (await db.images.toCollection().primaryKeys()).filter((id) => !used.has(id))
   await db.images.bulkDelete(unused)
 }

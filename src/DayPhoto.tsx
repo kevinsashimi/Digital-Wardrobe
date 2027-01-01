@@ -1,0 +1,241 @@
+// A day in the diary that began with a photo: taking it, waiting for the AI, and what the owner is asked about it.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ask, choose } from './ask'
+import { addFromDay, addWornPhoto, db, leaveOut, settleWorn } from './db'
+import { newPhotoJob, useDevice } from './device'
+import { FindWindow, Shot } from './Finding'
+import { cutOut } from './images'
+import { title, type Garment, type Worn } from './model'
+import { piecesOf } from './pieces'
+import { similar } from './recognise'
+import { useAtWork } from './ItemWork'
+import { Photo, Tick, canTakePhotos, explain, lend, toggle } from './ui'
+import { forgetWorn, lookOnceMore, useWornHoldup } from './wornphoto'
+
+/** The button for it. The phone asks for the camera or the gallery only after the owner has chosen. */
+export function PhotoButton({ day, today }: { day: string; today: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const label = today && canTakePhotos() ? 'Take a photo' : 'Add a photo'
+  async function pick() {
+    const chosen = canTakePhotos()
+      ? await choose<'camera' | 'gallery'>(label, [
+          { value: 'camera', label: 'Take photo' },
+          { value: 'gallery', label: 'Choose from gallery' },
+        ])
+      : 'gallery'
+    if (!chosen || !input.current) return
+    if (chosen === 'camera') input.current.setAttribute('capture', 'environment')
+    else input.current.removeAttribute('capture')
+    input.current.click()
+  }
+  return (
+    <>
+      <button disabled={busy} onClick={pick}>
+        <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+          <path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4Z" />
+          <circle cx="12" cy="13" r="3.500" />
+        </svg>
+        {busy ? 'Adding' : label}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          setBusy(true)
+          try {
+            await addWornPhoto(day, file)
+          } catch (x) {
+            ask({ title: 'This photo could not be added', text: explain(x), yes: 'OK', only: true })
+          }
+          setBusy(false)
+        }}
+      />
+    </>
+  )
+}
+
+/** Until it is known what is worn */
+export function Looking({ w, edit }: { w: Worn; edit: ReactNode }) {
+  const held = useWornHoldup()
+  const pc = useDevice()?.pc
+  const { note } = w.seen!
+  return (
+    <div className="worn day-look">
+      <Photo thumb id={w.photo!.thumb} alt="Your photo" />
+      <div role="status">
+        {note ? (
+          <b>{note}</b>
+        ) : (
+          <b>
+            {!held && <span className="spin" aria-hidden="true" />}
+            {held ? 'Your photo is saved.' : 'Finding what you are wearing'}
+          </b>
+        )}
+        <p>{note ? 'You can also choose the items yourself, in Edit.' : (held ?? `It compares your photo with your wardrobe. ${pc ? 'You can close the app.' : 'Keep the app open.'}`)}</p>
+        <div>
+          {note ? (
+            <>
+              <button className="btn main" onClick={() => lookOnceMore(w.id)}>
+                Try again
+              </button>
+              {edit}
+            </>
+          ) : (
+            <button className="btn" onClick={() => forgetWorn(w)}>
+              Cancel
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+/** The parts of the photo that show these things, ready for <Photo>. Empty until they are cut out. */
+function useCuts(w: Worn, ns: number[]): (n: number) => string | null {
+  const [there, setThere] = useState<number[]>([])
+  const name = (n: number) => `day-${w.id}-${n}`
+  const all = ns.join()
+  useEffect(() => {
+    if (!w.photo || !w.seen || !ns.length) return
+    const made: string[] = []
+    let gone = false
+    const { items } = w.seen
+    db.images
+      .get(w.photo.full)
+      .then(async (row) => {
+        if (!row) return
+        const cuts = await cutOut(row.blob, ns.map((n) => items[n].box))
+        if (gone) return
+        cuts.forEach((c, i) => made.push(lend(name(ns[i]), c)))
+        setThere(ns)
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      made.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [w.photo?.full, all])
+  return (n) => (there.includes(n) ? name(n) : null)
+}
+const Cut = ({ id }: { id: string | null }) => (id ? <Photo thumb id={id} alt="" /> : <span className="blank" />)
+
+/** Which of them were just added here, for as long as the app is open */
+const added = new Map<string, string[]>()
+
+/** What the AI was not sure of, and what it did not know. In Edit, what was left out. */
+export function Questions({ w, all, editing = false, onAdd }: { w: Worn; all: Garment[]; editing?: boolean; onAdd?: (ids: string[]) => void }) {
+  const seen = w.seen
+  const ready = seen?.state === 'ready'
+  const news = !ready ? [] : editing ? [...seen.news, ...seen.left].sort((a, b) => a - b) : seen.news
+  const asks = ready && !editing ? seen.ask : []
+  const cut = useCuts(w, useMemo(() => [...asks.map((a) => a.n), ...news], [asks.map((a) => a.n).join(), news.join()]))
+  // Rings and earrings are found too, but hardly anybody files each of them.
+  const [on, setOn] = useState<number[] | null>(null)
+  const [finding, setFinding] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const atWork = useAtWork()
+  const byId = new Map(all.map((g) => [g.id, g]))
+  if (!seen || !w.photo) return null
+  const ticked = (on ?? (editing ? [] : news.filter((n) => seen.items[n].type !== 'jewellery'))).filter((n) => news.includes(n))
+  const fresh = (added.get(w.id) ?? []).filter((id) => w.items.includes(id) && byId.get(id)?.pictures.some((p) => p.job && p.job.state !== 'failed'))
+
+  async function add() {
+    setBusy(true)
+    try {
+      const photo = await db.images.get(w.photo!.full)
+      if (!photo) throw new Error('The photo is missing.')
+      const withIt = (n: number) => seen!.items.flatMap((i, x) => (i.on === n ? [x] : []))
+      const ns = [...ticked].sort((a, b) => a - b)
+      const pieces = await piecesOf(photo.blob, seen!.items, ns, withIt)
+      const ids = await addFromDay(w.id, pieces.map((p, i) => ({ ...p, n: ns[i] })), await newPhotoJob())
+      added.set(w.id, [...(added.get(w.id) ?? []), ...ids])
+      onAdd?.(ids)
+    } catch (e) {
+      ask({ title: 'The items could not be added', text: explain(e), yes: 'OK', only: true })
+    }
+    setBusy(false)
+  }
+
+  return (
+    <>
+      {asks.map(({ n, ids }) => {
+        const could = ids.flatMap((id) => byId.get(id) ?? [])
+        return (
+          <section className="which" key={n} aria-label={`Which one is the ${seen.items[n].name}?`}>
+            <h3>
+              <Cut id={cut(n)} />
+              {could.length > 1 ? 'Which one is it?' : could.length ? 'Is it this one?' : 'This is no longer in your wardrobe.'}
+            </h3>
+            <div>
+              {could.map((g) => (
+                <button key={g.id} onClick={() => settleWorn(w.id, n, g.id)}>
+                  <Shot g={g} />
+                  {title(g)}
+                </button>
+              ))}
+              <button onClick={() => settleWorn(w.id, n)}>{could.length > 2 ? 'None of them' : could.length > 1 ? 'Neither' : could.length ? 'No' : 'OK'}</button>
+            </div>
+          </section>
+        )
+      })}
+      {news.length > 0 && (
+        <section className="newly" aria-label={editing ? 'Also in this photo' : 'Not in your wardrobe yet'}>
+          <h3>{editing ? 'Also in this photo' : 'Not in your wardrobe yet'}</h3>
+          {!editing && <p>Add them, and they count for this day too.</p>}
+          <ul>
+            {news.map((n) => (
+              <li key={n}>
+                <button aria-pressed={ticked.includes(n)} disabled={busy} onClick={() => setOn(toggle(ticked, n))}>
+                  <Cut id={cut(n)} />
+                  <b>{seen.items[n].name}</b>
+                  <i className="chosen-mark">
+                    <Tick />
+                  </i>
+                </button>
+                {all.length > 0 && (
+                  <button className="link" disabled={busy} onClick={() => setFinding(n)} aria-label={`I have this already: ${seen.items[n].name}`}>
+                    I have this already
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="newly-acts">
+            {!editing && (
+              <button className="btn" disabled={busy} onClick={() => leaveOut(w.id)}>
+                Leave out
+              </button>
+            )}
+            <button className="btn main" disabled={busy || !ticked.length} onClick={add}>
+              {busy ? 'Adding' : ticked.length ? `Add ${ticked.length} ${ticked.length === 1 ? 'item' : 'items'}` : 'Add items'}
+            </button>
+          </div>
+        </section>
+      )}
+      {!editing && fresh.length > 0 && (
+        <p className="day-fresh" role="status">
+          {fresh.length === 1 ? '1 new item' : `${fresh.length} new items`} in your wardrobe. {atWork ? 'Details and flat-lays are being made.' : ''}
+        </p>
+      )}
+      {finding !== null && (
+        <FindWindow
+          heading="Which one is it?"
+          sorting="The most similar first"
+          items={similar(seen.items[finding], all)}
+          onPick={(g) => {
+            settleWorn(w.id, finding, g.id)
+            onAdd?.([g.id])
+            setFinding(null)
+          }}
+          onClose={() => setFinding(null)}
+        />
+      )}
+    </>
+  )
+}

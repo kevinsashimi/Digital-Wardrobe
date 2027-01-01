@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { ask } from './ask'
 import { Board } from './Board'
 import { alike } from './buying'
-import { addFound, allAsOne, db, deleteGarment, insteadOf, liveGarments, liveOutfits, whereUsed, type Chosen } from './db'
+import { addFound, allAsOne, db, deleteGarment, insteadOf, liveGarments, liveOutfits, whereUsed } from './db'
 import { told } from './found'
 import { cutOut } from './images'
 import { MOST, inOrder, newName } from './match'
+import { piecesOf } from './pieces'
 import { type Found, type FoundItem, type Garment, severalIn, title, together } from './model'
 import { back, behind, go } from './router'
 import { useStored } from './store'
@@ -145,20 +146,7 @@ function Choose({ id, found, again, wish, all, photo, leave, home, combining, sa
   }
 
   /** What was chosen, each with its part of the photo */
-  async function chosenOnes(order: number[]): Promise<Chosen[]> {
-    const around = (ns: number[]) => {
-      const boxes = ns.map((n) => found.items[n].box)
-      const side = (k: number, pick: (...of: number[]) => number) => pick(...boxes.map((b) => b[k]))
-      return [side(0, Math.min), side(1, Math.min), side(2, Math.max), side(3, Math.max)] as FoundItem['box']
-    }
-    const groups = order.filter((n) => withIt(n).length)
-    const larger = groups.length ? await cutOut(photo.whole, groups.map((n) => around(whole(n)))) : []
-    return order.map((n) => ({
-      item: found.items[n],
-      only: together(whole(n).map((i) => found.items[i].name)),
-      cut: larger[groups.indexOf(n)] ?? photo.cuts[n],
-    }))
-  }
+  const chosenOnes = (order: number[]) => piecesOf(photo.whole, found.items, order, withIt, photo.cuts)
 
   async function add() {
     const order = [...chosen].sort((a, b) => a - b)

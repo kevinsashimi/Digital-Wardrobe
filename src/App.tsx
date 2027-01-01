@@ -11,6 +11,8 @@ import { DuplicatesScreen } from './Items'
 import { InPhotoScreen } from './InPhoto'
 import { MatchScreen } from './Match'
 import { watchMatching } from './matching'
+import { DayEditScreen } from './DayEdit'
+import { watchWorn } from './wornphoto'
 import { Nav } from './Nav'
 import { DiaryScreen } from './Diary'
 import { CheckScreen } from './Check'
@@ -39,6 +41,7 @@ export function App() {
   const opened = store.is === 'ready' ? store.opened : 0
   useEffect(() => (opened ? watchQueue() : undefined), [opened])
   useEffect(() => (opened ? watchMatching() : undefined), [opened])
+  useEffect(() => (opened ? watchWorn() : undefined), [opened])
   return (
     <>
       <Catch>
@@ -82,6 +85,8 @@ function Screen() {
         <OutfitsScreen />
       ) : screen === 'outfit' && id ? (
         <OutfitScreen key={id} id={id} />
+      ) : screen === 'worn' && id ? (
+        <DayEditScreen key={id} id={id} />
       ) : screen === 'diary' ? (
         <DiaryScreen opened={id === 'day'} />
       ) : screen === 'dress' ? (

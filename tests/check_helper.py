@@ -58,6 +58,8 @@ class Hermes(BaseHTTPRequestHandler):
             say = 'Sure!\n```json\n{"outfits": [{"items": [1, 2, 3], "why": "Fits {the} theme."}]}\n```'
         elif 'List every separate piece' in text:
             say = 'Here:\n{"worn": true, "occasions": ["casual"], "items": [{"name": "Navy jumper", "category": "tops", "box": [1, 2, 50, 60]}]}'
+        elif 'one row for each thing' in text:
+            say = 'Here:\n{"rows": [{"n": 1, "is": "A", "sure": true, "also": []}]}'
         elif 'numbered photos' in text:
             say = 'Of course.\n{"items": [{"photos": [{"n": 1, "view": "front"}, {"n": 2, "view": "back"}], "sure": true, "category": "tops", "name": "Tee"}]}'
         elif 'image_generate' not in text:
@@ -139,6 +141,8 @@ for view, drawn in (('front', True), ('back', True), ('worn', False), ('other', 
 mode.update({'view': 'worn', 'count': 4})
 n = new(); call('PUT', f'/jobs/{n}?kind=items', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
 test('finds every item in a photo', job['result']['worn'] and job['result']['items'][0]['box'] == [1, 2, 50, 60] and not job['picture'])
+n = new(); call('PUT', f'/jobs/{n}?kind=worn', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
+test('says which of the owner’s things are worn', job['result']['rows'] == [{'n': 1, 'is': 'A', 'sure': True, 'also': []}] and not job['picture'])
 for query, drawn, name in (('', False, 'worn by someone, as before'), ('&several=1', False, 'several items, asks first')):
     n = new(); call('PUT', f'/jobs/{n}?kind=photo{query}', JPEG); job = until(n, 'done'); call('DELETE', f'/jobs/{n}')
     test(f'makes no flat-lay by itself: {name}', job['result']['items'] == 4 and not job['picture'])
@@ -178,7 +182,7 @@ test('knows whether the helper that runs is this version', h.check(config) is Tr
 import subprocess
 old = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, "pc-helper"); import helper as h; h.PORT={server.server_port}; h.VERSION="newer"; print(h.check({config!r}))'], capture_output=True, text=True).stdout
 test('says so when an old helper still answers', 'OLD helper' in old and old.strip().endswith('False'))
-test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits', '-match', '-items')) for k in keys))
+test('names each request to Hermes differently', len(keys) == len({k for _, k, _ in asked}) and all(k.endswith(('-describe', '-draw', '-outfits', '-match', '-items', '-worn')) for k in keys))
 test('says what it can do', {'photo', 'outfits', 'match', 'matchany'} <= set(json.loads(call('GET', '/hello')[1])['kinds']) and json.loads(call('GET', '/hello')[1])['about'])
 
 mode['is'] = 'busy'; c = new(); call('PUT', f'/jobs/{c}?kind=flatlay', JPEG); time.sleep(0.6)
