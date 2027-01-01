@@ -128,7 +128,7 @@ export function BackupSettings() {
         </p>
       )}
       <p>
-        One file with every item and picture, your outfits, diary, wishlist and profile. A backup kept only on this device is lost with it, so keep a copy somewhere
+        One file with every item and picture, your outfits, diary, trips, wishlist and profile. A backup kept only on this device is lost with it, so keep a copy somewhere
         else. The connection to the Host PC and any key are not included.
       </p>
     </section>
@@ -142,6 +142,7 @@ function say(o: Outcome): string {
     o.removed && `${items(o.removed)} removed`,
     o.outfits && (o.outfits === 1 ? '1 outfit changed' : `${o.outfits} outfits changed`),
     o.diary && (o.diary === 1 ? '1 diary entry changed' : `${o.diary} diary entries changed`),
+    o.trips && (o.trips === 1 ? '1 trip changed' : `${o.trips} trips changed`),
     o.wishes && (o.wishes === 1 ? '1 item on your wishlist changed' : `${o.wishes} items on your wishlist changed`),
     o.profile && 'your profile changed',
   ].filter(Boolean)

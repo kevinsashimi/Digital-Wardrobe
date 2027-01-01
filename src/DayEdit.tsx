@@ -6,7 +6,7 @@ import { PhotoOfDay, Questions, shotsOf } from './DayPhoto'
 import { db, editWorn, liveGarments, liveOutfits, stopLooking } from './db'
 import { AddWindow, FindWindow, Shot } from './Finding'
 import { inOrder, key, slotOf } from './match'
-import { title } from './model'
+import { title, type Garment } from './model'
 import { present } from './Outfits'
 import { back, behind, go } from './router'
 import { useStored } from './store'
@@ -15,7 +15,7 @@ import { Waiting } from './Trouble'
 import { Bar, explain } from './ui'
 import { useUnsaved } from './unsaved'
 import { Viewer } from './Viewer'
-import { askDay, removeWorn } from './Wearing'
+import { askDay } from './Wearing'
 import { dayName } from './worn'
 
 const TITLE = 'What You Wore'
@@ -28,10 +28,6 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
   /** Only what the owner has changed */
   const [items, setItems] = useState<string[] | null>(null)
   const [day, setDay] = useState<string | null>(null)
-  /** Which one is being replaced */
-  const [finding, setFinding] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const gone = useRef(false)
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [])
@@ -45,7 +41,7 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
     before.current = w?.items
     if (items && more?.length) setItems([...new Set([...items, ...more])])
   }, [w?.items.join()])
-  const changed = !!w && !gone.current && ((items !== null && key(items) !== key(w.items)) || (day !== null && day !== w.day))
+  const changed = !!w && ((items !== null && key(items) !== key(w.items)) || (day !== null && day !== w.day))
   async function save(): Promise<boolean> {
     if (!w || !all) return false
     try {
@@ -71,14 +67,7 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
         </main>
       </>
     )
-  const worn = all.filter((g) => on.includes(g.id))
-  const shown = [...inOrder(worn.filter(slotOf)), ...worn.filter((g) => !slotOf(g))]
-  const lost = on.length - worn.length
-  const old = finding ? all.find((g) => g.id === finding) : undefined
-  const choice = all
-    .filter((g) => slotOf(g) && !on.includes(g.id) && (!old || slotOf(g) === slotOf(old)))
-    .sort((a, b) => b.created - a.created)
-  const drop = (gid: string) => setItems(on.filter((x) => x !== gid))
+  const shown = listed(all, on)
 
   const page = `worn/${id}`
   const shots = shotsOf(w, shown)
@@ -105,36 +94,7 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
           // Without any item that is stored, the day would go with its photo.
           <PhotoOfDay w={w} onSee={() => go(`${page}/photo`)} onDelete={async () => !changed || w.items.length > 0 || save()} />
         )}
-        <section aria-label="Items">
-          <h2>Items</h2>
-          <ul className="day-items">
-            {shown.map((g) => (
-              <li key={g.id}>
-                <button className="sees" aria-label={`Enlarge ${title(g)}`} onClick={() => go(`${page}/${g.id}`)}>
-                  <Shot g={g} />
-                  <b>{title(g)}</b>
-                </button>
-                {slotOf(g) && (
-                  <button className="link" aria-label={`Change ${title(g)}`} onClick={() => setFinding(g.id)}>
-                    Change
-                  </button>
-                )}
-                <button className="icon" aria-label={`Remove ${title(g)}`} onClick={() => drop(g.id)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m7 7 10 10M17 7 7 17" />
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {lost > 0 && <p className="saved">{lost === 1 ? '1 item is' : `${lost} items are`} no longer in your wardrobe.</p>}
-          <button className="btn" onClick={() => setAdding(true)}>
-            <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Add items
-          </button>
-        </section>
+        <ItemList on={on} all={all} onChange={setItems} onSee={(g) => go(`${page}/${g.id}`)} say="Tap everything you wore." />
         <Questions w={w} all={all} editing />
         <section aria-label="Date">
           <h2>Date</h2>
@@ -145,25 +105,67 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
             </button>
           </p>
         </section>
-        <button
-          className="btn danger"
-          onClick={async () => {
-            if (!(await removeWorn(w))) return
-            gone.current = true
-            release()
-            leave()
-          }}
-        >
-          Delete from Diary
-        </button>
       </main>
+    </>
+  )
+}
+
+/** What is in the wardrobe of these, in the order of an outfit */
+export const listed = (all: Garment[], on: string[]) => {
+  const there = all.filter((g) => on.includes(g.id))
+  return [...inOrder(there.filter(slotOf)), ...there.filter((g) => !slotOf(g))]
+}
+
+/** The items of one outfit of a day: each can be changed or taken out, and others added. Nothing is stored here. */
+export function ItemList({ on, all, say, onChange, onSee }: { on: string[]; all: Garment[]; /** In the window for adding, as long as nothing is ticked */ say: string; onChange: (items: string[]) => void; onSee: (g: Garment) => void }) {
+  /** Which one is being replaced */
+  const [finding, setFinding] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const shown = listed(all, on)
+  const lost = on.length - shown.length
+  const old = finding ? all.find((g) => g.id === finding) : undefined
+  const choice = all
+    .filter((g) => slotOf(g) && !on.includes(g.id) && (!old || slotOf(g) === slotOf(old)))
+    .sort((a, b) => b.created - a.created)
+  return (
+    <>
+      <section aria-label="Items">
+        <h2>Items</h2>
+        <ul className="day-items">
+          {shown.map((g) => (
+            <li key={g.id}>
+              <button className="sees" aria-label={`Enlarge ${title(g)}`} onClick={() => onSee(g)}>
+                <Shot g={g} />
+                <b>{title(g)}</b>
+              </button>
+              {slotOf(g) && (
+                <button className="link" aria-label={`Change ${title(g)}`} onClick={() => setFinding(g.id)}>
+                  Change
+                </button>
+              )}
+              <button className="icon" aria-label={`Remove ${title(g)}`} onClick={() => onChange(on.filter((x) => x !== g.id))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m7 7 10 10M17 7 7 17" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {lost > 0 && <p className="saved">{lost === 1 ? '1 item is' : `${lost} items are`} no longer in your wardrobe.</p>}
+        <button className="btn" onClick={() => setAdding(true)}>
+          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Add items
+        </button>
+      </section>
       {old && (
         <FindWindow
           slot={slotOf(old)!}
           heading={`Change ${title(old)}`}
           items={choice}
           onPick={(g) => {
-            setItems(on.map((x) => (x === old.id ? g.id : x)))
+            onChange(on.map((x) => (x === old.id ? g.id : x)))
             setFinding(null)
           }}
           onClose={() => setFinding(null)}
@@ -172,8 +174,9 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
       {adding && (
         <AddWindow
           items={choice}
+          say={say}
           onAdd={(ids) => {
-            setItems([...new Set([...on, ...ids])])
+            onChange([...new Set([...on, ...ids])])
             setAdding(false)
           }}
           onClose={() => setAdding(false)}

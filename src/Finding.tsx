@@ -2,8 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ask } from './ask'
 import { Board, best } from './Board'
-import { showDay } from './chosenday'
-import { liveGarments, liveOutfits } from './db'
+import { addLooks, addWorn, db, liveGarments, liveOutfits } from './db'
+import { openTripOn, showDay } from './chosenday'
 import { inOrder, judge, key, slotOf, type Slot } from './match'
 import { CATEGORIES, title, type Category, type Garment } from './model'
 import { present } from './Outfits'
@@ -14,7 +14,7 @@ import type { Taste } from './taste'
 import { Waiting } from './Trouble'
 import { Bar, Find, Photo, Tick, explain, toggle } from './ui'
 import { keep, kept, useUnsaved } from './unsaved'
-import { record, useHistory } from './Wearing'
+import { useHistory } from './Wearing'
 import { dayName, isDay } from './worn'
 
 const Cross = () => (
@@ -46,7 +46,7 @@ function Grid({ items, on, onTake }: { items: Garment[]; on: string[]; onTake: (
 }
 
 /** What has been ticked. Another tap here takes it back. */
-function Chosen({ items, onDrop }: { items: Garment[]; onDrop: (id: string) => void }) {
+function Chosen({ items, say, onDrop }: { items: Garment[]; /** As long as there is nothing */ say: string; onDrop: (id: string) => void }) {
   return (
     <div className="chosen" role="group" aria-label="Chosen">
       {items.length ? (
@@ -59,7 +59,7 @@ function Chosen({ items, onDrop }: { items: Garment[]; onDrop: (id: string) => v
           </button>
         ))
       ) : (
-        <p>Tap everything you wore.</p>
+        <p>{say}</p>
       )}
     </div>
   )
@@ -79,13 +79,17 @@ function Kinds({ kinds, on, onPick }: { kinds: Category[]; on: Category | 'all';
 
 const KINDS: Category[] = ['tops', 'bottoms', 'onepieces', 'shoes', 'outerwear', 'bags', 'accessories']
 
-/** What was worn on a day: tap everything, or start from an outfit. */
-export function ChooseScreen({ day: asked }: { day?: string }) {
+/**
+ * What was worn on a day, or will be on a trip. Two pages that do one thing each: all items that are ticked make one
+ * outfit, and every outfit that is ticked stays one of its own.
+ */
+export function ChooseScreen({ what, day: asked, trip: id }: { what: 'items' | 'outfits'; day?: string; trip?: string }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
+  const trip = useStored(async () => (id ? ((await db.trips.get(id)) ?? null) : null), [id])
   const h = useHistory()
   const [day] = useState(asked)
-  const store = `worn/${day}`
+  const store = `${id ? `trip/${id}` : 'worn'}/${day}${what === 'outfits' ? '/outfits' : ''}`
   const [on, setOn] = useState<string[]>(() => {
     const last = kept<string[]>(store)
     return Array.isArray(last) ? last : []
@@ -97,19 +101,29 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
     scrollTo(0, 0)
   }, [])
 
-  const date = h && (isDay(day) && day <= h.today ? day : h.today)
+  const gone = !!id && trip !== undefined && (!trip || !!trip.deleted)
+  const date = h && (trip ? (isDay(day) && day >= trip.from && day <= trip.to ? day : trip.from) : isDay(day) && day <= h.today ? day : h.today)
   const chosen = inOrder((all ?? []).filter((g) => slotOf(g) && on.includes(g.id)))
   const ids = chosen.map((g) => g.id)
   const same = ids.length ? outfits?.find((o) => key(present(o, all!).map((g) => g.id)) === key(ids)) : undefined
+  // In the order they were tapped
+  const sets = on.flatMap((x) => outfits?.find((o) => o.id === x && present(o, all ?? []).length) ?? [])
+  const count = what === 'items' ? Math.min(1, ids.length) : sets.length
   // With its own entry in the history, a day that was found by searching returns to that search.
-  const leave = () => back(behind() === 'diary/day' ? 'diary/day' : 'diary')
+  const leave = () => back(id ? (gone ? 'trips' : `trip/${id}`) : behind() === 'diary/day' ? 'diary/day' : 'diary')
   async function save(): Promise<boolean> {
-    if (!date || !ids.length || busy.current) return false
+    if (!date || !count || busy.current) return false
     busy.current = true
     try {
-      await record(ids, same?.name ?? '', date)
+      const made = what === 'items' ? [{ items: ids, name: same?.name ?? '' }] : sets.map((o) => ({ items: present(o, all!).map((g) => g.id), name: o.name }))
+      if (id) {
+        await addLooks(id, made.map(({ items }) => ({ items, day: date, act: null })))
+        openTripOn(id, date)
+      } else {
+        await addWorn(...made.map((m) => ({ ...m, day: date })))
+        showDay(date)
+      }
       keep(store, null)
-      showDay(date)
       return true
     } catch (e) {
       await ask({ title: 'This could not be saved', text: explain(e), yes: 'OK', only: true })
@@ -119,12 +133,13 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
     }
   }
   const done = useRef(false)
-  const release = useUnsaved({ changed: ids.length > 0, save, drop: () => ((done.current = true), keep(store, null)) })
+  const release = useUnsaved({ changed: count > 0 && !gone, save, drop: () => ((done.current = true), keep(store, null)) })
   useEffect(() => {
     if (all && !done.current && !busy.current) keep(store, on.length ? on : null)
   }, [store, !!all, on])
 
-  if (!all || !outfits || !h || !date) return <Waiting title="What did you wear?" onBack={leave} />
+  const heading = what === 'items' ? 'Choose Items' : 'Choose Outfits'
+  if (!all || !outfits || !h || !date || trip === undefined) return <Waiting title={heading} onBack={leave} />
   const usable = all.filter(slotOf)
   const kinds = KINDS.filter((k) => usable.some((g) => g.category === k))
   const byId = new Map(all.map((g) => [g.id, g]))
@@ -133,15 +148,15 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
   const items = usable
     .filter((g) => (kind === 'all' || g.category === kind) && (!find || finds(find, wordsOf(g))))
     .sort((a, b) => h.item(b.id).count - h.item(a.id).count || b.created - a.created)
-  const sets = kind === 'all' ? outfits.filter((o) => present(o, all).length && (!find || findsOutfit(find, o, byId))) : []
-  const heading = date === h.today ? 'What are you wearing?' : 'What did you wear?'
+  const offered = outfits.filter((o) => present(o, all).length && (!find || findsOutfit(find, o, byId)))
+  const to = id ? 'Trip' : 'Diary'
 
-  if (!usable.length)
+  if (gone || !(what === 'items' ? usable : outfits).length)
     return (
       <>
         <Bar title={heading} onBack={leave} />
         <main className="done">
-          <p>Add a few items to your wardrobe first, and give each a category.</p>
+          <p>{gone ? 'This trip was deleted.' : what === 'items' ? 'Add a few items to your wardrobe first, and give each a category.' : 'You have not saved any outfits yet.'}</p>
         </main>
       </>
     )
@@ -150,26 +165,9 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
       <Bar title={heading} onBack={leave} />
       <main className="choosing">
         <p className="saved">{dayName(date, h.today)}</p>
-        <Find again label="Search items and outfits" value={typed} onChange={setTyped} />
-        <Kinds kinds={kinds} on={kind} onPick={setKind} />
-        {sets.length > 0 && (
-          <section aria-label="Your outfits">
-            <h2>Your outfits</h2>
-            <div className="picks small">
-              {sets.map((o) => {
-                const parts = present(o, all)
-                const has = parts.every((g) => on.includes(g.id))
-                return (
-                  <button key={o.id} aria-pressed={has} onClick={() => setOn(has ? on.filter((id) => !parts.some((g) => g.id === id)) : [...new Set([...on, ...parts.map((g) => g.id)])])}>
-                    <Board items={parts} />
-                    <b>{o.name}</b>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-        )}
-        {items.length > 0 ? (
+        <Find again label={`Search ${what}`} value={typed} onChange={setTyped} />
+        {what === 'items' && <Kinds kinds={kinds} on={kind} onPick={setKind} />}
+        {what === 'items' && items.length > 0 ? (
           <section aria-label="Items">
             <h2>
               {kind === 'all' ? 'Items' : CATEGORIES[kind]}
@@ -177,23 +175,50 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
             </h2>
             <Grid items={items} on={on} onTake={(id) => setOn(toggle(on, id))} />
           </section>
-        ) : (
-          !sets.length && (
-            <div className="none">
-              <p>Nothing matches “{find}”{kind === 'all' ? '' : ` in ${CATEGORIES[kind]}`}.</p>
-              <button className="btn" onClick={() => (setTyped(''), setKind('all'))}>
-                Clear search
+        ) : what === 'outfits' && offered.length > 0 ? (
+          <section className="take sets" aria-label="Your outfits">
+            {offered.map((o) => (
+              <button key={o.id} aria-pressed={on.includes(o.id)} onClick={() => setOn(toggle(on, o.id))}>
+                <Board items={present(o, all)} />
+                <i>
+                  <Tick />
+                </i>
+                <b>{o.name}</b>
               </button>
-            </div>
-          )
+            ))}
+          </section>
+        ) : (
+          <div className="none">
+            <p>Nothing matches “{find}”{kind === 'all' ? '' : ` in ${CATEGORIES[kind]}`}.</p>
+            <button className="btn" onClick={() => (setTyped(''), setKind('all'))}>
+              Clear search
+            </button>
+          </div>
         )}
       </main>
       <div className="create-foot tray">
         <div>
-          <Chosen items={chosen} onDrop={(id) => setOn(on.filter((x) => x !== id))} />
+          {what === 'items' ? (
+            <Chosen items={chosen} say={id ? 'Tap everything you want to wear together.' : 'Tap everything you wore together.'} onDrop={(id) => setOn(on.filter((x) => x !== id))} />
+          ) : (
+            <div className="chosen" role="group" aria-label="Chosen">
+              {sets.length ? (
+                sets.map((o) => (
+                  <button key={o.id} className="set" aria-label={`Remove ${o.name}`} onClick={() => setOn(on.filter((x) => x !== o.id))}>
+                    <Board items={present(o, all)} />
+                    <i>
+                      <Cross />
+                    </i>
+                  </button>
+                ))
+              ) : (
+                <p>Tap one or more outfits.</p>
+              )}
+            </div>
+          )}
           <button
             className="btn main"
-            disabled={!ids.length}
+            disabled={!count}
             onClick={async () => {
               if (!(await save())) return
               done.current = true
@@ -201,7 +226,7 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
               leave()
             }}
           >
-            {same ? `Add to Diary as “${same.name}”` : 'Add to Diary'}
+            {count > 1 ? `Add ${count} outfits to ${to}` : what === 'items' && same ? `Add to ${to} as “${same.name}”` : `Add to ${to}`}
           </button>
         </div>
       </div>
@@ -249,7 +274,7 @@ export function FindWindow({ slot, heading = `Choose ${ONE[slot!]}`, sorting = '
 }
 
 /** More of what was worn on a day: tick any number, and add them together. */
-export function AddWindow({ items, onAdd, onClose }: { items: Garment[]; onAdd: (ids: string[]) => void; onClose: () => void }) {
+export function AddWindow({ items, say, onAdd, onClose }: { items: Garment[]; say: string; onAdd: (ids: string[]) => void; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null)
   const h = useHistory()
   const [typed, setTyped] = useState('')
@@ -278,7 +303,7 @@ export function AddWindow({ items, onAdd, onClose }: { items: Garment[]; onAdd: 
           {found.length ? <Grid items={found} on={on} onTake={(id) => setOn(toggle(on, id))} /> : <p>{find ? `Nothing matches “${find}”${kind === 'all' ? '' : ` in ${CATEGORIES[kind]}`}.` : 'All your items are there already.'}</p>}
         </div>
         <div className="finder-foot">
-          <Chosen items={inOrder(items.filter((g) => on.includes(g.id)))} onDrop={(id) => setOn(on.filter((x) => x !== id))} />
+          <Chosen items={inOrder(items.filter((g) => on.includes(g.id)))} say={say} onDrop={(id) => setOn(on.filter((x) => x !== id))} />
           <button className="btn main" disabled={!on.length} onClick={() => onAdd(on)}>
             {on.length ? `Add ${on.length} ${on.length === 1 ? 'item' : 'items'}` : 'Add items'}
           </button>

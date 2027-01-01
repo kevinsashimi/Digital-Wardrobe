@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import {
   DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, lookingAt, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
-  type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type Seen, type StoredImage, type View, type Worn, together,
+  type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type Look, type Seen, type StoredImage, type Trip, type View, type Worn, together,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import type { Match, Part } from './pairs'
@@ -32,6 +32,7 @@ class WardrobeDB extends Dexie {
   outfits!: Table<Outfit, string>
   /** The diary */
   worn!: Table<Worn, string>
+  trips!: Table<Trip, string>
   /** For this device only, until they are items. Never part of a backup. */
   batches!: Table<Batch, string>
   /** Pairs that the owner has said are not duplicates */
@@ -120,6 +121,7 @@ class WardrobeDB extends Dexie {
     )
     // Every flat-lay used to wait for the owner. Now only one that would replace another does.
     this.version(17).upgrade((t) => t.table('garments').toCollection().modify((g: Garment) => void settle(g)))
+    this.version(18).stores({ trips: 'id' })
   }
 }
 
@@ -255,17 +257,18 @@ export async function bringBack(o: Outfit): Promise<Outfit> {
 
 export const liveWorn = async () => (await db.worn.filter((w) => !w.deleted).toArray()).sort((a, b) => b.day.localeCompare(a.day) || a.created - b.created)
 
-export async function addWorn(w: Pick<Worn, 'day' | 'items' | 'name'>): Promise<Worn> {
+/** One after the other, in this order. All of them, or none. */
+export async function addWorn(...list: Pick<Worn, 'day' | 'items' | 'name'>[]): Promise<void> {
   const now = Date.now()
-  const made: Worn = { ...w, id: crypto.randomUUID(), created: now, updated: now, deleted: null }
-  await inTime(Promise.resolve(db.worn.add(made)), 20_000, 'saving')
-  return made
+  await inTime(Promise.resolve(db.worn.bulkAdd(list.map((w, i): Worn => ({ ...w, id: crypto.randomUUID(), created: now + i, updated: now + i, deleted: null })))), 20_000, 'saving')
 }
 /** In words, where an item would be missed: "2 outfits and your diary". Empty when nowhere. */
 export async function whereUsed(id: string): Promise<string> {
   const outfits = (await liveOutfits()).filter((o) => o.items.includes(id)).length
   const worn = (await liveWorn()).some((w) => w.items.includes(id))
-  return [outfits && (outfits === 1 ? '1 outfit' : `${outfits} outfits`), worn && 'your diary'].filter(Boolean).join(' and ')
+  const trips = (await liveTrips()).filter((t) => t.looks.some((l) => l.items.includes(id))).length
+  const parts = [outfits && (outfits === 1 ? '1 outfit' : `${outfits} outfits`), worn && 'your diary', trips && (trips === 1 ? '1 trip' : `${trips} trips`)].filter(Boolean)
+  return parts.join(', ').replace(/, ([^,]*)$/, ' and $1')
 }
 export const editWorn = (id: string, change: Partial<Pick<Worn, 'day' | 'items' | 'name'>>) => db.worn.update(id, { ...change, updated: Date.now() })
 const withPhoto = <T>(work: () => Promise<T>) => inTime(Promise.resolve(db.transaction('rw', db.worn, db.images, db.garments, work)), 20_000, 'saving')
@@ -356,6 +359,33 @@ export async function addFromDay(id: string, chosen: (Chosen & { n: number })[],
   })
   return ids
 }
+
+// --- Trips ---
+
+/** The one that comes first is first. */
+export const liveTrips = async () => (await db.trips.filter((t) => !t.deleted).toArray()).sort((a, b) => a.from.localeCompare(b.from) || a.created - b.created)
+
+export type TripPlan = Pick<Trip, 'name' | 'from' | 'to' | 'sky' | 'rain' | 'acts'>
+export async function addTrip(plan: TripPlan, others: string[]): Promise<string> {
+  const now = Date.now()
+  const id = crypto.randomUUID()
+  await inTime(Promise.resolve(db.trips.add({ ...plan, id, looks: [], packed: [], others: others.map((name) => ({ name, packed: false })), created: now, updated: now, deleted: null })), 20_000, 'saving')
+  return id
+}
+/** Nothing happens if it is gone. */
+export const changeTrip = (id: string, work: (t: Trip) => void) =>
+  inTime(
+    Promise.resolve(
+      db.trips.where('id').equals(id).modify((t) => {
+        if (t.deleted) return
+        work(t)
+        t.updated = Date.now()
+      }),
+    ),
+    20_000,
+    'saving',
+  )
+export const addLooks = (id: string, looks: Omit<Look, 'id'>[]) => changeTrip(id, (t) => void t.looks.push(...looks.map((l) => ({ ...l, id: crypto.randomUUID() }))))
 
 // --- Profile ---
 

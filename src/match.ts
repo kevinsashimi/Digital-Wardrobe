@@ -193,7 +193,7 @@ export const key = (ids: string[]) => [...ids].sort().join()
  */
 export function suggest(
   wardrobe: Garment[],
-  { around, occasion, count = 5, seed = 1, skip = [], wish, tilt, allow = () => true }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish; tilt?: Tilt; /** Leaves items out. The one it is built around stays. */ allow?: (g: Garment) => boolean } = {},
+  { around, occasion, count = 5, seed = 1, skip = [], wish, tilt, allow = () => true, sure }: { around?: Garment; occasion?: Occasion | null; count?: number; seed?: number; skip?: string[]; wish?: Wish; tilt?: Tilt; /** Leaves items out. The one it is built around stays. */ allow?: (g: Garment) => boolean; /** Items that are always tried, however big the wardrobe is */ sure?: (g: Garment) => boolean } = {},
 ): Idea[] {
   const random = dice(seed)
   const value = (items: Garment[]) => judge(items).score + (wish?.rate(items) ?? 0) + (tilt?.(items) ?? 0)
@@ -203,7 +203,9 @@ export function suggest(
   const pool = (s: Slot, n: number) => {
     const there = usable.filter((g) => slotOf(g) === s)
     const better = wish?.avoid ? there.filter((g) => !wish.avoid!(g)) : there
-    return some(better.length ? better : there, n, random)
+    const from = better.length ? better : there
+    const first = sure ? from.filter(sure) : []
+    return [...first, ...some(first.length ? from.filter((g) => !first.includes(g)) : from, Math.max(0, n - first.length), random)]
   }
   const of = (s: Slot, n: number) => (s === fixed ? [around!] : pool(s, n))
   const [tops, bottoms, pieces, shoes] = [of('top', 26), of('bottom', 20), of('piece', 14), of('shoes', 12)]

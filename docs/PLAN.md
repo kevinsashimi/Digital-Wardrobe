@@ -258,9 +258,11 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
 - **Search in the diary** (`findsWorn` in `src/search.ts`) lists the days with an item, an
   outfit, or several items together. A day opened from there has its own place in the
   history, so Back returns to the list.
-- **Choosing from a grid** (`src/Finding.tsx`): what was worn on a day is tapped together on
-  one page, or started from an outfit. In the outfit maker, Find and Add open the same grid
+- **Choosing for a day** (`src/Finding.tsx`): two pages that do one thing each, so that nothing has to be
+  explained. All items that are ticked make one outfit. Every saved outfit that is ticked stays one of its own.
+- **Choosing from a grid** (`src/Finding.tsx`): in the outfit maker, Find and Add open the same grid
   for one place, with the best match first. A locked row stands still, and Surprise me becomes Change the rest.
+- **The card of an outfit** (`src/Entry.tsx`) is the same in the diary and in trips. Its bin asks first.
 - **A day in the diary** leads on: one item to its page, a saved outfit to its own, and
   otherwise each piece to its item. Back returns to the day. What is not saved yet can be
   saved from there.
@@ -313,14 +315,23 @@ Weather is a tap in version 1 (hot, mild, cold, plus rain).
 
 ## Trips
 
-Also rules on the device, so a trip can be planned and packed offline.
+Rules on the device (`src/trips.ts`), so a trip can be planned and packed offline. Pages in `src/Trips.tsx`.
 
-1. The owner enters dates, occasions and expected weather.
-2. The app suggests an outfit for each day, reusing garments such as trousers
-   and outerwear to keep the bag small.
-3. Any outfit can be swapped.
-4. The packing checklist is made from those outfits. The owner can add their own
-   items, such as chargers, and tick them off.
+1. **Plan**: only the dates are needed. The owner can also say where, what the weather
+   is like, and what they will do there.
+2. **Days**: a day is filled in like one in the diary, with the same card, pages and
+   windows. The days start empty. "Get an idea" suggests one outfit, and "Suggest
+   outfits for all days" fills every day that has none. The first and last day are for
+   the journey, and a dinner is a second outfit on a day.
+3. **What is suggested** suits the activity and the weather first. After that, what is
+   in the bag already comes before something else, so the bag stays small. A top is
+   worn once.
+4. **Packing list**: made from the outfits, each item once with its days. Other things,
+   such as a charger, are kept for the next trip.
+5. **Other dates**: an outfit keeps its date where old and new dates overlap, and its
+   place in the trip otherwise. The app asks before it takes any out.
+
+Left for later: a weather forecast, and planned outfits in the diary.
 
 ## My style
 

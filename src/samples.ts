@@ -83,7 +83,7 @@ export async function addSamples(onProgress: (text: string) => void): Promise<vo
 export const removeSamples = (gone: (id: string) => boolean = isSample) =>
   inTime(
     Promise.resolve(
-      db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart, db.worn], async () => {
+      db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart, db.worn, db.trips], async () => {
         const samples = await db.garments.filter((g) => isSample(g.id) && gone(g.id)).toArray()
         await db.images.bulkDelete(samples.flatMap((g) => [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb])))
         const all = gone === isSample
@@ -96,6 +96,11 @@ export const removeSamples = (gone: (id: string) => boolean = isSample) =>
           if (items.length === w.items.length) continue
           if (items.length || w.photo) await db.worn.update(w.id, { items, updated: Date.now() })
           else await db.worn.delete(w.id)
+        }
+        for (const t of await db.trips.toArray()) {
+          if (!t.looks.some((l) => l.items.some(gone))) continue
+          const looks = t.looks.map((l) => ({ ...l, items: l.items.filter((id) => !gone(id)) })).filter((l) => l.items.length)
+          await db.trips.update(t.id, { looks, packed: t.packed.filter((id) => !gone(id)), updated: Date.now() })
         }
         for (const o of await db.outfits.toArray()) {
           const items = o.items.filter((id) => !gone(id))

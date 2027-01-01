@@ -3,7 +3,7 @@ import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
   CATEGORIES, COLOURS, CONDITIONS, DETAILS, MATERIALS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, settle, tagKey, typeIn,
-  type Apart, type Category, type Colour, type Condition, type Detail, type Garment, type Material, type Occasion, type Outfit, type Pattern, type Picture, type Seen, type View, type Warmth, type Worn,
+  type Apart, type Category, type Colour, type Condition, type Detail, type Garment, type Material, type Occasion, type Outfit, type Pattern, type Picture, type Seen, type Trip, type View, type Warmth, type Worn,
 } from './model'
 import { readLabels } from './labels'
 import { readFound } from './openai'
@@ -14,8 +14,8 @@ import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist. 14: photos in the diary
-const FORMAT = 14
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist. 14: photos in the diary. 15: trips
+const FORMAT = 15
 
 const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const dayImages = (w: Worn) => (w.deleted || !w.photo ? [] : [w.photo.full, w.photo.thumb])
@@ -39,6 +39,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
     .filter((w) => w.photo || !w.items.length || !w.items.every(isSample))
     // What this device has asked of the PC is of no use to another.
     .map((w) => ({ ...w, items: w.items.filter((id) => !isSample(id)), ...(w.seen && { seen: { ...w.seen, remote: undefined } }) }))
+  const trips = (await db.trips.toArray()).map((t) => ({ ...t, packed: t.packed.filter((id) => !isSample(id)), looks: t.looks.map((l) => ({ ...l, items: l.items.filter((id) => !isSample(id)) })).filter((l) => l.items.length) }))
   const ids = [...garments.flatMap(imageIds), ...worn.flatMap(dayImages)]
   const apart = (await db.apart.toArray()).filter((p) => !p.id.split(' ').some(isSample))
   const json = (value: unknown) => async () => new Blob([JSON.stringify(value)])
@@ -48,7 +49,7 @@ export async function makeBackup(onProgress: (text: string) => void): Promise<Bl
         name: 'manifest.json',
         read: json({ app: APP, format: FORMAT, made: Date.now(), by: __VERSION__, items: garments.filter((g) => !g.deleted && !g.wish).length }),
       },
-      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits, apart, worn, profile: (await db.profile.get('me')) ?? null }) },
+      { name: 'data.json', read: json({ garments, tags: await db.tags.toArray(), outfits, apart, worn, trips, profile: (await db.profile.get('me')) ?? null }) },
       ...ids.map((id) => ({
         name: imageName(id),
         read: async () => {
@@ -71,6 +72,7 @@ export interface Opened {
   outfits: Outfit[]
   apart: Apart[]
   worn: Worn[]
+  trips: Trip[]
   /** Undefined when it was made before there was one */
   profile: Profile | null | undefined
   files: Map<string, ZipFile>
@@ -101,7 +103,8 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   const tags = names(data.tags?.map?.((t: any) => t?.name)).map((name) => ({ key: tagKey(name), name }))
   const outfits = data.outfits === undefined ? [] : Array.isArray(data.outfits) ? data.outfits.map(checkedOutfit) : damaged()
   const apart = data.apart === undefined ? [] : Array.isArray(data.apart) ? data.apart.map(checkedPair) : damaged()
-  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted && !g.wish).length, garments, tags, outfits, apart, worn, profile: data.profile === undefined ? undefined : readProfile(data.profile), files }
+  const trips = data.trips === undefined ? [] : Array.isArray(data.trips) ? data.trips.map(checkedTrip) : damaged()
+  return { made: Number(manifest.made), items: garments.filter((g) => !g.deleted && !g.wish).length, garments, tags, outfits, apart, worn, trips, profile: data.profile === undefined ? undefined : readProfile(data.profile), files }
 }
 
 /** Tags, each once and as the app would have written them */
@@ -136,6 +139,27 @@ function checkedSeen(x: any): Seen {
     return at([a?.n]).length && same.length ? [{ n: a.n as number, ids: same as string[] }] : []
   })
   return { state: 'ready', items, rows: [], ask, news: at(x.news), left: at(x.left) }
+}
+function checkedTrip(x: any): Trip {
+  const list = (v: unknown, most: number): any[] => (Array.isArray(v) && v.length <= most ? v : damaged())
+  const ids = (v: unknown, most: number): string[] => (list(v, most).every((i) => typeof i === 'string' && /^[\w-]{1,64}$/.test(i)) ? (v as string[]) : damaged())
+  const key = (v: unknown) => (typeof v === 'string' && /^\w{1,20}$/.test(v) ? v : null)
+  if (!x || typeof x !== 'object' || !isDay(x.from) || !isDay(x.to) || x.to < x.from || ![x.created, x.updated].every(Number.isFinite)) damaged()
+  return {
+    id: ids([x.id], 1)[0],
+    name: String(x.name ?? '').slice(0, 40),
+    from: x.from,
+    to: x.to,
+    sky: key(x.sky) ?? 'warm',
+    rain: x.rain === true,
+    acts: list(x.acts, 40).flatMap((a) => key(a) ?? []),
+    looks: list(x.looks, 2000).map((l) => ({ id: ids([l?.id], 1)[0], day: isDay(l.day) ? l.day : damaged(), items: ids(l.items, 40), act: key(l.act) })).filter((l) => l.day >= x.from && l.day <= x.to),
+    packed: ids(x.packed, 2000),
+    others: list(x.others, 500).flatMap((o) => (typeof o?.name === 'string' && o.name.trim() ? [{ name: o.name.trim().slice(0, 60), packed: o.packed === true }] : [])),
+    created: x.created,
+    updated: x.updated,
+    deleted: x.deleted == null ? null : Number(x.deleted) || x.updated,
+  }
 }
 function checkedPair(x: any): Apart {
   if (typeof x?.id !== 'string' || !/^[\w-]{1,64} [\w-]{1,64}$/.test(x.id) || !Number.isFinite(x.updated)) damaged()
@@ -225,6 +249,7 @@ export interface Outcome {
   outfits: number
   /** Entries of the diary that are new or different now */
   diary: number
+  trips: number
   profile: boolean
   /** Things on the wishlist that are new or different now */
   wishes: number
@@ -259,8 +284,8 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       )
       await db.images.bulkPut(rows)
     }
-    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.batches, db.profile], async () => {
-      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0, profile: false, wishes: 0 }
+    return await db.transaction('rw', [db.garments, db.images, db.tags, db.outfits, db.apart, db.worn, db.trips, db.batches, db.profile], async () => {
+      const out: Outcome = { added: 0, changed: 0, removed: 0, kept: 0, outfits: 0, diary: 0, trips: 0, profile: false, wishes: 0 }
       const alive = (g?: Garment) => !!g && !g.deleted && !g.wish
       const wished = (g?: Garment) => !!g && !g.deleted && !!g.wish
       const now = new Map((await db.garments.toArray()).map((g) => [g.id, g]))
@@ -296,6 +321,12 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
       await db.worn.bulkPut(days)
       out.diary = days.filter((w) => diary.get(w.id)?.updated !== w.updated && !(w.deleted && diary.get(w.id)?.deleted !== null)).length
       if (how === 'replace') out.diary += [...diary.values()].filter((w) => !w.deleted && !days.some((d) => d.id === w.id)).length
+      const planned = new Map((await db.trips.toArray()).map((t) => [t.id, t]))
+      if (how === 'replace') await db.trips.clear()
+      const trips = b.trips.filter((t) => how === 'replace' || !planned.has(t.id) || t.updated > planned.get(t.id)!.updated)
+      await db.trips.bulkPut(trips)
+      out.trips = trips.filter((t) => planned.get(t.id)?.updated !== t.updated && !(t.deleted && planned.get(t.id)?.deleted !== null)).length
+      if (how === 'replace') out.trips += [...planned.values()].filter((t) => !t.deleted && !trips.some((x) => x.id === t.id)).length
       if (how === 'replace') await db.apart.clear()
       const pairs = new Map((await db.apart.toArray()).map((p) => [p.id, p.updated]))
       await db.apart.bulkPut(b.apart.filter((p) => p.updated > (pairs.get(p.id) ?? 0)))

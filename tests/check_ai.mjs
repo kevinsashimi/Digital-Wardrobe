@@ -1260,8 +1260,7 @@ const checks = [
     await button(page, 'Leave out').click()
     await page.getByRole('region', { name: 'Not in your wardrobe yet' }).waitFor({ state: 'detached' })
     // Nobody in the photo
-    await button(page, 'Edit').click()
-    await button(page, 'Delete from Diary').click()
+    await page.locator('.worn').getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('alertdialog').getByText('Its photo is deleted too.').waitFor()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     pc.found = { worn: false, occasions: [], items: [] }

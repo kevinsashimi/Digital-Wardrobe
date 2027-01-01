@@ -25,6 +25,7 @@ import { PairScreen } from './Pair'
 import { ProfileScreen } from './Profile'
 import { SettingsScreen } from './Settings'
 import { TagsScreen } from './Tags'
+import { LookScreen, PlanScreen, TripScreen, TripsScreen } from './Trips'
 import { openStore, useStore } from './store'
 import { tidyUnsaved } from './unsaved'
 import { Catch, Trouble, Waiting } from './Trouble'
@@ -63,7 +64,7 @@ export function App() {
 function Screen() {
   const [screen, id, view, more] = useRoute()
   const wide = useWide()
-  const main = !screen || screen === 'wishlist' || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : null
+  const main = !screen || screen === 'wishlist' || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : screen === 'trips' || (screen === 'trip' && id !== 'new' && view !== 'edit') ? 'trips' : null
   return (
     <>
       {main && <Nav on={main} />}
@@ -91,8 +92,18 @@ function Screen() {
         <DiaryScreen opened={id === 'day'} see={id === 'see' ? view : view === 'see' ? more : undefined} />
       ) : screen === 'dress' ? (
         <DressScreen part={id} />
-      ) : screen === 'create' && id === 'worn' ? (
-        <ChooseScreen key={view} day={view} />
+      ) : screen === 'trips' ? (
+        <TripsScreen />
+      ) : screen === 'trip' && id === 'new' ? (
+        <PlanScreen />
+      ) : screen === 'trip' && id && view === 'edit' ? (
+        <PlanScreen key={id} id={id} />
+      ) : screen === 'trip' && id ? (
+        <TripScreen key={id} id={id} part={view} />
+      ) : screen === 'look' && id && view ? (
+        <LookScreen key={view} id={id} look={view} see={more} />
+      ) : screen === 'create' && (id === 'worn' || id === 'outfits') ? (
+        <ChooseScreen key={`${id}/${view}/${more}`} what={id === 'worn' ? 'items' : 'outfits'} day={view} trip={more} />
       ) : screen === 'create' ? (
         <CreateScreen key={`${id}/${view}`} id={id} view={view} />
       ) : screen === 'tags' ? (

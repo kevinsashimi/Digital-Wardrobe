@@ -26,7 +26,7 @@ export const guardLeaving = (g: Guard | null) => {
   guard = g
 }
 /** An enlarged picture lies over the page it belongs to, so it is not another page. */
-const pageOf = (path: string) => path.replace(/^(garment\/[^/]+\/edit|worn\/[^/]+)\/.*/, '$1')
+const pageOf = (path: string) => path.replace(/^(garment\/[^/]+\/edit|worn\/[^/]+|look\/[^/]+\/[^/]+)\/.*/, '$1')
 /** For everything in the app that goes somewhere else */
 const leaving = (move: () => void, to?: string) => (guard && !(to !== undefined && pageOf(to) === pageOf(shown)) ? guard(move) : move())
 
@@ -79,8 +79,8 @@ export const back = (path: string) =>
     if (behind >= 0) history.go(behind - trail().length)
     else goInstead(path)
   }, path)
-/** From an item to where it was opened: the duplicates, an outfit, the diary or the wishlist, or else the wardrobe */
+/** From an item to where it was opened: the duplicates, an outfit, the diary, a trip or the wishlist, or else the wardrobe */
 export const leaveItem = () => {
   const from = trail().findLast((p) => !p.startsWith('garment/'))
-  back(from && /^(duplicates$|wishlist$|check\/|outfits$|diary(\/day)?$|outfit\/)/.test(from) ? from : '')
+  back(from && /^(duplicates$|wishlist$|check\/|outfits$|diary(\/day)?$|trip\/[^/]+$|outfit\/)/.test(from) ? from : '')
 }

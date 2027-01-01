@@ -6,7 +6,7 @@ import { useAddWish } from './checking'
 import { go } from './router'
 
 /** The way between the main screens, and the + that adds to them. At the bottom of a phone, at the top of anything wider. */
-export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' }) {
+export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' | 'trips' }) {
   const { progress } = useAdding()
   const input = useRef<HTMLInputElement>(null)
   const wish = useAddWish()
@@ -44,6 +44,13 @@ export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' }) {
             <path d="M4 10h16M8.500 3v4M15.500 3v4M9 15l2.200 2.200L15.500 13" />
           </svg>
           Diary
+        </button>
+        <button aria-current={on === 'trips' ? 'page' : undefined} onClick={() => go('trips')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="8" width="12" height="11" rx="2" />
+            <path d="M9.500 8V4.500h5V8M9.500 11.500v4M14.500 11.500v4M8.500 19v1.500M15.500 19v1.500" />
+          </svg>
+          Trips
         </button>
         <button className="plus" aria-label="Add" disabled={!!progress || wish.busy} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <svg viewBox="0 0 24 24" aria-hidden="true">

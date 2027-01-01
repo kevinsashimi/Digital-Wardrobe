@@ -31,7 +31,7 @@ const letGo = new Map<string, Outfit>()
 const fresh = new Map<string, number>()
 
 /** Saves an idea as an outfit, or takes it out again. For an event, the outfit is marked for that alone. */
-function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?: string | null }) {
+export function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?: string | null }) {
   const there = savedAs(idea.items, outfits)
   const busy = useRef(false)
   const items = ids(idea.items)

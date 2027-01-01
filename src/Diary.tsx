@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Board, Piece, tint } from './Board'
-import { addOutfit, liveGarments, liveOutfits } from './db'
+import { Board, Piece } from './Board'
+import { liveGarments, liveOutfits } from './db'
 import { looking, place, showDay, useDiary, weekMonth } from './chosenday'
 import { Looking, LookingAgain, PhotoButton, Questions, shotsOf } from './DayPhoto'
 import { hasAi, useDevice } from './device'
-import { inOrder, key, newName, sharedOccasions, slotOf } from './match'
+import { Entry } from './Entry'
+import { inOrder, key, slotOf } from './match'
 import { title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'
 import { back, go } from './router'
@@ -14,7 +15,7 @@ import { Waiting } from './Trouble'
 import { Arrow, Bar, Find, Photo, useWide } from './ui'
 import { Viewer } from './Viewer'
 import { Shot } from './Finding'
-import { WEEK, daysOf, monthName, monthOf, nextMonth, record, useHistory } from './Wearing'
+import { WEEK, daysOf, monthName, monthOf, nextMonth, record, removeWorn, useHistory } from './Wearing'
 import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, weekOf, wornMost, type History } from './worn'
 
 /**
@@ -33,6 +34,8 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
   /** The year whose months are shown to choose from */
   const [year, setYear] = useState<number | null>(null)
   const [taps, setTaps] = useState(0)
+  /** The day that something else is added to */
+  const [more, setMore] = useState<string | null>(null)
   const that = useRef<HTMLElement>(null)
   const [find, setFind] = useState(looking.find)
   const [only, setOnly] = useState(looking.only)
@@ -114,7 +117,10 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
       </button>
     )
   }
-  const picks = here.length ? [] : day === today ? toWear(outfits, all, h) : wornThen(outfits, all, h.worn, day)
+  const adding = more === day && !here.some(isLooking)
+  const there = here.map((w) => key(w.items))
+  const others = here.length ? outfits.filter((o) => !there.includes(key(present(o, all).map((g) => g.id)))) : outfits
+  const picks = here.length && !adding ? [] : day === today ? toWear(others, all, h) : wornThen(others, all, h.worn, day)
   const [most, long] = [wornMost(all, h), longAgo(all, h)]
 
   const large = see ? h.worn.find((w) => w.id === see && w.photo) : undefined
@@ -218,19 +224,47 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
           <h2>{dayName(day, today)}</h2>
           {here.length ? (
             <>
-              {here.map((w) => (
-                <Entry key={w.id} w={w} items={of(w)} outfits={outfits} all={all} onPhoto={() => go(`${pageNow}/see/${w.id}`)} />
-              ))}
-              {!here.some(isLooking) && (
-                <button className="btn" onClick={() => go(`create/worn/${day}`)}>
+              {here.map((w) =>
+                isLooking(w) && !w.items.length ? (
+                  <Looking key={w.id} w={w} />
+                ) : (
+                  <Entry
+                    key={w.id}
+                    items={of(w)}
+                    gone={w.items.length - of(w).length}
+                    name={w.name}
+                    outfits={outfits}
+                    all={all}
+                    photo={
+                      w.photo && (
+                        <button aria-label="Enlarge your photo" onClick={() => go(`${pageNow}/see/${w.id}`)}>
+                          <Photo thumb id={w.photo.thumb} alt="" />
+                        </button>
+                      )
+                    }
+                    more={
+                      <>
+                        {w.seen && <LookingAgain w={w} />}
+                        <Questions w={w} all={all} />
+                      </>
+                    }
+                    asked={!!w.seen && w.seen.ask.length + w.seen.news.length > 0}
+                    onEdit={() => go(`worn/${w.id}`)}
+                    onDelete={() => removeWorn(w)}
+                  />
+                ),
+              )}
+              {!adding && !here.some(isLooking) && (
+                <button className="btn" onClick={() => setMore(day)}>
                   <Plus />
                   Add another
                 </button>
               )}
             </>
-          ) : (
+          ) : null}
+          {(!here.length || adding) && (
             <div className="empty-day">
-              <h3>{day === today ? 'What are you wearing today?' : 'What did you wear?'}</h3>
+              <h3>{here.length ? 'What else did you wear?' : day === today ? 'What are you wearing today?' : 'What did you wear?'}</h3>
               <div className={ai ? 'log-two' : 'log-two one'}>
                 {ai && <PhotoButton day={day} today={day === today} />}
                 <button onClick={() => go(`create/worn/${day}`)}>
@@ -240,10 +274,10 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
               </div>
               {picks.length > 0 && (
                 <>
-                  <p>Or one of your outfits</p>
+                  <OrOutfit onAll={() => go(`create/outfits/${day}`)} />
                   <div className="picks">
                     {picks.map((o) => (
-                      <button key={o.id} onClick={() => record(present(o, all).map((g) => g.id), o.name, day)}>
+                      <button key={o.id} onClick={() => (setMore(null), record(present(o, all).map((g) => g.id), o.name, day))}>
                         <Board items={present(o, all)} />
                         <b>{o.name}</b>
                       </button>
@@ -285,7 +319,15 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
   )
 }
 
-const Plus = () => (
+/** Above a few of the saved outfits. All of them have a page of their own, where several can be chosen. */
+export const OrOutfit = ({ onAll }: { onAll: () => void }) => (
+  <div className="or-outfit">
+    <p>Or one of your outfits</p>
+    <button onClick={onAll}>See all</button>
+  </div>
+)
+
+export const Plus = () => (
   <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
     <path d="M12 5v14M5 12h14" />
   </svg>
@@ -313,89 +355,6 @@ function toWear(outfits: Outfit[], all: Garment[], h: History) {
 }
 
 const isLooking = (w: Worn) => !!w.photo && !!w.seen && w.seen.state !== 'ready'
-
-/** One thing worn that day. It leads to the item or the saved outfit, or can be saved as one. */
-function Entry({ w, items, outfits, all, onPhoto }: { w: Worn; items: Garment[]; outfits: Outfit[]; all: Garment[]; onPhoto: () => void }) {
-  const busy = useRef(false)
-  const gone = w.items.length - items.length
-  const shown = items.filter(slotOf)
-  const ids = shown.map((g) => g.id)
-  const saved = ids.length > 1 ? outfits.find((o) => key(present(o, all).map((g) => g.id)) === key(ids)) : undefined
-  const one = items.length === 1 ? items[0] : undefined
-  const to = one ? `garment/${one.id}` : saved && `outfit/${saved.id}`
-  const name = saved?.name ?? w.name
-  async function save() {
-    if (busy.current) return
-    busy.current = true
-    const taken = outfits.map((o) => o.name)
-    const occasions = sharedOccasions(shown)
-    await addOutfit({ name: w.name && !taken.includes(w.name) ? w.name : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
-  }
-  const names = items.map(title).join(', ')
-  const about = (
-    <span className="worn-about">
-      <span>
-        {(one || name) && <b>{one ? title(one) : name}</b>}
-        {!one && names && <small>{names}</small>}
-        {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
-        {!to && !w.photo && shown.length > 0 && <small>Tap a piece to see it</small>}
-      </span>
-      {to && (
-        <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-          <path d="m9.500 5 7 7-7 7" />
-        </svg>
-      )}
-    </span>
-  )
-  const edit = (
-    <button className="btn" onClick={() => go(`worn/${w.id}`)}>
-      Edit
-    </button>
-  )
-  if (isLooking(w) && !w.items.length) return <Looking w={w} edit={edit} />
-  const asked = !!w.seen && w.seen.ask.length + w.seen.news.length > 0
-  return (
-    <div className="worn" style={tint(items)}>
-      {w.photo ? (
-        <>
-          <div className={shown.length ? 'day-pair' : 'day-pair alone'}>
-            <button aria-label="Enlarge your photo" onClick={onPhoto}>
-              <Photo thumb id={w.photo.thumb} alt="" />
-            </button>
-            {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
-          </div>
-          {to ? (
-            <button className="opens" onClick={() => go(to)}>
-              {about}
-            </button>
-          ) : (
-            about
-          )}
-          {w.seen && <LookingAgain w={w} />}
-          <Questions w={w} all={all} />
-        </>
-      ) : to ? (
-        <button className="opens" onClick={() => go(to)}>
-          {shown.length > 0 && <Board items={shown} />}
-          {about}
-        </button>
-      ) : (
-        <>
-          {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
-          {about}
-        </>
-      )}
-      <div className="worn-acts">
-        {ids.length > 1 && !saved && !asked && (
-          <button className="btn main" onClick={save}>
-            Save outfit
-          </button>
-        )}
-        {edit}
-      </div>
-    </div>
-  )
-}
 
 function Shelf({ name, items, say }: { name: string; items: Garment[]; say: (g: Garment) => string }) {
   return (

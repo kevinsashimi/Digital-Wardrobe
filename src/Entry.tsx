@@ -1,0 +1,111 @@
+// One outfit of a day, in the diary and in a trip. It leads to the item or the saved outfit, or can be saved as one.
+import { useRef, type ReactNode } from 'react'
+import { Board, tint } from './Board'
+import { addOutfit } from './db'
+import { key, newName, sharedOccasions, slotOf } from './match'
+import { title, type Garment, type Outfit } from './model'
+import { present } from './Outfits'
+import { go } from './router'
+
+/** In the corner of a card. Asks before anything goes. */
+export const Bin = ({ onClick }: { onClick: () => void }) => (
+  <button className="bin" aria-label="Delete" onClick={onClick}>
+    <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+      <path d="M5 7h14M10 7V4.800h4V7M7 7l.8 12.500h8.400L17 7M10.300 10.500v5.500M13.700 10.500v5.500" />
+    </svg>
+  </button>
+)
+
+export function Entry({ items, gone, name: called = '', outfits, all, tag, label, photo, more, asked = false, onEdit, onDelete }: {
+  items: Garment[]
+  /** How many were worn, or planned, that are no longer there */
+  gone: number
+  /** What the outfit was called then */
+  name?: string
+  outfits: Outfit[]
+  all: Garment[]
+  /** Above the name: what it is for */
+  tag?: ReactNode
+  /** What it is marked for when it is saved, instead of what its items are good for */
+  label?: string | null
+  photo?: ReactNode
+  /** Questions and news about the photo */
+  more?: ReactNode
+  /** Something has to be answered first */
+  asked?: boolean
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const busy = useRef(false)
+  const shown = items.filter(slotOf)
+  const ids = shown.map((g) => g.id)
+  const saved = ids.length > 1 ? outfits.find((o) => key(present(o, all).map((g) => g.id)) === key(ids)) : undefined
+  const one = items.length === 1 ? items[0] : undefined
+  const to = one ? `garment/${one.id}` : saved && `outfit/${saved.id}`
+  const name = saved?.name ?? called
+  async function save() {
+    if (busy.current) return
+    busy.current = true
+    const taken = outfits.map((o) => o.name)
+    const occasions = label ? [label] : sharedOccasions(shown)
+    await addOutfit({ name: called && !taken.includes(called) ? called : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
+  }
+  const names = items.map(title).join(', ')
+  const about = (
+    <span className="worn-about">
+      <span>
+        {tag}
+        {(one || name) && <b>{one ? title(one) : name}</b>}
+        {!one && names && <small>{names}</small>}
+        {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
+        {!to && !photo && shown.length > 0 && <small>Tap a piece to see it</small>}
+      </span>
+      {to && (
+        <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+          <path d="m9.500 5 7 7-7 7" />
+        </svg>
+      )}
+    </span>
+  )
+  return (
+    <div className={photo ? 'worn with-photo' : 'worn'} style={tint(items)}>
+      {photo ? (
+        <>
+          <div className={shown.length ? 'day-pair' : 'day-pair alone'}>
+            {photo}
+            {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
+          </div>
+          {to ? (
+            <button className="opens" onClick={() => go(to)}>
+              {about}
+            </button>
+          ) : (
+            about
+          )}
+          {more}
+        </>
+      ) : to ? (
+        <button className="opens" onClick={() => go(to)}>
+          {shown.length > 0 && <Board items={shown} />}
+          {about}
+        </button>
+      ) : (
+        <>
+          {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
+          {about}
+        </>
+      )}
+      <div className="worn-acts">
+        {ids.length > 1 && !saved && !asked && (
+          <button className="btn main" onClick={save}>
+            Save outfit
+          </button>
+        )}
+        <button className="btn" onClick={onEdit}>
+          Edit
+        </button>
+      </div>
+      <Bin onClick={onDelete} />
+    </div>
+  )
+}

@@ -34,6 +34,12 @@ export const showToday = () => {
   looking.only = null
   set(START)
 }
+/** Where the owner was in a trip, for when they come back to it */
+const inTrip = { id: '', day: '', y: 0 }
+export const openTripOn = (id: string, day: string) => void Object.assign(inTrip, { id, day, y: inTrip.id === id && inTrip.day === day ? inTrip.y : 0 })
+export const placeInTrip = (id: string) => (inTrip.id === id ? inTrip : null)
+export const scrolledInTrip = (id: string, y: number) => void (inTrip.id === id && (inTrip.y = y))
+
 export const showDay = (day: string) => set({ ...now, day, month: day.slice(0, 7), week: null })
 
 export function useDiary() {

@@ -43,6 +43,11 @@ export interface Plan extends Weather {
   event: EventName
   /** The dress code at the owner's work, if it is known */
   work?: WorkCode | null
+  /** Where something else differs from that event, such as a theme park from a day outdoors */
+  as?: Partial<Event>
+  /** Types that are out of the question for it, and those to use only when there is nothing else */
+  never?: readonly string[]
+  rather?: readonly string[]
 }
 const OFFICE: Record<WorkCode, Partial<Event>> = {
   casual: { from: 1, to: 2.1, like: ['work', 'casual'] },
@@ -50,7 +55,7 @@ const OFFICE: Record<WorkCode, Partial<Event>> = {
   business: { from: 2.3, to: 3.1 },
   formal: { from: 2.6, to: 3.4, like: ['work', 'formal'] },
 }
-const eventOf = ({ event, work }: Plan): Event => ({ ...EVENTS[event], ...(event === 'office' && work && OFFICE[work]) })
+const eventOf = ({ event, work, as }: Plan): Event => ({ ...EVENTS[event], ...(event === 'office' && work && OFFICE[work]), ...as })
 
 const QUIET: Colour[] = ['black', 'white', 'grey', 'navy']
 const BRIGHT: Colour[] = ['red', 'burgundy', 'pink', 'orange', 'yellow', 'green', 'purple', 'metallic']
@@ -65,6 +70,7 @@ export function wishFor(plan: Plan): Wish {
   const dressy = e.from >= 1.8
   return {
     allow: (g) =>
+      !(plan.never && is(g, ...plan.never)) &&
       !(g.condition === 'worn' && dressy) &&
       !(is(g, 'swimsuit') && event !== 'beach') &&
       !(is(g, 'slippers') && event !== 'beach') &&
@@ -76,6 +82,7 @@ export function wishFor(plan: Plan): Wish {
       // No gloves, wool hats or warm scarves without the cold. A silk scarf is fine.
       !((sky === 'hot' || sky === 'warm') && slotOf(g) === 'extra' && (is(g, 'gloves') || (g.warmth ?? (is(g, 'scarf') ? 3 : 1)) > 1)),
     avoid: (g) =>
+      (!!plan.rather && is(g, ...plan.rather)) ||
       (dressy && is(g, 'tshirt', 'tanktop', 'hoodie', 'joggers', 'leggings', 'shorts', 'casualpants')) ||
       (e.from > 2 && is(g, 'jeans', 'polo', 'trainers')) ||
       (event === 'outdoors' && is(g, 'heels', 'dressshoes', 'loafers', 'skirt', 'dress', 'blazer')),
@@ -169,7 +176,7 @@ export function describe(items: Garment[], plan: Plan, wardrobe: Garment[]): { w
   return { why: `${cool}, ${fits}`, note: notes.length ? notes.join(' ') : undefined }
 }
 
-export function planOutfits(wardrobe: Garment[], plan: Plan, options: { seed?: number; count?: number; skip?: string[]; tilt?: Tilt; allow?: (g: Garment) => boolean } = {}): Idea[] {
+export function planOutfits(wardrobe: Garment[], plan: Plan, options: { seed?: number; count?: number; skip?: string[]; tilt?: Tilt; allow?: (g: Garment) => boolean; sure?: (g: Garment) => boolean } = {}): Idea[] {
   return suggest(wardrobe, { ...options, wish: wishFor(plan) }).map((o) => ({ ...o, ...describe(o.items, plan, wardrobe) }))
 }
 

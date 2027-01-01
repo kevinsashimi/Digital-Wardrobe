@@ -449,6 +449,37 @@ export interface Worn {
   deleted: number | null
 }
 
+/** One outfit that is planned for a day of a trip */
+export interface Look {
+  id: string
+  day: string
+  /** Ids of garments */
+  items: string[]
+  /** What it is for, a key of ACTS in trips.ts. Null when the owner has not said. */
+  act: string | null
+}
+export interface Trip {
+  id: string
+  /** Empty when the owner gave none */
+  name: string
+  /** The first and the last day, as in the diary */
+  from: string
+  to: string
+  /** A key of SKIES in events.ts */
+  sky: string
+  rain: boolean
+  /** What the owner will do there, keys of ACTS */
+  acts: string[]
+  looks: Look[]
+  /** Ids of garments that are in the bag */
+  packed: string[]
+  /** What else to take. Another trip starts with the same. */
+  others: { name: string; packed: boolean }[]
+  created: number
+  updated: number
+  deleted: number | null
+}
+
 export interface Tag {
   key: string
   name: string

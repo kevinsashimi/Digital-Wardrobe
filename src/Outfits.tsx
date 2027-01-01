@@ -233,7 +233,7 @@ export function OutfitScreen({ id }: { id: string }) {
     scrollTo(0, 0)
   }, [id])
   const from = behind()
-  const leave = () => back(from && ['dress/show', 'diary', 'diary/day'].includes(from) ? from : 'outfits')
+  const leave = () => back(from && /^(dress\/show|diary(\/day)?|trip\/[^/]+)$/.test(from) ? from : 'outfits')
   if (o === undefined || !all) return <Waiting title="" onBack={leave} />
   if (!o || o.deleted)
     return (

@@ -1,17 +1,20 @@
 // A day in the diary that began with a photo: taking it, waiting for the AI, and what the owner is asked about it.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ask, choose } from './ask'
 import { best } from './Board'
 import { addFromDay, addWornPhoto, db, leaveOut, settleWorn } from './db'
 import { hasAi, newPhotoJob, useDevice } from './device'
+import { Bin } from './Entry'
 import { FindWindow, Shot as Small } from './Finding'
 import { cutOut } from './images'
 import { title, type Garment, type Worn } from './model'
 import { piecesOf } from './pieces'
 import { similar } from './recognise'
+import { go } from './router'
 import { useAtWork } from './ItemWork'
 import { Photo, Tick, canTakePhotos, explain, lend, toggle } from './ui'
 import type { Shot } from './Viewer'
+import { removeWorn } from './Wearing'
 import { forgetPhoto, forgetWorn, lookOnceMore, retake, useWornHoldup } from './wornphoto'
 
 /** Asks for the camera or the gallery first, where there is a camera. */
@@ -71,7 +74,7 @@ export function PhotoButton({ day, today }: { day: string; today: boolean }) {
 }
 
 /** The photo of the day first, then what was worn */
-export const shotsOf = (w: Worn, items: Garment[]): Shot[] => [
+export const shotsOf = (w: Pick<Worn, 'photo'>, items: Garment[]): Shot[] => [
   ...(w.photo ? [{ id: w.photo.full, thumb: w.photo.thumb, name: 'Your photo' }] : []),
   ...items.map((g) => {
     const { picture, flat } = best(g)
@@ -144,7 +147,7 @@ export function LookingAgain({ w }: { w: Worn }) {
 }
 
 /** Until it is known what is worn */
-export function Looking({ w, edit }: { w: Worn; edit: ReactNode }) {
+export function Looking({ w }: { w: Worn }) {
   const held = useWornHoldup()
   const pc = useDevice()?.pc
   const { note } = w.seen!
@@ -167,7 +170,9 @@ export function Looking({ w, edit }: { w: Worn; edit: ReactNode }) {
               <button className="btn main" onClick={() => lookOnceMore(w.id)}>
                 Try again
               </button>
-              {edit}
+              <button className="btn" onClick={() => go(`worn/${w.id}`)}>
+                Edit
+              </button>
             </>
           ) : (
             <button className="btn" onClick={() => forgetWorn(w)}>
@@ -176,6 +181,7 @@ export function Looking({ w, edit }: { w: Worn; edit: ReactNode }) {
           )}
         </div>
       </div>
+      {note && <Bin onClick={() => removeWorn(w)} />}
     </div>
   )
 }
