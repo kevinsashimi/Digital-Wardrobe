@@ -9,6 +9,7 @@ import { cover, isFilling, title, type Garment } from './model'
 import { SettingsButton } from './Outfits'
 import { back, go } from './router'
 import { Drawing } from './shapes'
+import { SORTINGS, setSorting, useSorting, type Sorting } from './sorting'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
@@ -30,12 +31,15 @@ export function Halves({ on, items, all }: { on: 'items' | 'wishes'; items: numb
 }
 
 const RANK = { yes: 0, maybe: 1, early: 2, no: 3 }
+const rank = ({ a }: { a: Advice | null }) => (a ? RANK[a.level] : 9)
+const open = ({ g, a }: { g: Garment; a: Advice | null }) => !!g.found || (!a && isFilling(g))
 
 export function WishlistScreen() {
   const all = useStored(liveGarments)
   const wishes = useStored(liveWishes)
   const profile = useProfile()
   const history = useHistory()
+  const by = useSorting()
   const ready = !!all && !!wishes && !!profile && !!history
   useEffect(() => {
     scrollTo(0, 0)
@@ -44,8 +48,9 @@ export function WishlistScreen() {
     if (!all || !wishes || !profile || !history) return []
     return wishes
       .map((g) => ({ g, a: isKnown(g) ? advise(g, all, history, profile) : null }))
-      .sort((x, y) => Number(!!y.g.found) - Number(!!x.g.found) || (x.a ? RANK[x.a.level] : 9) - (y.a ? RANK[y.a.level] : 9) || (y.a?.goes?.outfits ?? 0) - (x.a?.goes?.outfits ?? 0))
-  }, [all, wishes, profile, history])
+      // What is still being looked at, or waits for the owner, is always on top. Within that, and otherwise, the newest first.
+      .sort((x, y) => Number(open(y)) - Number(open(x)) || (by === 'advice' ? rank(x) - rank(y) || (y.a?.goes?.outfits ?? 0) - (x.a?.goes?.outfits ?? 0) : 0) || y.g.created - x.g.created)
+  }, [all, wishes, profile, history, by])
   const basics = useMemo(() => (all && wishes && profile ? helpful(all, wishes, profile) : []), [all, wishes, profile])
   if (!all || !wishes || !profile || !history) return <Waiting title="Wardrobe" />
   return (
@@ -55,6 +60,16 @@ export function WishlistScreen() {
       </Bar>
       <main className="wishlist">
         <Halves on="wishes" items={all.length} all={wishes} />
+        {rows.length > 1 && (
+          <div className="sort-by" role="group" aria-label="Sort by">
+            <span>Sort by</span>
+            {(Object.entries(SORTINGS) as [Sorting, string][]).map(([k, text]) => (
+              <button key={k} aria-pressed={by === k} onClick={() => setSorting(k)}>
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
         {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items. Tap + to add the first one.</p>}
         {basics.length > 0 && (
           <section aria-label="What would help most">

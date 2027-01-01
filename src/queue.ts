@@ -1,7 +1,7 @@
 // Does the AI work that is waiting, while the app is open and online: with the owner's PC, or else with OpenAI.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { askForMissing, db, detailsDone, fillIn, keepFound, proposeFlatlay, setJob, setView } from './db'
+import { askForMissing, db, detailsDone, fillIn, keepFound, moveJob, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
 import { LISTED, maySeveral, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
 import { AiError, drawFlatlay, findItems, readFound, seeDetails, tidy, type Seen } from './openai'
@@ -95,15 +95,22 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
 const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? 'details' : 'photo' })
 const useFound = ({ g, p, job }: Task, found: Omit<Found, 'then'>) => keepFound(g.id, p.full, { ...found, then: job.then ?? 'details' })
 
-async function useFlatlay({ g, p }: Task, made: Blob) {
+async function useFlatlay({ g, p }: Task, made: Blob, begun: Job) {
   const now = await db.garments.get(g.id)
   if (!now || now.deleted || !now.pictures.some((x) => x.full === p.full)) return
   // One after another: a phone has little memory for large pictures.
-  const mine = storing.then(() => proposeFlatlay(g.id, made, p.full))
+  const mine = storing.then(() => proposeFlatlay(g.id, made, p.full, begun))
   storing = mine.catch(() => {})
   await mine
 }
 let storing: Promise<void> = Promise.resolve()
+
+/** Calls off the flat-lays that are being made for an item. What the PC has not begun is never made, and the rest is thrown away. */
+export async function cancelFlatlay(id: string) {
+  const known = await stopDrawing(id)
+  const { pc } = await readDevice()
+  if (pc) await Promise.all(known.map((k) => forget(pc, k)))
+}
 
 // --- With an OpenAI key --------------------------------------------------------------------------
 
@@ -126,7 +133,8 @@ async function workWithKey() {
 /** Returns false when the queue should stop for now. */
 async function doOne(t: Task, key: string): Promise<boolean> {
   const { g, p, job } = t
-  const put = (next: Job | null) => setJob(g.id, p.full, next)
+  // Does nothing if the owner has cancelled it in the meantime.
+  const put = (next: Job | null) => moveJob(g.id, p.full, job, next)
   const photo = await db.images.get(p.full)
   if (!photo) {
     await put({ ...job, state: 'failed', note: 'The photo is missing.' })
@@ -142,7 +150,7 @@ async function doOne(t: Task, key: string): Promise<boolean> {
         if (drawing) {
           const { picture, dollars } = await drawFlatlay(photo.blob, key, p.only)
           await countSpend('flatlay', dollars)
-          await useFlatlay(t, picture)
+          await useFlatlay(t, picture, job)
         } else if (job.kind === 'items') {
           const { found, dollars } = await findItems(photo.blob, key)
           await countSpend('details', dollars)
@@ -150,11 +158,12 @@ async function doOne(t: Task, key: string): Promise<boolean> {
         } else {
           const seen = await seeDetails(photo.blob, key, p.only)
           await countSpend('details', seen.dollars)
+          if (!(await stillWanted(g.id, p.full, job))) return true
           if (seen.several && maySeveral(g, p)) return await put(findFirst(job)), true
           await useSeen(t, seen)
           const side = seen.view === 'front' || seen.view === 'back' || (!!p.only && seen.isClothing)
           if (job.kind === 'photo' && side) await put({ kind: 'flatlay', state: 'queued', fill: false })
-          else await detailsDone(g.id, p.full)
+          else await detailsDone(g.id, p.full, job)
         }
         return true
       } catch (e) {
@@ -265,7 +274,10 @@ async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> 
   const { g, p, job } = t
   // The id is stored before the photo is sent. If the answer gets lost, the same id is sent again.
   const id = job.remote ?? crypto.randomUUID()
-  const put = (next: Job | null) => setJob(g.id, p.full, next)
+  /** What is asked for, as the PC knows it */
+  const begun: Job = { ...job, remote: id }
+  // Does nothing if the owner has cancelled it in the meantime.
+  const put = (next: Job | null, from = begun) => moveJob(g.id, p.full, from, next)
   const { remote: _, note: __, technical: ___, again: ____, ...plain } = job
   const fail = async (note: string, technical = true, left = plain) => {
     await put(left.renew && !technical ? null : { ...left, state: 'failed', note, technical, ...(technical ? later(left) : {}) })
@@ -273,9 +285,9 @@ async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> 
     return null
   }
   if (job.state === 'queued') {
+    if (!job.remote && !(await put({ ...plain, remote: id }, job))) return null
     const photo = await db.images.get(p.full)
     if (!photo) return fail('The photo is missing.', false)
-    if (!job.remote) await put({ ...plain, remote: id })
     try {
       if (!finds && (p.only || job.kind === 'items')) throw new PcError('away', OLD)
       await send(pc, id, job.kind, photo.blob, { only: p.only, several: finds && job.kind !== 'items' && maySeveral(g, p) })
@@ -283,11 +295,15 @@ async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> 
       if (e instanceof PcError && e.kind === 'other') return fail(e.message)
       throw e
     }
-    await put({ ...plain, state: 'working', remote: id })
+    if (!(await put({ ...plain, state: 'working', remote: id }))) await forget(pc, id)
     return null
   }
   try {
     const now = await status(pc, id)
+    if (!(await stillWanted(g.id, p.full, begun))) {
+      await forget(pc, id)
+      return null
+    }
     if (job.kind === 'items' && now.state === 'done') {
       const found = readFound(JSON.stringify(now.result ?? null))
       if (!found) return fail('The items in this photo could not be told apart.', false)
@@ -314,10 +330,10 @@ async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> 
       return fail(now.note ?? 'The Host PC could not do this.', true, now.result ? { ...plain, kind: 'flatlay', fill: false } : plain)
     if (now.state !== 'done') return now.problem ?? null
     if (job.kind === 'flatlay' || now.picture) {
-      await useFlatlay(t, await picture(pc, id))
+      await useFlatlay(t, await picture(pc, id), begun)
       await countSpend('flatlay', 0)
     }
-    await detailsDone(g.id, p.full)
+    await detailsDone(g.id, p.full, begun)
     await forget(pc, id)
     return null
   } catch (e) {

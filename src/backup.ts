@@ -2,7 +2,7 @@
 import { db } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
-  CATEGORIES, COLOURS, CONDITIONS, DETAILS, MATERIALS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, tagKey, typeIn,
+  CATEGORIES, COLOURS, CONDITIONS, DETAILS, MATERIALS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, settle, tagKey, typeIn,
   type Apart, type Category, type Colour, type Condition, type Detail, type Garment, type Material, type Occasion, type Outfit, type Pattern, type Picture, type View, type Warmth, type Worn,
 } from './model'
 import { readLabels } from './labels'
@@ -86,7 +86,7 @@ export async function openBackup(file: Blob, onProgress: (text: string) => void)
   if (!(manifest.format <= FORMAT)) throw new Error('This backup was made by a newer version of the app. Update the app first.')
   const data = await text('data.json')
   if (!Array.isArray(data?.garments)) throw new Error('This backup is damaged or incomplete.')
-  const garments: Garment[] = data.garments.map(checked)
+  const garments: Garment[] = data.garments.map((x: unknown) => settle(checked(x)))
   const ids = garments.flatMap(imageIds)
   for (const [i, id] of ids.entries()) {
     onProgress(`Checking ${i + 1} of ${ids.length}`)

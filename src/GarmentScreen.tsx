@@ -139,6 +139,12 @@ function Gallery({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: 
   const strip = useRef<HTMLDivElement>(null)
   const now = Math.min(at, shots.length - 1)
   const show = (i: number) => strip.current?.scrollTo({ left: i * strip.current.clientWidth, behavior: 'smooth' })
+  // Browsers keep showing the same picture when one is put before it. A new flat-lay is what the owner waits for.
+  const first = shots[0]?.id
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => strip.current?.scrollTo({ left: 0, behavior: 'instant' }))
+    return () => cancelAnimationFrame(frame)
+  }, [first])
   return (
     <section className="gallery" aria-label="Pictures">
       <div className="gallery-frame">
@@ -176,10 +182,10 @@ function Gallery({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: 
   )
 }
 
+/** Only for a flat-lay that would replace another. The first one is put in place by itself. */
 function Compare({ g, fresh, shots, onOpen }: { g: Garment; fresh: Fresh; shots: Shot[]; onOpen: (s: Shot) => void }) {
   const device = useDevice()
   const source = g.pictures.find((p) => p.full === fresh.of)
-  const now = source && flatOf(g, source)
   const more = g.pending.length - 1
   return (
     <section className="pictures review">
@@ -202,7 +208,7 @@ function Compare({ g, fresh, shots, onOpen }: { g: Garment; fresh: Fresh; shots:
       </p>
       <div className="row">
         <button className="btn main" onClick={() => decideFlatlay(g.id, fresh.full, true)}>
-          {now ? 'Replace the current one' : 'Use flat-lay'}
+          Replace the current one
         </button>
         {hasAi(device) && source && (
           <button
@@ -216,7 +222,7 @@ function Compare({ g, fresh, shots, onOpen }: { g: Garment; fresh: Fresh; shots:
           </button>
         )}
         <button className="btn" onClick={() => decideFlatlay(g.id, fresh.full, false)}>
-          {now ? 'Keep the current one' : 'Reject'}
+          Keep the current one
         </button>
       </div>
     </section>

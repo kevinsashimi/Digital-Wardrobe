@@ -243,7 +243,26 @@ export const flatOf = (g: Garment, photo: ItemPicture) => g.pictures.find((p) =>
 /** Flat-lays first, then photos, and in both the front before the back */
 const RANK: (View | null)[] = ['front', null, 'back', 'worn', 'other']
 export const inOrder = (list: ItemPicture[]) =>
-  [...list].sort((a, b) => Number(b.flat) - Number(a.flat) || RANK.indexOf(a.view) - RANK.indexOf(b.view))
+  [...list].sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || RANK.indexOf(a.view) - RANK.indexOf(b.view))
+
+/** Puts a new flat-lay among the pictures, in place of the one from the same photo if there is one. */
+export function withFlat(g: Garment, fresh: Fresh): { pictures: ItemPicture[]; gone?: ItemPicture } {
+  const flat: ItemPicture = { ...fresh, flat: true, mine: false, job: null }
+  const old = g.pictures.findIndex((p) => p.flat && p.of === fresh.of)
+  if (old >= 0) return { pictures: g.pictures.with(old, flat), gone: g.pictures[old] }
+  if (!g.arranged) return { pictures: inOrder([...g.pictures, flat]) }
+  const source = g.pictures.findIndex((p) => p.full === fresh.of)
+  return { pictures: g.pictures.toSpliced(source < 0 ? 0 : source, 0, flat) }
+}
+/** Only a flat-lay that would replace another waits for the owner. Any others, from when all of them did, are put in place. */
+export function settle<G extends Garment>(g: G): G {
+  for (const fresh of g.pending)
+    if (!g.pictures.some((p) => p.flat && p.of === fresh.of)) {
+      g.pictures = withFlat(g, fresh).pictures
+      g.pending = g.pending.filter((p) => p !== fresh)
+    }
+  return g
+}
 
 /** Items as they were stored before each photo could have its own flat-lay */
 export function fromOlder(x: any): Pick<Garment, 'pictures' | 'pending' | 'arranged'> {

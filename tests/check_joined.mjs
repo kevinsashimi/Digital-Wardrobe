@@ -56,7 +56,7 @@ await check('AI joined: from photo to flat-lay through the real helper', async (
   await page.goto(`${url}#/`)
   await add(page)
   await page.getByText('Navy Sports Shirt', { exact: true }).waitFor()
-  await page.getByText('1 flat-lay to check').waitFor()
+  await page.locator('.grid .tile.flat').waitFor()
   assert.equal(seen.length, 2)
   assert.equal(await page.locator('.grid .swatch').count(), 1, 'white stripes on 7% of the shirt do not count')
   assert(seen.some((s) => s.same), 'Hermes was given the same photo as a file and as an attachment')

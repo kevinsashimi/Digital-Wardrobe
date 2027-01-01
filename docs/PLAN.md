@@ -150,8 +150,9 @@ change. That is why step 5 is not optional.
    brand.
 3. **Add**: take a photo or select several from the gallery.
 4. **Garment**: a page like a shop's. Pictures to swipe through, flat-lay first,
-   then name, brand and characteristics. A heart marks a favourite. A new flat-lay
-   is compared here with the photo. **Edit** opens a page to change the details,
+   then name, brand and characteristics. A heart marks a favourite. The first
+   flat-lay of a photo is put in place without a question, before the photos. One that would replace another
+   is compared first. While one is being made, it can be cancelled. **Edit** opens a page to change the details,
    replace the flat-lay or delete the item.
 5. **Outfits**: saved outfits and what was worn when.
 6. **Trips**: trip details, outfits per day, packing checklist.
@@ -173,7 +174,7 @@ change. That is why step 5 is not optional.
 
 Categories: Tops, Bottoms, One-pieces, Outerwear, Shoes, Accessories.
 
-A flat-lay is missing, waiting to be checked, or accepted. AI work on a garment is
+A flat-lay is missing, there, or waiting to replace another. AI work on a garment is
 queued, working or failed.
 
 ## Outfits as built

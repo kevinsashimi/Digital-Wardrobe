@@ -163,6 +163,10 @@ async function withKey(box, { auto = true } = {}) {
 }
 const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
+/** Waits until this many items show their flat-lay first */
+const flats = (page, n, timeout = 20000) => page.waitForFunction((n) => document.querySelectorAll('.grid .tile.flat').length === n, n, { timeout })
+/** On the page of an item: its flat-lay, and then the photo */
+const flatFirst = (page) => page.locator('.gallery-count').getByText('1/2').waitFor({ timeout: 15000 })
 
 /** Three tops, bottoms and shoes, straight into storage */
 const clothes = [['tops', 'shirt', 'green', 'Batik Shirt'], ['tops', 'shirt', 'white', 'Linen Shirt'], ['bottoms', 'chinos', 'beige', 'Beige Chinos'], ['bottoms', 'trousers', 'navy', 'Navy Trousers'], ['shoes', 'loafers', 'brown', 'Brown Loafers']]
@@ -316,7 +320,7 @@ const checks = [
     await page.goto(`${url}#/wishlist`)
     await page.locator('.wishes button').click()
     await button(page, 'I bought it').click()
-    await page.getByText('Is it the same item?').waitFor({ timeout: 15000 })
+    await flatFirst(page)
     assert.deepEqual(pc.kinds, ['details', 'flatlay'])
 
     // Several at once are looked at one after the other, and listed with their answers.
@@ -414,7 +418,7 @@ const checks = [
     await pretend('All is well')
     assert.equal(await badge.innerText(), 'Test')
     await page.goto(`${url}#/`)
-    await page.getByText('1 flat-lay to check').waitFor({ timeout: 20000 })
+    await flats(page, 1)
     assert.equal(pc.sent.length, 1)
   }],
   ['AI: asks OpenAI for outfits when there is a key instead', async (box) => {
@@ -448,23 +452,24 @@ const checks = [
     await page.getByText('ends in 1234').waitFor()
     await shot(page, 'ai-settings')
   }],
-  ['AI: a photo fills itself in and gets a flat-lay to check', async (box) => {
+  ['AI: a photo fills itself in and gets a flat-lay without a question', async (box) => {
     const ai = await standIn(box)
     const page = await withKey(box)
     await add(page, 1, 'Take photo')
     await page.getByText('Navy Striped Tee', { exact: true }).waitFor()
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
     await shot(page, 'ai-wardrobe')
+    assert.equal(await page.getByText('to check').count(), 0)
     await page.getByRole('link', { name: 'Navy Striped Tee' }).click()
-    await page.getByText('Is it the same item?').waitFor()
+    await flatFirst(page)
+    await shot(page, 'flat-first')
     await button(page, 'Edit').click()
     await page.getByLabel('Name').waitFor()
     for (const b of ['Tops', 'Navy', 'White', 'Stripes', 'Cotton', 'Light', 'Casual'])
       assert.equal(await button(page, b).getAttribute('aria-pressed'), 'true', b)
     assert.equal(await button(page, 'Red').getAttribute('aria-pressed'), 'false', 'a colour on 5% of the item is left out')
     await button(page, 'Done').click()
-    await button(page, 'Use flat-lay').click()
-    await page.locator('.gallery-count').getByText('1/2').waitFor()
+    await flatFirst(page)
     assert.deepEqual(ai.calls, { models: 1, details: 1, flatlay: 1 })
     const [, ask] = ai.bodies.find(([k]) => k === 'details')
     assert.equal(JSON.parse(ask).model, 'gpt-6-luna')
@@ -477,9 +482,8 @@ const checks = [
     const ai = await standIn(box)
     const page = await withKey(box)
     await add(page)
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
     await page.locator('.grid a').click()
-    await button(page, 'Use flat-lay').click()
     await button(page, 'Edit').click()
     const menu = async () => {
       await button(page, 'Navy Striped Tee, picture 1').click()
@@ -505,7 +509,7 @@ const checks = [
     const ai = await standIn(box)
     const page = await withKey(box)
     await add(page, 4)
-    await page.getByText('4 flat-lays to check').waitFor()
+    await flats(page, 4)
     assert.deepEqual([ai.calls.details, ai.calls.flatlay], [4, 4])
   }],
   ['AI: never changes what the owner has set', async (box) => {
@@ -530,7 +534,7 @@ const checks = [
     await wait(500)
     assert.equal(ai.calls.details + ai.calls.flatlay, 0)
     await box.context.setOffline(false)
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
   }],
   ['AI: stops when there is no credit, says so, and goes on when asked', async (box) => {
     let empty = true
@@ -547,7 +551,7 @@ const checks = [
     await page.getByText('Your OpenAI account has no credit left').waitFor()
     await button(page, 'Try again').click()
     await page.goto(`${url}#/`)
-    await page.getByText('3 flat-lays to check').waitFor()
+    await flats(page, 3)
   }],
   ['AI: an unverified account still gets details', async (box) => {
     await standIn(box, { flatlay: () => [403, { error: { message: 'Your organization must be verified to use the model' } }] })
@@ -571,7 +575,7 @@ const checks = [
     await page.locator('.grid a').click()
     await page.getByText('may already have charged').waitFor()
     await button(page, 'Try again').click()
-    await page.getByText('Is it the same item?').waitFor()
+    await flatFirst(page)
   }],
   ['AI: two open windows share the work', async (box) => {
     const ai = await standIn(box, { details: () => wait(300).then(() => null) })
@@ -580,8 +584,8 @@ const checks = [
     await other.goto(url)
     await other.getByText('Start with a few clothes').waitFor()
     await add(page, 2)
-    await page.getByText('2 flat-lays to check').waitFor()
-    await other.getByText('2 flat-lays to check').waitFor()
+    await flats(page, 2)
+    await flats(other, 2)
     await other.getByText('Navy Striped Tee', { exact: true }).nth(1).waitFor()
     assert.deepEqual([ai.calls.details, ai.calls.flatlay], [2, 2])
   }],
@@ -610,7 +614,7 @@ const checks = [
     page = await box.restart() // the app is closed while the PC works
     pc.finish = true
     await page.goto(url)
-    await page.getByText('2 flat-lays to check').waitFor()
+    await flats(page, 2)
     await page.getByText('Navy Striped Tee', { exact: true }).nth(1).waitFor()
     assert.equal(new Set(pc.sent).size, 2, 'nothing is sent twice')
     await wait(300)
@@ -626,9 +630,8 @@ const checks = [
     pc.finish = true
     const page = await paired(box)
     await add(page) // the back happens to be photographed first
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
     await page.locator('.grid a').click()
-    await button(page, 'Use flat-lay').click()
     await button(page, 'Edit').click()
     const more = async (what, n) => {
       await button(page, 'Add photos').click()
@@ -644,7 +647,6 @@ const checks = [
     await wait(500)
     assert.equal(pc.sent.length, 4, 'a photo of the owner is not sent')
     await button(page, 'Done').click()
-    await button(page, 'Use flat-lay').click()
     await page.locator('.gallery-count').getByText('1/7').waitFor()
     const saved = await page.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
@@ -671,7 +673,7 @@ const checks = [
     pc.old = false
     await page.goto(`${url}#/`)
     await page.evaluate(() => dispatchEvent(new Event('online')))
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
   }],
   ['AI by PC: hands over and collects many photos, several at once, also when the connection breaks off', async (box) => {
     const pc = await standInPc(box)
@@ -711,11 +713,11 @@ const checks = [
     assert(peak > 3 && peak <= 6, `at once: ${peak}`)
     assert(!order.slice(0, 10).includes('GET'), 'photos go first')
     pc.finish = true
-    await page.getByText('24 flat-lays to check').waitFor({ timeout: 30000 })
+    await flats(page, 24, 45000)
     const items = await page.evaluate(async () => {
       const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
       const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
-      return new Promise((r) => (db.transaction('garments').objectStore('garments').getAll().onsuccess = (e) => r(e.target.result.map((g) => [g.name, g.category, g.pending.length, g.pictures[0].job]))))
+      return new Promise((r) => (db.transaction('garments').objectStore('garments').getAll().onsuccess = (e) => r(e.target.result.map((g) => [g.name, g.category, g.pictures.filter((p) => p.flat).length, g.pictures.find((p) => p.job)]))))
     })
     assert(items.length === 24 && items.every(([name, category, fresh, job]) => name && category === 'tops' && fresh === 1 && !job), JSON.stringify(items.slice(0, 3)))
     for (let i = 0; i < 50 && pc.jobs.size; i++) await wait(100)
@@ -768,14 +770,14 @@ const checks = [
     assert.equal(await notice.count(), 0)
     await shot(page, 'several-added')
     pc.finish = true
-    await page.getByText('3 flat-lays to check').waitFor({ timeout: 20000 })
+    await flats(page, 3)
     assert.equal(await page.getByText('are being made').count(), 0)
     assert.deepEqual(pc.queries.slice(2).map((q) => q.only).sort(), SUIT.items.slice(0, 3).map((i) => i.name.replace(/(^|[ -])(.)/g, (m) => m.toUpperCase())).sort().map((n) => pc.queries.find((q) => q.only?.toLowerCase() === n.toLowerCase()).only))
     assert(pc.queries.slice(2).every((q) => q.kind === 'photo' && !q.several), JSON.stringify(pc.queries))
     const [garments, outfits, images] = await stored(page, 'garments', 'outfits', 'images')
-    const fresh = garments.filter((g) => g.pictures[0]?.only && !g.deleted)
+    const fresh = garments.filter((g) => g.pictures.some((p) => p.only) && !g.deleted)
     assert.equal(fresh.length, 3)
-    assert(fresh.every((g) => g.pending.length === 1 && g.pending[0].view === 'front' && g.pictures[0].view === 'worn'), 'drawn from the front, although worn')
+    assert(fresh.every((g) => !g.pending.length && g.pictures[0].flat && g.pictures[0].view === 'front' && g.pictures[1].view === 'worn'), 'drawn from the front, although worn')
     assert(garments.some((g) => g.deleted && !g.pictures.length), 'the photo itself is gone')
     assert.equal(images, 3 * 4, 'and so are its pictures')
     assert.equal(outfits[0].name, 'Autumn Walk')
@@ -821,7 +823,7 @@ const checks = [
     assert.deepEqual(await names(), ['Beige Overcoat', 'Light Blue Jeans'])
     await page.locator('.wishes button').getByText('Beige Overcoat').click()
     await button(page, 'I bought it').click()
-    await page.getByText('Is it the same item?').waitFor({ timeout: 15000 })
+    await flatFirst(page)
     assert.deepEqual([pc.queries.at(-1).kind, pc.queries.at(-1).only], ['flatlay', 'Beige Overcoat'], 'then it is drawn, and only it')
 
     // On a bed: no outfit. And the owner may say that it is one item after all.
@@ -849,12 +851,12 @@ const checks = [
     await button(page, 'It is one item').click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Save as one' }).click()
     await page.getByText('Navy Striped Tee').waitFor()
-    await page.getByText('2 flat-lays to check').waitFor()
+    await flats(page, 2)
     assert.deepEqual(pc.queries.slice(before), [{ kind: 'photo' }], 'asked once more, as an ordinary photo')
 
     // It was a mistake after all. Meanwhile it has a flat-lay and is part of an outfit.
     await page.getByRole('link', { name: 'Navy Striped Tee' }).click()
-    await button(page, 'Use flat-lay').click()
+    await flatFirst(page)
     const one = new URL(page.url()).hash.split('/')[2]
     await page.evaluate(async (id) => {
       const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
@@ -881,7 +883,7 @@ const checks = [
     await button(page, 'Add 2 items').click()
     await page.getByRole('alertdialog').getByText('It is in 1 outfit, and would leave a gap there.').waitFor()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
-    await page.getByText('3 flat-lays to check').waitFor({ timeout: 20000 })
+    await flats(page, 3)
     const [after, kept] = await stored(page, 'garments', 'images')
     assert(after.find((g) => g.id === one).deleted, 'the one item has made way')
     assert.equal(kept, after.filter((g) => !g.deleted).flatMap((g) => [...g.pictures, ...g.pending]).length * 2, 'and no picture is left behind')
@@ -891,7 +893,7 @@ const checks = [
     Object.assign(pc, { finish: true, count: 5, found: SUIT, blind: true })
     const page = await paired(box)
     await choose(page, 'My items', sample('fitting-room'))
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
     assert.deepEqual(pc.queries, [{ kind: 'photo' }])
   }],
   ['AI: finds several items with OpenAI too', async (box) => {
@@ -907,11 +909,95 @@ const checks = [
     await button(page, 'Add 6 items').waitFor()
     for (const n of [1, 2, 3, 4]) await page.locator('.founds button').nth(n).click()
     await button(page, 'Add 2 items').click()
-    await page.getByText('2 flat-lays to check').waitFor()
+    await flats(page, 2)
     assert.deepEqual(ai.calls, { models: 1, details: 4, flatlay: 2 })
     const asked = ai.bodies.filter(([k]) => k === 'details').map(([, b]) => b.toString())
     assert(asked[1].includes('List every separate piece') && asked.slice(2).some((b) => b.includes('one of them only: White Linen Shirt.')), 'what is meant is named')
     assert(ai.bodies.filter(([k]) => k === 'flatlay').some(([, b]) => b.includes('one of them only: White Canvas Trainers.')))
+  }],
+  ['AI by PC: a flat-lay can be cancelled at any time, and the details still come', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    // Before anything is known: the flat-lay is called off, and the details are asked for by themselves.
+    await add(page)
+    await page.locator('.grid a').click()
+    await button(page, 'Cancel flat-lay').click()
+    for (let i = 0; i < 80 && pc.sent.length < 2; i++) await wait(100)
+    assert.deepEqual(pc.kinds, ['photo', 'details'])
+    assert.equal(pc.jobs.size, 1, 'the PC is told to forget the first')
+    pc.finish = true
+    await page.getByRole('heading', { name: 'Navy Striped Tee' }).waitFor({ timeout: 15000 })
+    await page.locator('.working').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.gallery-count').count(), 0, 'no flat-lay')
+
+    // While it is being made, and the answer is already on its way
+    const make = async () => {
+      await button(page, 'Edit').click()
+      await button(page, 'Navy Striped Tee, picture 1').click()
+      await button(page.locator('dialog.menu'), 'Make a flat-lay').click()
+      await button(page, 'Done').click()
+    }
+    pc.finish = false
+    await make()
+    await button(page, 'Cancel').waitFor()
+    await page.getByText('Making the flat-lay.').waitFor()
+    await shot(page, 'cancel')
+    let asked, answer
+    await box.context.route('**/picture', async (route) => {
+      asked = true
+      await new Promise((r) => (answer = r))
+      return route.fallback()
+    })
+    pc.finish = true
+    for (let i = 0; i < 80 && !asked; i++) await wait(100)
+    await button(page, 'Cancel').click()
+    await page.locator('.working').waitFor({ state: 'detached' })
+    answer()
+    await wait(1500)
+    assert.equal(await page.locator('.gallery-count').count(), 0, 'what comes too late is thrown away')
+    const [[g], images] = await stored(page, 'garments', 'images')
+    assert.deepEqual([g.pictures.length, g.pictures[0].job, g.pending.length, images], [1, null, 0, 2])
+    assert.equal(pc.jobs.size, 0)
+    // And it can be made after all.
+    await box.context.unroute('**/picture')
+    await make()
+    await flatFirst(page)
+  }],
+  ['AI by PC: the wishlist is sorted by what is newest or best, with what is being looked at on top', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('garments', 'readwrite').objectStore('garments')
+      const one = (id, name, category, type, colour, created, wish) => t.put({ id, name, brand: '', category, type, colours: [colour], pattern: 'plain', material: 'cotton', warmth: 1, occasions: ['casual'], rain: false, condition: null, tags: [], pictures: [{ full: id, thumb: id, flat: false, view: 'front', of: null, mine: false, job: null }], pending: [], arranged: false, asked: true, edited: [], favourite: false, created, updated: 1, deleted: null, ...(wish && { wish }) })
+      ;['navy', 'white', 'grey', 'beige', 'black', 'blue'].forEach((c, i) => (one(`t${i}`, `Top ${i}`, 'tops', 'shirt', c, i), one(`b${i}`, `Bottom ${i}`, 'bottoms', 'trousers', c, i), one(`s${i}`, `Shoes ${i}`, 'shoes', 'loafers', c, i)))
+      one('w1', 'Same Shirt', 'tops', 'shirt', 'navy', 300, 'kept')
+      one('w2', 'Cream Polo', 'tops', 'polo', 'cream', 200, 'kept')
+      one('w3', 'Same Trousers', 'bottoms', 'trousers', 'navy', 100, 'kept')
+      await new Promise((r) => (t.transaction.oncomplete = r))
+      db.close()
+    })
+    await page.goto(`${url}#/wishlist`)
+    await page.reload()
+    const names = async () => (await page.locator('.wishes li').allInnerTexts()).map((t) => t.split('\n')[0])
+    await page.locator('.wishes li').nth(2).waitFor()
+    assert.deepEqual(await names(), ['Same Shirt', 'Cream Polo', 'Same Trousers'], 'the newest first')
+    await button(page, 'Advice').click()
+    assert.deepEqual(await names(), ['Cream Polo', 'Same Shirt', 'Same Trousers'], 'the best first')
+    await choose(page, 'Wishlist', sample('fitting-room'))
+    await page.locator('.wishes li').nth(3).waitFor()
+    assert.equal((await names())[0], 'Looking at the photo', 'on top, also by advice')
+    await shot(page, 'sort-advice')
+    await page.reload()
+    await page.locator('.wishes li').nth(3).waitFor()
+    assert.equal(await button(page, 'Advice').getAttribute('aria-pressed'), 'true', 'the choice is remembered')
+    pc.finish = true
+    await page.locator('.wishes b').getByText('Navy Striped Tee').waitFor({ timeout: 15000 })
+    assert.deepEqual(await names(), ['Cream Polo', 'Navy Striped Tee', 'Same Shirt', 'Same Trousers'], 'then it goes where its advice belongs')
+    await button(page, 'Newest').click()
+    assert.deepEqual(await names(), ['Navy Striped Tee', 'Same Shirt', 'Cream Polo', 'Same Trousers'])
+    await shot(page, 'sort-newest')
   }],
   ['AI by PC: waits while the PC is off, without sending twice', async (box) => {
     const pc = await standInPc(box)
@@ -933,7 +1019,7 @@ const checks = [
     await page.getByText('taking a break').waitFor()
     pc.off = false
     await page.evaluate(() => dispatchEvent(new Event('online')))
-    await page.getByText('1 flat-lay to check').waitFor()
+    await flats(page, 1)
     assert.equal(new Set(pc.sent).size, 1)
   }],
   ['AI by PC: helps find the fault when the PC cannot be reached', async (box) => {
@@ -963,7 +1049,7 @@ const checks = [
     await page.getByText('The AI on the Host PC made no picture').waitFor()
     pc.finish = true
     await button(page, 'Try again').first().click()
-    await page.getByText('Is it the same item?').waitFor()
+    await flatFirst(page)
   }],
   ['AI by PC: finds the photos of the same item, lets the owner check, and makes one item of each', async (box) => {
     const pc = await standInPc(box)
@@ -1034,9 +1120,11 @@ const checks = [
       assert.deepEqual(g.pictures.map((p) => [p.job.kind, p.job.fill]), [['photo', true], ['flatlay', false]], 'described once, and a flat-lay of each side')
     }
     pc.finish = true
-    await page.getByText('5 flat-lays to check').waitFor({ timeout: 20_000 }) // counted by item
-    for (let i = 0; i < 40 && (await stored()).garments.reduce((n, g) => n + g.pending.length, 0) < 7; i++) await wait(300)
-    assert.deepEqual((await stored()).garments.map((g) => g.pending.length).sort(), [1, 1, 1, 2, 2], 'one for each side')
+    await flats(page, 5) // counted by item
+    const drawn = async () => (await stored()).garments.map((g) => g.pictures.filter((p) => p.flat).map((p) => p.view))
+    for (let i = 0; i < 40 && (await drawn()).flat().length < 7; i++) await wait(300)
+    assert.deepEqual((await drawn()).map((v) => v.length).sort(), [1, 1, 1, 2, 2], 'one for each side')
+    assert((await stored()).garments.filter((g) => g.pictures.length === 4).every((g) => g.pictures.map((p) => `${p.flat ? 'flat ' : ''}${p.view}`).join() === 'flat front,flat back,front,back'), 'the front first, and then the back')
     pc.finish = false
 
     // A PC that cannot do it yet, or fails: said plainly, and by hand it always works
@@ -1134,7 +1222,7 @@ const checks = [
     })
     assert.deepEqual(due, [5, 1])
     await page.evaluate(() => dispatchEvent(new Event('online')))
-    await page.getByText('Is it the same item?').waitFor()
+    await flatFirst(page)
     await page.getByRole('heading', { name: 'Navy Striped Tee' }).waitFor()
     assert.equal(pc.sent.length, 2)
   }],
@@ -1158,7 +1246,7 @@ const checks = [
     pc.finish = true
     const page = await paired(box)
     await add(page, 2)
-    await page.getByText('2 flat-lays to check').waitFor()
+    await flats(page, 2)
     await page.locator('.grid a').first().click()
     await button(page, 'Edit').click()
     await button(page, 'Sport').click()
@@ -1184,7 +1272,7 @@ const checks = [
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
       const get = db.transaction('garments').objectStore('garments').getAll()
-      return new Promise((r) => (get.onsuccess = () => r(get.result.map((g) => [g.name, g.category, g.type, g.colours.join(), g.pattern, g.material, g.warmth, g.occasions.join(), g.pending.length].join(' / ')).sort())))
+      return new Promise((r) => (get.onsuccess = () => r(get.result.map((g) => [g.name, g.category, g.type, g.colours.join(), g.pattern, g.material, g.warmth, g.occasions.join(), g.pictures.filter((p) => p.flat).length].join(' / ')).sort())))
     })
     assert.deepEqual(saved, ['Navy Striped Tee / tops / tanktop / lightblue / textured / linen / 1 / home,outdoor / 1', 'my best tee / tops / polo / lightblue / textured / linen / 1 / casual,sport / 1'])
     assert.equal(pc.sent.length, 4)

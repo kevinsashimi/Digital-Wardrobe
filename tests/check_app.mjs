@@ -195,22 +195,29 @@ try {
     await page.getByText('3 items').waitFor()
   })
 
-  await step('imports a flat-lay, compares, rejects, then accepts', async () => {
+  await step('imports a flat-lay, and compares before replacing it', async () => {
     const clearCut = await picture('flat.png', '#27365e', null)
     await edit('Navy tee')
+    await choose(button('Import flat-lay'), clearCut)
+    // The first one is put in place without a question, and only the next one is compared with it.
+    await page.locator('.gallery-count').getByText('1/2').waitFor()
+    await button('Edit').click()
+    await page.getByText(/^(Make a flat-lay|Use ChatGPT or your own picture as flat-lay)$/).click()
     await choose(button('Import flat-lay'), clearCut)
     await page.getByText('Is it the same item?').waitFor()
     await shot('5-compare')
     const [photo, question, use] = await Promise.all(
-      [page.locator('.compare'), page.getByText('Is it the same item?'), button('Use flat-lay')].map((l) => l.boundingBox()),
+      [page.locator('.compare'), page.getByText('Is it the same item?'), button('Replace the current one')].map((l) => l.boundingBox()),
     )
     assert(photo.width > 340 && question.width > 200, 'the pictures and the question use the width of the screen')
     assert(question.y >= photo.y + photo.height && use.y >= question.y + question.height, 'one below the other')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
-    await button('Reject').click()
+    await button('Keep the current one').click()
+    await page.locator('.gallery-count').getByText('1/2').waitFor()
     await button('Edit').click()
+    await page.getByText(/^(Make a flat-lay|Use ChatGPT or your own picture as flat-lay)$/).click()
     await choose(button('Import flat-lay'), clearCut)
-    await button('Use flat-lay').click()
+    await button('Replace the current one').click()
     await page.locator('.gallery-count').getByText('1/2').waitFor()
     // A see-through background must become white, not black.
     const corner = await page.locator('.gallery-shot.flat img').evaluate(async (img) => {
@@ -603,8 +610,7 @@ try {
     await page.getByText('Or is it a flat-lay for one of these?').waitFor()
     await shot('7-shared')
     await page.locator('.grid button').first().click()
-    await page.getByText('Is it the same item?').waitFor()
-    await button('Use flat-lay').click()
+    await page.locator('.gallery-shot.flat').first().waitFor()
     await context.setOffline(false)
   })
 
@@ -1208,6 +1214,8 @@ try {
 
     // An idea that is worn, from another page
     await nav('Outfits')
+    // Not one with the polo, which is searched for below
+    while (await page.locator('.idea').getByRole('button', { name: 'Swap Navy Polo' }).count()) await page.locator('.idea').getByRole('button', { name: 'Another' }).click()
     await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click()
     await page.locator('.idea').getByRole('button', { name: 'Wearing' }).waitFor()
@@ -1772,7 +1780,11 @@ try {
     await page.getByText('You avoid yellow').waitFor()
     await page.getByText(/^Goes with \d+ of your tops, bottoms and one-pieces$/).waitFor()
     await button('Back').click()
+    // The newest is first, and by advice the best.
+    await page.locator('.wishes li').first().getByText('Maybe not').waitFor()
+    await button('Advice').click()
     await page.locator('.wishes li').nth(1).getByText('Maybe not').waitFor()
+    await button('Newest').click()
     // --- several at once: each is one thing. One cannot be read.
     await button('Add').click()
     const [several] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'Wishlist' }).getByRole('button', { name: 'Choose from gallery' }).click()])

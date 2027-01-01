@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, severalIn, sideOf, tagKey, toFillIn, toRenew,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
   type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -118,6 +118,8 @@ class WardrobeDB extends Dexie {
         if (g.wish === 'checking') g.wish = 'kept'
       }),
     )
+    // Every flat-lay used to wait for the owner. Now only one that would replace another does.
+    this.version(17).upgrade((t) => t.table('garments').toCollection().modify((g: Garment) => void settle(g)))
   }
 }
 
@@ -343,12 +345,43 @@ const changePhoto = (id: string, full: string, work: (p: ItemPicture, g: Garment
 
 export const setJob = (id: string, full: string, job: Job | null) =>
   changePhoto(id, full, (p) => {
-    // What was wished for while it was being done is kept.
-    p.job = job && p.job?.kind === job.kind && p.job.then ? { then: p.job.then, ...job } : job
+    p.job = job
   })
+/** Whether the work that was begun is still wanted. The owner may have cancelled it since, or asked for something else. */
+const isStill = (p: ItemPicture | undefined, begun: Job) => !!p?.job && p.job.state !== 'failed' && p.job.kind === begun.kind && p.job.remote === begun.remote
+export const stillWanted = async (id: string, full: string, begun: Job) => {
+  const g = await db.garments.get(id)
+  return !!g && !g.deleted && isStill(g.pictures.find((p) => p.full === full), begun)
+}
+/** For those who do the work: moves it on, unless it is no longer wanted. Answers whether it was. */
+export async function moveJob(id: string, full: string, begun: Job, next: Job | null): Promise<boolean> {
+  let wanted = false
+  await changePhoto(id, full, (p) => {
+    wanted = isStill(p, begun)
+    if (wanted) p.job = next && p.job!.kind === next.kind && p.job!.then ? { then: p.job!.then, ...next } : next
+  })
+  return wanted
+}
+/** Calls off all flat-lays that are being made for an item. Details still come. Answers with what the PC knows the work by. */
+export async function stopDrawing(id: string): Promise<string[]> {
+  const known: string[] = []
+  await change(id, (g) => {
+    for (const p of g.pictures) {
+      const { job } = p
+      if (!job || job.state === 'failed') continue
+      if (job.kind === 'details') delete job.then
+      if (job.kind !== 'flatlay' && job.kind !== 'photo') continue
+      if (job.remote) known.push(job.remote)
+      const seen = job.kind === 'flatlay' || (job.fill ? g.asked : p.view)
+      p.job = seen ? null : { kind: 'details', state: 'queued', fill: job.fill }
+    }
+  })
+  return known
+}
 /** The details are there. Goes on with a flat-lay if it was bought while they were being filled in. */
-export const detailsDone = (id: string, full: string) =>
+export const detailsDone = (id: string, full: string, begun: Job) =>
   changePhoto(id, full, (p) => {
+    if (!isStill(p, begun)) return
     const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.view === 'front' || p.view === 'back')
     p.job = draw ? { kind: 'flatlay', state: 'queued', fill: false } : null
   })
@@ -394,19 +427,25 @@ export const setView = (id: string, full: string, view: View) =>
     if (!g.arranged) g.pictures = inOrder(g.pictures)
   })
 
-/** Holds a new flat-lay next to the photo it shows until the owner decides. */
-export async function proposeFlatlay(id: string, file: Blob, of: string | null) {
+/**
+ * The first flat-lay of a photo takes its place by itself. One that would replace another is held next to the photo
+ * until the owner decides. With `begun` it comes from the AI, and is dropped if that is no longer wanted.
+ */
+export async function proposeFlatlay(id: string, file: Blob, of: string | null, begun?: Job) {
   const made = await inTime(evenMargins(file).then(makePicture), 40_000, 'preparing the picture')
   await inBoth(async () => {
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That item no longer exists.')
     const source = g.pictures.find((p) => p.full === of)
+    if (begun && !isStill(source, begun)) return
     const older = g.pending.filter((p) => p.of === of)
     await Promise.all(older.map(drop))
     const fresh: Fresh = { ...(await save(made)), of: source ? of : null, view: source ? sideOf(source) : null }
+    const done = { ...g, pending: g.pending.filter((p) => p.of !== of), pictures: g.pictures.map((p) => (p === source ? { ...p, job: null } : p)) }
+    const first = !g.pictures.some((p) => p.flat && p.of === fresh.of)
     await db.garments.update(id, {
-      pending: [...g.pending.filter((p) => p.of !== of), fresh],
-      pictures: g.pictures.map((p) => (p === source ? { ...p, job: null } : p)),
+      pending: first ? done.pending : [...done.pending, fresh],
+      pictures: first ? withFlat(done, fresh).pictures : done.pictures,
       updated: Date.now(),
     })
   })
@@ -420,15 +459,9 @@ export const decideFlatlay = (id: string, full: string, accept: boolean) =>
     let pictures = g.pictures
     if (!accept) await drop(fresh)
     else {
-      const flat: ItemPicture = { ...fresh, flat: true, mine: false, job: null }
-      const old = pictures.findIndex((p) => p.flat && p.of === fresh.of)
-      if (old >= 0) {
-        await drop(pictures[old])
-        pictures = pictures.with(old, flat)
-      } else if (g.arranged) {
-        const source = pictures.findIndex((p) => p.full === fresh.of)
-        pictures = pictures.toSpliced(source < 0 ? 0 : source, 0, flat)
-      } else pictures = inOrder([...pictures, flat])
+      const placed = withFlat(g, fresh)
+      if (placed.gone) await drop(placed.gone)
+      pictures = placed.pictures
     }
     await db.garments.update(id, { pictures, pending: g.pending.filter((p) => p !== fresh), updated: Date.now() })
   })
