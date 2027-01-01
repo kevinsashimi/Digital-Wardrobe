@@ -249,7 +249,8 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   a trial with four invented photos and the 204 samples, all certain answers about owned things were right, and lookalikes were always
   asked about. Something that is not in the wardrobe but has a near twin there is taken for that twin. The photo stays
   with the day, on the device and in backups, until the owner deletes it.
-- **Edit a day** (`src/DayEdit.tsx`): every entry, however it was made. It leaves the saved outfit alone.
+- **Edit a day** (`src/DayEdit.tsx`): every entry, however it was made. It leaves the saved outfit alone. Another photo of the
+  day is compared like the first, and only adds to what is there. The photo and each item open large, one after the other.
 - **Search in the diary** (`findsWorn` in `src/search.ts`) lists the days with an item, an
   outfit, or several items together. A day opened from there has its own place in the
   history, so Back returns to the list.

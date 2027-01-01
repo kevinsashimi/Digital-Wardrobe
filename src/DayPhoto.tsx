@@ -1,22 +1,23 @@
 // A day in the diary that began with a photo: taking it, waiting for the AI, and what the owner is asked about it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ask, choose } from './ask'
+import { best } from './Board'
 import { addFromDay, addWornPhoto, db, leaveOut, settleWorn } from './db'
-import { newPhotoJob, useDevice } from './device'
-import { FindWindow, Shot } from './Finding'
+import { hasAi, newPhotoJob, useDevice } from './device'
+import { FindWindow, Shot as Small } from './Finding'
 import { cutOut } from './images'
 import { title, type Garment, type Worn } from './model'
 import { piecesOf } from './pieces'
 import { similar } from './recognise'
 import { useAtWork } from './ItemWork'
 import { Photo, Tick, canTakePhotos, explain, lend, toggle } from './ui'
-import { forgetWorn, lookOnceMore, useWornHoldup } from './wornphoto'
+import type { Shot } from './Viewer'
+import { forgetPhoto, forgetWorn, lookOnceMore, retake, useWornHoldup } from './wornphoto'
 
-/** The button for it. The phone asks for the camera or the gallery only after the owner has chosen. */
-export function PhotoButton({ day, today }: { day: string; today: boolean }) {
+/** Asks for the camera or the gallery first, where there is a camera. */
+function usePick(label: string, onFile: (file: File) => Promise<unknown>) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  const label = today && canTakePhotos() ? 'Take a photo' : 'Add a photo'
   async function pick() {
     const chosen = canTakePhotos()
       ? await choose<'camera' | 'gallery'>(label, [
@@ -29,6 +30,32 @@ export function PhotoButton({ day, today }: { day: string; today: boolean }) {
     else input.current.removeAttribute('capture')
     input.current.click()
   }
+  const field = (
+    <input
+      ref={input}
+      type="file"
+      accept="image/*"
+      hidden
+      onChange={async (e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (!file) return
+        setBusy(true)
+        try {
+          await onFile(file)
+        } catch (x) {
+          ask({ title: 'This photo could not be added', text: explain(x), yes: 'OK', only: true })
+        }
+        setBusy(false)
+      }}
+    />
+  )
+  return { pick, busy, field }
+}
+
+export function PhotoButton({ day, today }: { day: string; today: boolean }) {
+  const label = today && canTakePhotos() ? 'Take a photo' : 'Add a photo'
+  const { pick, busy, field } = usePick(label, (file) => addWornPhoto(day, file))
   return (
     <>
       <button disabled={busy} onClick={pick}>
@@ -38,25 +65,81 @@ export function PhotoButton({ day, today }: { day: string; today: boolean }) {
         </svg>
         {busy ? 'Adding' : label}
       </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={async (e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file) return
-          setBusy(true)
-          try {
-            await addWornPhoto(day, file)
-          } catch (x) {
-            ask({ title: 'This photo could not be added', text: explain(x), yes: 'OK', only: true })
-          }
-          setBusy(false)
-        }}
-      />
+      {field}
     </>
+  )
+}
+
+/** The photo of the day first, then what was worn */
+export const shotsOf = (w: Worn, items: Garment[]): Shot[] => [
+  ...(w.photo ? [{ id: w.photo.full, thumb: w.photo.thumb, name: 'Your photo' }] : []),
+  ...items.map((g) => {
+    const { picture, flat } = best(g)
+    return { id: picture.full, thumb: picture.thumb, flat, name: title(g) }
+  }),
+]
+
+/** In Edit: the photo, and what can be done with it. `onDelete` comes before it is gone. */
+export function PhotoOfDay({ w, onSee, onDelete }: { w: Worn; onSee: () => void; onDelete: () => Promise<boolean> }) {
+  const ai = hasAi(useDevice())
+  const held = useWornHoldup()
+  const label = canTakePhotos() ? 'Retake photo' : 'Replace photo'
+  const { pick, busy, field } = usePick(label, (file) => retake(w, file))
+  const looking = w.seen && w.seen.state !== 'ready' && !w.seen.note
+  return (
+    <div className="day-photo">
+      <button aria-label="Enlarge your photo" onClick={onSee}>
+        <Photo id={w.photo!.full} alt="" />
+      </button>
+      {looking ? (
+        <div role="status">
+          <b>
+            {!held && <span className="spin" aria-hidden="true" />}
+            {held ? 'Your photo is saved.' : 'Finding what you are wearing'}
+          </b>
+          <p>{held ?? (w.items.length ? 'The items below stay as they are.' : '')}</p>
+        </div>
+      ) : (
+        <div>
+          {w.seen?.note && <p>{w.seen.note}</p>}
+          {ai && (
+            <button className="link" disabled={busy} onClick={pick}>
+              {busy ? 'Adding' : label}
+            </button>
+          )}
+          <button
+            className="link bad"
+            disabled={busy}
+            onClick={async () => {
+              const sure = await ask({ title: 'Delete this photo?', text: w.items.length ? 'Your items stay in this day.' : 'There are no items in this day, so nothing of it stays in your diary.', yes: 'Delete', danger: true })
+              if (sure && (await onDelete())) await forgetPhoto(w)
+            }}
+          >
+            Delete photo
+          </button>
+          <p>Only removes the photo. Your items stay in this day.</p>
+        </div>
+      )}
+      {field}
+    </div>
+  )
+}
+
+/** While another photo of a day is compared, or when that did not work */
+export function LookingAgain({ w }: { w: Worn }) {
+  const held = useWornHoldup()
+  const { state, note } = w.seen!
+  if (state === 'ready') return null
+  return (
+    <div className="day-again" role="status">
+      {!held && !note && <span className="spin" aria-hidden="true" />}
+      <p>{note ?? held ?? 'Comparing your new photo with your wardrobe'}</p>
+      {note && (
+        <button className="link" onClick={() => lookOnceMore(w.id)}>
+          Try again
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -129,7 +212,7 @@ const Cut = ({ id }: { id: string | null }) => (id ? <Photo thumb id={id} alt=""
 const added = new Map<string, string[]>()
 
 /** What the AI was not sure of, and what it did not know. In Edit, what was left out. */
-export function Questions({ w, all, editing = false, onAdd }: { w: Worn; all: Garment[]; editing?: boolean; onAdd?: (ids: string[]) => void }) {
+export function Questions({ w, all, editing = false }: { w: Worn; all: Garment[]; editing?: boolean }) {
   const seen = w.seen
   const ready = seen?.state === 'ready'
   const news = !ready ? [] : editing ? [...seen.news, ...seen.left].sort((a, b) => a - b) : seen.news
@@ -155,7 +238,6 @@ export function Questions({ w, all, editing = false, onAdd }: { w: Worn; all: Ga
       const pieces = await piecesOf(photo.blob, seen!.items, ns, withIt)
       const ids = await addFromDay(w.id, pieces.map((p, i) => ({ ...p, n: ns[i] })), await newPhotoJob())
       added.set(w.id, [...(added.get(w.id) ?? []), ...ids])
-      onAdd?.(ids)
     } catch (e) {
       ask({ title: 'The items could not be added', text: explain(e), yes: 'OK', only: true })
     }
@@ -175,7 +257,7 @@ export function Questions({ w, all, editing = false, onAdd }: { w: Worn; all: Ga
             <div>
               {could.map((g) => (
                 <button key={g.id} onClick={() => settleWorn(w.id, n, g.id)}>
-                  <Shot g={g} />
+                  <Small g={g} />
                   {title(g)}
                 </button>
               ))}
@@ -230,7 +312,6 @@ export function Questions({ w, all, editing = false, onAdd }: { w: Worn; all: Ga
           items={similar(seen.items[finding], all)}
           onPick={(g) => {
             settleWorn(w.id, finding, g.id)
-            onAdd?.([g.id])
             setFinding(null)
           }}
           onClose={() => setFinding(null)}

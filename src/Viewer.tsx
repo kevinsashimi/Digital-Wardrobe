@@ -4,6 +4,8 @@ import { Photo, Turn } from './ui'
 export interface Shot {
   /** Shown when comparing. Otherwise the pictures are only counted. */
   label?: string
+  /** Said above the picture while it is shown, with the count */
+  name?: string
   id: string
   /** The small copy */
   thumb: string
@@ -48,7 +50,7 @@ export function Viewer({ shots, start, onClose, foot }: { shots: Shot[]; start: 
       className="viewer"
       role="dialog"
       aria-modal="true"
-      aria-label={shots[at]?.label ?? `Picture ${at + 1} of ${shots.length}`}
+      aria-label={shots[at]?.label ?? shots[at]?.name ?? `Picture ${at + 1} of ${shots.length}`}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape') onClose()
@@ -64,9 +66,10 @@ export function Viewer({ shots, start, onClose, foot }: { shots: Shot[]; start: 
                   {s.label}
                 </button>
               ))
-            : shots.length > 1 && (
+            : (shots.length > 1 || shots[at]?.name) && (
                 <span aria-live="polite">
-                  {at + 1}/{shots.length}
+                  {shots[at]?.name}
+                  {shots.length > 1 && (shots[at]?.name ? <small>{at + 1}/{shots.length}</small> : `${at + 1}/${shots.length}`)}
                 </span>
               )}
         </div>
@@ -202,7 +205,7 @@ function Zoom({
       onWheel={(e) => (e.ctrlKey || view.current.k > 1) && zoomAt(view.current.k * Math.exp(-e.deltaY / 300), e.clientX, e.clientY)}
     >
       <div>
-        <Photo id={shot.id} alt={shot.label ?? ''} />
+        <Photo id={shot.id} alt={shot.label ?? shot.name ?? ''} />
       </div>
     </div>
   )

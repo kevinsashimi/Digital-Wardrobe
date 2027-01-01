@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Board, Piece, tint } from './Board'
 import { addOutfit, liveGarments, liveOutfits } from './db'
 import { looking, place, showDay, useDiary, weekMonth } from './chosenday'
-import { Looking, PhotoButton, Questions } from './DayPhoto'
+import { Looking, LookingAgain, PhotoButton, Questions, shotsOf } from './DayPhoto'
 import { hasAi, useDevice } from './device'
 import { inOrder, key, newName, sharedOccasions, slotOf } from './match'
 import { title, type Garment, type Outfit, type Worn } from './model'
@@ -12,6 +12,7 @@ import { findsWorn } from './search'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Arrow, Bar, Find, Photo, useWide } from './ui'
+import { Viewer } from './Viewer'
 import { Shot } from './Finding'
 import { WEEK, daysOf, monthName, monthOf, nextMonth, record, useHistory } from './Wearing'
 import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, weekOf, wornMost, type History } from './worn'
@@ -20,7 +21,7 @@ import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay,
  * What was worn when: a week with one day below it, or the whole month, with the day beside it where there is room. A search lists days instead. A day that is
  * `opened` from that list has a place of its own in the history, so that Back returns to the list.
  */
-export function DiaryScreen({ opened }: { opened: boolean }) {
+export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry whose photo is shown large */ see?: string }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const h = useHistory()
@@ -116,8 +117,12 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
   const picks = here.length ? [] : day === today ? toWear(outfits, all, h) : wornThen(outfits, all, h.worn, day)
   const [most, long] = [wornMost(all, h), longAgo(all, h)]
 
+  const large = see ? h.worn.find((w) => w.id === see && w.photo) : undefined
+  const pageNow = opened ? 'diary/day' : 'diary'
+
   return (
     <>
+      {large && <Viewer shots={shotsOf(large, of(large))} start={0} onClose={() => back(pageNow)} />}
       <Bar title="Diary">
         <SettingsButton />
       </Bar>
@@ -214,7 +219,7 @@ export function DiaryScreen({ opened }: { opened: boolean }) {
           {here.length ? (
             <>
               {here.map((w) => (
-                <Entry key={w.id} w={w} items={of(w)} outfits={outfits} all={all} />
+                <Entry key={w.id} w={w} items={of(w)} outfits={outfits} all={all} onPhoto={() => go(`${pageNow}/see/${w.id}`)} />
               ))}
               {!here.some(isLooking) && (
                 <button className="btn" onClick={() => go(`create/worn/${day}`)}>
@@ -310,7 +315,7 @@ function toWear(outfits: Outfit[], all: Garment[], h: History) {
 const isLooking = (w: Worn) => !!w.photo && !!w.seen && w.seen.state !== 'ready'
 
 /** One thing worn that day. It leads to the item or the saved outfit, or can be saved as one. */
-function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits: Outfit[]; all: Garment[] }) {
+function Entry({ w, items, outfits, all, onPhoto }: { w: Worn; items: Garment[]; outfits: Outfit[]; all: Garment[]; onPhoto: () => void }) {
   const busy = useRef(false)
   const gone = w.items.length - items.length
   const shown = items.filter(slotOf)
@@ -347,14 +352,16 @@ function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits:
       Edit
     </button>
   )
-  if (isLooking(w)) return <Looking w={w} edit={edit} />
+  if (isLooking(w) && !w.items.length) return <Looking w={w} edit={edit} />
   const asked = !!w.seen && w.seen.ask.length + w.seen.news.length > 0
   return (
     <div className="worn" style={tint(items)}>
       {w.photo ? (
         <>
           <div className={shown.length ? 'day-pair' : 'day-pair alone'}>
-            <Photo thumb id={w.photo.thumb} alt="Your photo" />
+            <button aria-label="Enlarge your photo" onClick={onPhoto}>
+              <Photo thumb id={w.photo.thumb} alt="" />
+            </button>
             {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
           </div>
           {to ? (
@@ -364,6 +371,7 @@ function Entry({ w, items, outfits, all }: { w: Worn; items: Garment[]; outfits:
           ) : (
             about
           )}
+          {w.seen && <LookingAgain w={w} />}
           <Questions w={w} all={all} />
         </>
       ) : to ? (

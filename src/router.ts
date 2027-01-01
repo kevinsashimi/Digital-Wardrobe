@@ -26,7 +26,7 @@ export const guardLeaving = (g: Guard | null) => {
   guard = g
 }
 /** An enlarged picture lies over the page it belongs to, so it is not another page. */
-const pageOf = (path: string) => path.replace(/(^garment\/[^/]+\/edit)\/.*/, '$1')
+const pageOf = (path: string) => path.replace(/^(garment\/[^/]+\/edit|worn\/[^/]+)\/.*/, '$1')
 /** For everything in the app that goes somewhere else */
 const leaving = (move: () => void, to?: string) => (guard && !(to !== undefined && pageOf(to) === pageOf(shown)) ? guard(move) : move())
 

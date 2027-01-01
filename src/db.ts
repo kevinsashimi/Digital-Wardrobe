@@ -278,13 +278,14 @@ export const deleteWorn = (id: string) =>
 
 // --- A photo of what is worn ---
 
+const unseen = (): Seen => ({ state: 'finding', items: [], rows: [], ask: [], news: [], left: [] })
 /** A day that starts with a photo. What is worn on it is found out from there. */
 export async function addWornPhoto(day: string, file: Blob): Promise<string> {
   const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
   const id = crypto.randomUUID()
   const now = Date.now()
   await withPhoto(async () => {
-    await db.worn.add({ id, day, items: [], name: '', photo: await save(made), seen: { state: 'finding', items: [], rows: [], ask: [], news: [], left: [] }, created: now, updated: now, deleted: null })
+    await db.worn.add({ id, day, items: [], name: '', photo: await save(made), seen: unseen(), created: now, updated: now, deleted: null })
   })
   return id
 }
@@ -295,15 +296,25 @@ export const changeSeen = (id: string, work: (seen: Seen, w: Worn) => void) =>
     work(w.seen, w)
     w.updated = Date.now()
   })
-/** The items of that day stay. */
+/** The items of that day stay. Without any, nothing is left of it. */
 export const dropWornPhoto = (id: string) =>
   withPhoto(async () => {
     const w = await db.worn.get(id)
     if (!w?.photo) return
     await drop(w.photo)
     const { photo: _, seen: __, ...rest } = w
-    await db.worn.put({ ...rest, updated: Date.now() })
+    await db.worn.put({ ...rest, updated: Date.now(), ...(!w.items.length && { deleted: Date.now() }) })
   })
+/** Another photo of the same day, which is looked at like the first. What is worn already stays. */
+export async function retakeWornPhoto(id: string, file: Blob) {
+  const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
+  await withPhoto(async () => {
+    const w = await db.worn.get(id)
+    if (!w || w.deleted) throw new Error('This is no longer in your diary.')
+    if (w.photo) await drop(w.photo)
+    await db.worn.put({ ...w, photo: await save(made), seen: unseen(), updated: Date.now() })
+  })
+}
 /** Which one of several lookalikes it is. Without an answer it is none of them, so it may be new. */
 export const settleWorn = (id: string, n: number, is?: string) =>
   changeSeen(id, (seen, w) => {

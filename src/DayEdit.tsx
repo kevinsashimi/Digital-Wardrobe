@@ -1,25 +1,26 @@
 // Changing what was worn on a day: its items, its date, and its photo.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ask } from './ask'
 import { showDay } from './chosenday'
-import { Questions } from './DayPhoto'
-import { db, dropWornPhoto, editWorn, liveGarments, liveOutfits, stopLooking } from './db'
+import { PhotoOfDay, Questions, shotsOf } from './DayPhoto'
+import { db, editWorn, liveGarments, liveOutfits, stopLooking } from './db'
 import { AddWindow, FindWindow, Shot } from './Finding'
 import { inOrder, key, slotOf } from './match'
 import { title } from './model'
 import { present } from './Outfits'
-import { back, behind } from './router'
+import { back, behind, go } from './router'
 import { useStored } from './store'
 import { useToday } from './today'
 import { Waiting } from './Trouble'
-import { Bar, Photo, explain } from './ui'
+import { Bar, explain } from './ui'
 import { useUnsaved } from './unsaved'
+import { Viewer } from './Viewer'
 import { askDay, removeWorn } from './Wearing'
 import { dayName } from './worn'
 
 const TITLE = 'What You Wore'
 
-export function DayEditScreen({ id }: { id: string }) {
+export function DayEditScreen({ id, see }: { id: string; /** What is shown large: the photo, or an item */ see?: string }) {
   const w = useStored(async () => (await db.worn.get(id)) ?? null, [id])
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
@@ -37,6 +38,13 @@ export function DayEditScreen({ id }: { id: string }) {
   const leave = () => back(behind() === 'diary/day' ? 'diary/day' : 'diary')
 
   const on = items ?? w?.items ?? []
+  // What is recognised or added meanwhile joins what the owner has changed but not saved yet.
+  const before = useRef<string[] | undefined>(undefined)
+  useEffect(() => {
+    const more = before.current && w?.items.filter((x) => !before.current!.includes(x))
+    before.current = w?.items
+    if (items && more?.length) setItems([...new Set([...items, ...more])])
+  }, [w?.items.join()])
   const changed = !!w && !gone.current && ((items !== null && key(items) !== key(w.items)) || (day !== null && day !== w.day))
   async function save(): Promise<boolean> {
     if (!w || !all) return false
@@ -72,8 +80,13 @@ export function DayEditScreen({ id }: { id: string }) {
     .sort((a, b) => b.created - a.created)
   const drop = (gid: string) => setItems(on.filter((x) => x !== gid))
 
+  const page = `worn/${id}`
+  const shots = shotsOf(w, shown)
+  const first = see === 'photo' ? (w.photo ? 0 : -1) : shown.findIndex((g) => g.id === see) + (w.photo ? 1 : 0)
+
   return (
     <>
+      {see && first >= (see !== 'photo' && w.photo ? 1 : 0) && <Viewer shots={shots} start={first} onClose={() => back(page)} />}
       <Bar title={TITLE} onBack={leave}>
         <button
           className="link"
@@ -89,25 +102,18 @@ export function DayEditScreen({ id }: { id: string }) {
       </Bar>
       <main className="day-edit">
         {w.photo && (
-          <div className="day-photo">
-            <Photo id={w.photo.full} alt="Your photo" />
-            <button
-              className="link bad"
-              onClick={async () => {
-                if (await ask({ title: 'Delete this photo?', text: 'What you wore stays in your diary.', yes: 'Delete', danger: true })) await dropWornPhoto(id)
-              }}
-            >
-              Delete photo
-            </button>
-          </div>
+          // Without any item that is stored, the day would go with its photo.
+          <PhotoOfDay w={w} onSee={() => go(`${page}/photo`)} onDelete={async () => !changed || w.items.length > 0 || save()} />
         )}
         <section aria-label="Items">
           <h2>Items</h2>
           <ul className="day-items">
             {shown.map((g) => (
               <li key={g.id}>
-                <Shot g={g} />
-                <b>{title(g)}</b>
+                <button className="sees" aria-label={`Enlarge ${title(g)}`} onClick={() => go(`${page}/${g.id}`)}>
+                  <Shot g={g} />
+                  <b>{title(g)}</b>
+                </button>
                 {slotOf(g) && (
                   <button className="link" aria-label={`Change ${title(g)}`} onClick={() => setFinding(g.id)}>
                     Change
@@ -129,7 +135,7 @@ export function DayEditScreen({ id }: { id: string }) {
             Add items
           </button>
         </section>
-        <Questions w={w} all={all} editing onAdd={(ids) => items && setItems([...new Set([...items, ...ids])])} />
+        <Questions w={w} all={all} editing />
         <section aria-label="Date">
           <h2>Date</h2>
           <p className="day-date">

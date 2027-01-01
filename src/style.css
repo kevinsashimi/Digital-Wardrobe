@@ -205,6 +205,7 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 14px 6px; }
 .viewer-tabs { display: flex; gap: 6px; }
 .viewer-tabs span { padding-left: 8px; font-weight: 550; }
+.viewer-tabs small { margin-left: 10px; font-size: 15px; font-weight: 400; opacity: .75; }
 .viewer-tabs button { min-height: 44px; padding: 0 14px; border-radius: 8px; color: #c5cbd6; font-weight: 550; }
 .viewer-tabs [aria-pressed=true] { background: #2a303b; color: #fff; }
 .viewer :focus-visible { outline-color: #8db1ee; }
@@ -634,7 +635,7 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .empty-day > p { margin: 16px 0 -5px; padding-inline: var(--side); font-size: 15px; opacity: .88; }
 .week-more { display: block; margin: 2px auto 0; padding: 0 16px; font-size: 15px; }
 .day-look { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; align-items: center; background: var(--tile); }
-.day-look img, .day-look .blank, .day-pair > img, .day-pair > .blank { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 13px; background: var(--tile); }
+.day-look img, .day-look .blank, .day-pair > button > * { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 13px; background: var(--tile); }
 .day-look b { display: flex; align-items: center; gap: 10px; font-weight: 600; line-height: 1.3; }
 .day-look p { margin-top: 7px; font-size: 15px; line-height: 1.35; color: var(--mute); }
 .day-look div div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
@@ -660,12 +661,19 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .day-edit { display: grid; gap: 24px; justify-items: start; align-content: start; }
 .day-edit > section { width: 100%; }
 .day-edit h2 { margin-bottom: 4px; font-size: 19px; }
-.day-photo { display: flex; align-items: end; gap: 16px; }
-.day-photo img, .day-photo .blank { width: 124px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 13px; background: var(--tile); }
+.day-photo { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 16px; align-items: center; width: 100%; }
+.day-photo img, .day-photo .blank { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 13px; background: var(--tile); }
+.day-photo > div { display: grid; justify-items: start; }
 .day-photo .bad { color: var(--bad); }
+.day-photo b { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-weight: 600; line-height: 1.3; }
+.day-photo p { font-size: 15px; line-height: 1.35; color: var(--mute); }
+.day-photo .spin, .day-again .spin { flex: none; }
+.day-again { display: flex; align-items: center; gap: 10px; margin: 0 4px 11px; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.day-again p { flex: 1; }
 .day-items { margin-bottom: 14px; }
 .day-items li { display: flex; align-items: center; gap: 12px; min-height: 74px; border-bottom: 1px solid var(--line); }
 .day-items .shot { flex: none; width: 50px; }
+.sees { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 73px; text-align: left; }
 .day-items b { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .day-items .icon svg { width: 20px; }
 .day-date { display: flex; align-items: center; justify-content: space-between; }

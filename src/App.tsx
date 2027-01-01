@@ -86,9 +86,9 @@ function Screen() {
       ) : screen === 'outfit' && id ? (
         <OutfitScreen key={id} id={id} />
       ) : screen === 'worn' && id ? (
-        <DayEditScreen key={id} id={id} />
+        <DayEditScreen key={id} id={id} see={view} />
       ) : screen === 'diary' ? (
-        <DiaryScreen opened={id === 'day'} />
+        <DiaryScreen opened={id === 'day'} see={id === 'see' ? view : view === 'see' ? more : undefined} />
       ) : screen === 'dress' ? (
         <DressScreen part={id} />
       ) : screen === 'create' && id === 'worn' ? (

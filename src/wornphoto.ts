@@ -2,7 +2,7 @@
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { best } from './Board'
-import { changeSeen, db, deleteWorn } from './db'
+import { changeSeen, db, deleteWorn, dropWornPhoto, retakeWornPhoto } from './db'
 import { countDollars, countSpend, readDevice } from './device'
 import { cutOut } from './images'
 import type { Found, Garment, Seen, Worn } from './model'
@@ -21,11 +21,23 @@ export const lookOnceMore = (id: string) =>
     delete seen.note
     delete seen.remote
   })
-/** With its photo. The PC need not go on either. */
-export async function forgetWorn(w: Worn) {
-  await deleteWorn(w.id)
+/** The PC need not go on with what it was asked. */
+async function callOff(w: Worn) {
   const { pc } = await readDevice()
   if (pc && w.seen?.remote) forget(pc, w.seen.remote)
+}
+export async function retake(w: Worn, file: Blob) {
+  await retakeWornPhoto(w.id, file)
+  await callOff(w)
+}
+export async function forgetPhoto(w: Worn) {
+  await dropWornPhoto(w.id)
+  await callOff(w)
+}
+/** With its photo */
+export async function forgetWorn(w: Worn) {
+  await deleteWorn(w.id)
+  await callOff(w)
 }
 
 // --- Asking the AI ---------------------------------------------------------------------------------
@@ -94,7 +106,9 @@ async function useWorn(id: string, answer: unknown) {
     if (!got) return void (seen.note = 'The AI could not compare this photo with your wardrobe.')
     w.items = [...new Set([...w.items, ...got.worn])]
     w.name = outfits.find((o) => [...o.items].sort().join() === [...w.items].sort().join())?.name ?? ''
-    Object.assign(seen, { state: 'ready', rows: [], ask: got.ask, news: [...seen.news, ...got.news].sort((a, b) => a - b), left: [...seen.left, ...got.left] })
+    // After another photo of that day, the owner is not asked again about what is there.
+    const ask = got.ask.filter((a) => !a.ids.some((i) => w.items.includes(i)))
+    Object.assign(seen, { state: 'ready', rows: [], ask, news: [...seen.news, ...got.news].sort((a, b) => a - b), left: [...seen.left, ...got.left] })
   })
 }
 
