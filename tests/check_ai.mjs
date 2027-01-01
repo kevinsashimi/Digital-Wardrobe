@@ -807,6 +807,13 @@ const checks = [
     await page.locator('.marked').getByRole('button', { name: '5 Silver bracelet watch' }).click()
     await button(page, 'Add 4 items and outfit').waitFor()
     await page.locator('.founds button').nth(4).click()
+    // With nothing ticked, there is no outfit to save either.
+    for (const n of [0, 1, 2]) await page.locator('.founds button').nth(n).click()
+    assert.equal(await page.locator('.asfit').count(), 0)
+    assert(await button(page, 'Add items').isDisabled())
+    await page.locator('.founds button').nth(0).click()
+    await button(page, 'Add 1 item and outfit').waitFor() // with the two that are owned
+    for (const n of [1, 2]) await page.locator('.founds button').nth(n).click()
     await page.locator('.asfit > button').click()
     await button(page, 'Add 3 items').waitFor()
     await page.locator('.asfit > button').click()

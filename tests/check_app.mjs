@@ -867,13 +867,17 @@ try {
     const finder = page.locator('dialog.finder')
     const addOne = async (name) => (await button(name).click(), await finder.locator('.take button').first().click(), await finder.waitFor({ state: 'detached' }))
 
-    // Free to leave out anything, down to one item
+    // Free to leave out anything, but one item is no outfit
     await button('Edit').click()
     const rows = () => page.locator('.mix-label').allTextContents()
     await page.locator('.mix').first().waitFor()
     for (const s of await rows()) if (s !== 'Shoes') await button(`Remove ${s.toLowerCase()}`).click()
     assert.deepEqual(await rows(), ['Shoes'])
-    await page.getByText('or save it as it is').waitFor()
+    await page.getByText('Add at least one more item to make an outfit.').waitFor()
+    assert(await button('Save outfit').isDisabled())
+    await button('Back').click()
+    await page.getByRole('dialog', { name: 'Save your changes?' }).getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('alertdialog', { name: 'This is not an outfit yet' }).getByRole('button', { name: 'OK' }).click()
     await button('Remove shoes').click()
     await page.getByText('Add a category to start.').waitFor()
     assert(await button('Save outfit').isDisabled())

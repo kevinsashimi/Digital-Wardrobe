@@ -22,6 +22,9 @@ import { Bar, Chance, Find, Heart, explain, toggle } from './ui'
 import { WearButton, useHistory } from './Wearing'
 import { tale } from './worn'
 
+/** One item alone is no outfit. Those that were saved so before, or have lost the rest, stay. */
+const FEWEST = 2
+
 /** The items of an outfit that are still in the wardrobe */
 export const present = (o: Outfit, wardrobe: Garment[]) => inOrder(o.items.flatMap((id) => wardrobe.find((g) => g.id === id && slotOf(g)) ?? []))
 
@@ -428,7 +431,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const busy = useRef(false)
   /** Answers with the outfit, if it was saved. */
   async function save(): Promise<string | null> {
-    if (!now || !items.length || busy.current) return null
+    if (!now || items.length < FEWEST || busy.current) return null
     busy.current = true
     try {
       const made = { name: tidy(name) || 'New Outfit', occasions: now.occasions, items: ids(items) }
@@ -447,8 +450,8 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const release = useUnsaved({
     changed,
     save: async () => {
-      if (items.length) return !!(await save())
-      ask({ title: 'There is nothing to save', text: 'Add at least one item to the outfit first.', yes: 'OK', only: true })
+      if (items.length >= FEWEST) return !!(await save())
+      ask(items.length ? { title: 'This is not an outfit yet', text: 'Add at least one more item.', yes: 'OK', only: true } : { title: 'There is nothing to save', text: 'Add at least two items first.', yes: 'OK', only: true })
       return false
     },
     drop: () => ((left.current = true), keep(store, null)),
@@ -560,7 +563,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
                 <span>{verdict.why}</span>
               </>
             ) : items.length ? (
-              'Add something to go with it, or save it as it is.'
+              'Add at least one more item to make an outfit.'
             ) : (
               'Nothing chosen yet.'
             )}
@@ -573,7 +576,7 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
             </button>
             <button
               className="btn main"
-              disabled={!items.length}
+              disabled={items.length < FEWEST}
               onClick={async () => {
                 const saved = await save()
                 if (!saved) return
