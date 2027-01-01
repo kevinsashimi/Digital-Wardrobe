@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Photo, Turn } from './ui'
 
 export interface Shot {
@@ -13,8 +13,8 @@ export interface Shot {
 const MOST = 6
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
 
-/** Full-screen pictures. Swipe to change, pinch or double-tap to look closer. */
-export function Viewer({ shots, start, onClose }: { shots: Shot[]; start: number; onClose: () => void }) {
+/** Full-screen pictures. Swipe to change, pinch or double-tap to look closer. `foot` is what can be done with the one that is shown. */
+export function Viewer({ shots, start, onClose, foot }: { shots: Shot[]; start: number; onClose: () => void; foot?: (s: Shot) => ReactNode }) {
   const [at, setAt] = useState(clamp(start, 0, shots.length - 1))
   const [zoomed, setZoomed] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
@@ -90,6 +90,7 @@ export function Viewer({ shots, start, onClose }: { shots: Shot[]; start: number
         ))}
       </div>
       <Turn at={at} count={shots.length} show={show} />
+      {foot && shots[at] && <div className="viewer-foot">{foot(shots[at])}</div>}
     </div>
   )
 }

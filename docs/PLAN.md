@@ -115,7 +115,7 @@ white. Besides the main colour, a colour is recorded only when it covers more th
 30% of the item (`MIN_SHARE` in `src/openai.ts`). Brands are entered by the owner.
 
 Each new photo is recognised as front, back, worn or something else. Front and back
-views get a flat-lay each. Recognising a photo means sending it, so "Add a photo
+views get a flat-lay each. Another photo of a side that has one stays as it is, until the owner asks for a new one. Recognising a photo means sending it, so "Add a photo
 of me" keeps one on the device. Flat-lays come first, front before back, until the
 owner moves a picture by press and hold. An item always keeps at least one picture.
 
@@ -248,6 +248,9 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
 - **A day in the diary** leads on: one item to its page, a saved outfit to its own, and
   otherwise each piece to its item. Back returns to the day. What is not saved yet can be
   saved from there.
+- **Notices** above the wardrobe (`src/notices.ts`) can be dismissed on each device. What was dismissed is kept
+  with what it was about, so it comes back when something is added to that; the backup reminder also after a week.
+  Photos to match have no cross, because nothing else leads to them.
 - **Nothing pops up** apart from the bar for a new version. Buttons show what they did and
   take it back with another tap: Save, Wear this and Worn today. The heart is only for favourites. Deleting asks first.
 - **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and

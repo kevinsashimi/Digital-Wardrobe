@@ -5,7 +5,7 @@ import { EditScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
 import { misfiled, misfiledText } from './misfiled'
 import { isSample } from './samples'
-import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatOf, title, type Fresh, type Garment } from './model'
+import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatFor, title, type Fresh, type Garment } from './model'
 import { back, go, goInstead, leaveItem } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
@@ -15,7 +15,7 @@ import { Wear } from './Wear'
 import { ItemWorn } from './Wearing'
 
 /** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
-export function GarmentScreen({ id, view }: { id: string; view?: string }) {
+export function GarmentScreen({ id, view, picture }: { id: string; view?: string; /** While editing: the enlarged one */ picture?: string }) {
   const g = useStored(async () => (await db.garments.get(id)) ?? null, [id])
   const editing = view === 'edit'
   useEffect(() => {
@@ -38,7 +38,7 @@ export function GarmentScreen({ id, view }: { id: string; view?: string }) {
         </main>
       </>
     )
-  if (editing) return <EditScreen g={g} />
+  if (editing) return <EditScreen g={g} picture={picture} />
 
   const fresh = g.pending[0]
   const shots = fresh ? comparison(g, fresh) : shotsOf(g)
@@ -62,7 +62,7 @@ const shotsOf = (g: Garment): Shot[] => g.pictures.map((p) => ({ id: p.full, thu
 /** A new flat-lay beside the photo it was made from, and the one it would replace. Here it matters which is which. */
 function comparison(g: Garment, fresh: Fresh): Shot[] {
   const photo = g.pictures.find((p) => p.full === fresh.of)
-  const now = photo && flatOf(g, photo)
+  const now = flatFor(g, fresh)
   return [
     ...(photo ? [{ label: 'Your photo', id: photo.full, thumb: photo.thumb }] : []),
     { label: 'New flat-lay', id: fresh.full, thumb: fresh.thumb, flat: true },

@@ -58,14 +58,14 @@ export function App() {
 }
 
 function Screen() {
-  const [screen, id, view] = useRoute()
+  const [screen, id, view, more] = useRoute()
   const wide = useWide()
   const main = !screen || screen === 'wishlist' || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : null
   return (
     <>
       {main && <Nav on={main} />}
       {screen === 'garment' && id ? (
-        <GarmentScreen key={id} id={id} view={view} />
+        <GarmentScreen key={id} id={id} view={view} picture={more} />
       ) : screen === 'sort' ? (
         <SortScreen />
       ) : screen === 'match' && id ? (

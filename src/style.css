@@ -74,6 +74,11 @@ main { padding: 8px var(--side) calc(40px + env(safe-area-inset-bottom)); max-wi
 .filters { display: grid; gap: 18px; padding-bottom: 20px; justify-items: start; }
 .notice { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; margin-bottom: 16px; background: var(--tile); border-radius: 8px; text-align: left; }
 .notice > b { color: var(--denim); flex: none; font-weight: 600; }
+/* With a cross to dismiss it */
+.notice-row { display: flex; align-items: center; margin-bottom: 16px; padding-right: 4px; background: var(--tile); border-radius: 8px; }
+.notice-row > .notice { flex: 1; width: auto; margin: 0; align-items: center; padding-right: 8px; background: none; }
+.notice-x { flex: none; display: grid; place-items: center; width: 44px; height: 48px; color: var(--mute); }
+.notice-x svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .none { display: grid; gap: 14px; justify-items: start; padding-block: 40px; color: var(--mute); }
 .none .btn { color: var(--ink); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(156px, 42vw), 1fr)); gap: 22px 12px; }
@@ -203,6 +208,9 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .viewer-tabs button { min-height: 44px; padding: 0 14px; border-radius: 8px; color: #c5cbd6; font-weight: 550; }
 .viewer-tabs [aria-pressed=true] { background: #2a303b; color: #fff; }
 .viewer :focus-visible { outline-color: #8db1ee; }
+.viewer-foot { display: flex; justify-content: space-around; gap: 6px; max-width: 560px; width: 100%; margin: 0 auto; padding: 6px 8px calc(10px + env(safe-area-inset-bottom)); }
+.viewer-foot button { min-height: 50px; padding: 0 10px; font-weight: 600; }
+.viewer-foot .bad { color: #ff9b92; }
 .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
 .strip.held { overflow-x: hidden; }
 .slide { flex: none; width: 100%; height: 100%; overflow: hidden; scroll-snap-align: center; scroll-snap-stop: always; touch-action: pan-x; }

@@ -24,7 +24,7 @@ const same = (a: unknown, b: unknown): boolean =>
 const realEdits = (g: Garment, edits: Edits): Edits => Object.fromEntries(Object.entries(edits).filter(([k, v]) => k in g && !same(v, g[k as keyof Garment])))
 
 /** Details are kept here until the owner is done. Pictures are saved at once, as they are made and removed one by one. */
-export function EditScreen({ g }: { g: Garment }) {
+export function EditScreen({ g, picture }: { g: Garment; picture?: string }) {
   const key = `item/${g.id}`
   const [edits, setEdits] = useState<Edits>(() => kept<Edits>(key) ?? {})
   const [returned] = useState(() => Object.keys(realEdits(g, edits)).length > 0)
@@ -95,7 +95,7 @@ export function EditScreen({ g }: { g: Garment }) {
       </Bar>
       <main className="edit">
         <section className="edit-side">
-          <PhotoEditor g={g} />
+          <PhotoEditor g={g} picture={picture} />
           {!g.wish && <FlatlayTools g={g} />}
         </section>
         <section className="details">

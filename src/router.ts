@@ -25,8 +25,10 @@ let guard: Guard | null = null
 export const guardLeaving = (g: Guard | null) => {
   guard = g
 }
+/** An enlarged picture lies over the page it belongs to, so it is not another page. */
+const pageOf = (path: string) => path.replace(/(^garment\/[^/]+\/edit)\/.*/, '$1')
 /** For everything in the app that goes somewhere else */
-const leaving = (move: () => void) => (guard ? guard(move) : move())
+const leaving = (move: () => void, to?: string) => (guard && !(to !== undefined && pageOf(to) === pageOf(shown)) ? guard(move) : move())
 
 // The phone's Back button has moved already when this hears of it. The way forward is still there, so it goes back to
 // the page, which has stayed on the screen, and asks. An address that was typed or opened from outside is followed.
@@ -35,7 +37,7 @@ const moved = () => {
   if (read() === shown && trail().length === depth) return void (returning = false)
   if (returning) return
   const steps = depth - trail().length
-  if (!guard || !history.state || steps <= 0) return settle()
+  if (!guard || !history.state || steps <= 0 || pageOf(read()) === pageOf(shown)) return settle()
   const ask = guard
   returning = true
   setTimeout(() => (returning = false), 1000)
@@ -59,7 +61,7 @@ export const go = (path: string) => {
   leaving(() => {
     history.pushState({ trail: [...trail(), read()] }, '', `#/${path}`)
     settle()
-  })
+  }, path)
 }
 /** Changes screen without leaving the current one in the Back history. */
 export const goInstead = (path: string) =>
@@ -76,7 +78,7 @@ export const back = (path: string) =>
     const behind = trail().lastIndexOf(path)
     if (behind >= 0) history.go(behind - trail().length)
     else goInstead(path)
-  })
+  }, path)
 /** From an item to where it was opened: the duplicates, an outfit, the diary or the wishlist, or else the wardrobe */
 export const leaveItem = () => {
   const from = trail().findLast((p) => !p.startsWith('garment/'))

@@ -22,10 +22,12 @@ export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editin
   const busy = g.pictures.filter((p) => p.job && p.job.state !== 'failed')
   const failed = g.pictures.filter((p) => p.job?.state === 'failed')
   const filling = busy.some((p) => p.job!.fill)
-  const drawing = busy.some((p) => p.job!.kind === 'flatlay' || p.job!.kind === 'photo' || (p.job!.kind === 'details' && p.job!.then === 'photo'))
+  /** Only finding out what a further photo shows */
+  const looking = busy.every((p) => p.job!.kind === 'details' && !p.job!.fill)
+  const drawing = busy.some((p) => p.job!.kind === 'flatlay' || p.job!.kind === 'photo' || (p.job!.kind === 'details' && p.job!.fill && p.job!.then === 'photo'))
   const turning = useAtWork() && busy.some((p) => p.job!.state === 'working')
   const held = device && (device.paused.details || device.paused.flatlay)
-  const what = filling && drawing ? 'details and flat-lay' : filling ? 'details' : 'flat-lay'
+  const what = looking ? 'check of the new photo' : filling && drawing ? 'details and flat-lay' : filling ? 'details' : 'flat-lay'
   const missing = needsDetails(g)
   const source = mainPhoto(g)
 
@@ -56,7 +58,9 @@ export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editin
                   ? `The ${what} will be made later, automatically.`
                   : !busy.some((p) => p.job!.state === 'working')
                     ? 'Waiting for its turn.'
-                    : filling && !drawing
+                    : looking
+                      ? 'Looking at the new photo.'
+                      : filling && !drawing
                       ? 'Filling in the details.'
                       : `Making the ${what}. This can take a few minutes. ${device?.pc ? 'You can close the app.' : 'Keep the app open.'}`}
             {filling &&

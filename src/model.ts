@@ -239,6 +239,15 @@ export const mainPhoto = (g: Garment) => {
   return usable.find((p) => p.view === 'front') ?? usable.find((p) => p.view === null) ?? usable[0]
 }
 export const flatOf = (g: Garment, photo: ItemPicture) => g.pictures.find((p) => p.flat && p.of === photo.full)
+const isSide = (v: View | null): v is 'front' | 'back' => v === 'front' || v === 'back'
+/** The flat-lay that a new one takes the place of: one from the same photo, or else one of the same side */
+export const flatFor = (g: Garment, { of, view }: { of: string | null; view: View | null }) =>
+  g.pictures.find((p) => p.flat && p.of === of) ?? (isSide(view) ? g.pictures.find((p) => p.flat && p.view === view) : undefined)
+/** Another photo already has a flat-lay of this side, or is getting one. An item needs only one of each. */
+export const hasSide = (g: Garment, photo: ItemPicture) => {
+  const side = sideOf(photo)
+  return !!flatFor(g, { of: photo.full, view: side }) || g.pictures.some((p) => p !== photo && !p.flat && (p.job?.kind === 'flatlay' || p.job?.kind === 'photo') && p.job.state !== 'failed' && sideOf(p) === side)
+}
 
 /** Flat-lays first, then photos, and in both the front before the back */
 const RANK: (View | null)[] = ['front', null, 'back', 'worn', 'other']
@@ -248,8 +257,8 @@ export const inOrder = (list: ItemPicture[]) =>
 /** Puts a new flat-lay among the pictures, in place of the one from the same photo if there is one. */
 export function withFlat(g: Garment, fresh: Fresh): { pictures: ItemPicture[]; gone?: ItemPicture } {
   const flat: ItemPicture = { ...fresh, flat: true, mine: false, job: null }
-  const old = g.pictures.findIndex((p) => p.flat && p.of === fresh.of)
-  if (old >= 0) return { pictures: g.pictures.with(old, flat), gone: g.pictures[old] }
+  const gone = flatFor(g, fresh)
+  if (gone) return { pictures: g.pictures.map((p) => (p === gone ? flat : p)), gone }
   if (!g.arranged) return { pictures: inOrder([...g.pictures, flat]) }
   const source = g.pictures.findIndex((p) => p.full === fresh.of)
   return { pictures: g.pictures.toSpliced(source < 0 ? 0 : source, 0, flat) }
@@ -257,7 +266,7 @@ export function withFlat(g: Garment, fresh: Fresh): { pictures: ItemPicture[]; g
 /** Only a flat-lay that would replace another waits for the owner. Any others, from when all of them did, are put in place. */
 export function settle<G extends Garment>(g: G): G {
   for (const fresh of g.pending)
-    if (!g.pictures.some((p) => p.flat && p.of === fresh.of)) {
+    if (!flatFor(g, fresh)) {
       g.pictures = withFlat(g, fresh).pictures
       g.pending = g.pending.filter((p) => p !== fresh)
     }

@@ -3,13 +3,15 @@ import { ask, choose, type Option } from './ask'
 import { addPhoto, arrange, removePicture, setJob } from './db'
 import { hasAi, newPhotoJob, useDevice } from './device'
 import { useAtWork } from './ItemWork'
-import { MAX_PHOTOS, flatOf, photosOf, title, type Garment, type ItemPicture } from './model'
+import { MAX_PHOTOS, flatFor, flatOf, photosOf, sideOf, title, type Garment, type ItemPicture } from './model'
+import { back, go } from './router'
 import { Photo, canTakePhotos, explain } from './ui'
+import { Viewer } from './Viewer'
 
 type How = 'camera' | 'gallery' | 'mine'
 
-/** All pictures of an item: add with the one box, press and hold to move, tap for more. */
-export function PhotoEditor({ g }: { g: Garment }) {
+/** All pictures of an item: add with the one box, press and hold to move, tap to see one large and for what can be done with it. */
+export function PhotoEditor({ g, picture }: { g: Garment; /** The id of the enlarged one */ picture?: string }) {
   const device = useDevice()
   const ai = hasAi(device)
   const atWork = useAtWork()
@@ -52,14 +54,17 @@ export function PhotoEditor({ g }: { g: Garment }) {
     setBusy(null)
   }
 
-  async function remove(p: ItemPicture) {
-    if (g.pictures.length === 1)
-      return void ask({
+  /** Answers whether it is gone. */
+  async function remove(p: ItemPicture): Promise<boolean> {
+    if (g.pictures.length === 1) {
+      await ask({
         title: 'This is the only picture',
         text: 'An item needs at least one. Add another picture first, or delete the whole item at the bottom of this page.',
         yes: 'OK',
         only: true,
       })
+      return false
+    }
     const sure = await ask({
       title: p.flat ? 'Delete this flat-lay?' : 'Delete this photo?',
       text:
@@ -70,32 +75,52 @@ export function PhotoEditor({ g }: { g: Garment }) {
       danger: true,
     })
     if (sure) await removePicture(g.id, p.full)
+    return sure
   }
 
-  async function menu(p: ItemPicture, i: number) {
+  const page = `garment/${g.id}/edit`
+  const close = () => back(page)
+  /** What can be done with one picture, below it when it is enlarged */
+  function actions(p: ItemPicture) {
     const source = p.flat ? g.pictures.find((x) => x.full === p.of) : p
-    const flat = source && flatOf(g, source)
-    const options: Option<'make' | 'first' | 'delete'>[] = []
-    if (ai && !g.wish && source && !source.mine && !source.job) options.push({ value: 'make', label: flat ? 'Make a new flat-lay' : 'Make a flat-lay' })
-    if (i > 0) options.push({ value: 'first', label: 'Show first' })
-    options.push({ value: 'delete', label: 'Delete', danger: true })
-    const chosen = await choose(undefined, options)
-    if (chosen === 'delete') return remove(p)
-    if (chosen === 'first') return arrange(g.id, [p.full, ...order.filter((id) => id !== p.full)])
-    if (chosen !== 'make' || !source) return
-    const sure =
-      !flat ||
-      (await ask({
-        title: 'Make a new flat-lay?',
-        text: 'It will replace the current one. You can compare them first, and still keep the one you have.',
-        yes: 'Make new',
-      }))
-    if (sure) await setJob(g.id, source.full, { kind: 'flatlay', fill: false, state: 'queued' })
+    const now = source && flatFor(g, { of: source.full, view: sideOf(source) })
+    async function make() {
+      const sure =
+        !now ||
+        (await ask({
+          title: 'Make a new flat-lay?',
+          text: 'It will replace the current one. You can compare them first, and still keep the one you have.',
+          yes: 'Make new',
+        }))
+      if (!sure) return
+      close()
+      await setJob(g.id, source!.full, { kind: 'flatlay', fill: false, state: 'queued' })
+    }
+    return (
+      <>
+        {ai && !g.wish && source && !source.mine && !source.job && <button onClick={make}>{flatOf(g, source) ? 'Make a new flat-lay' : 'Make a flat-lay'}</button>}
+        {order[0] !== p.full && (
+          <button
+            onClick={() => {
+              close()
+              arrange(g.id, [p.full, ...order.filter((id) => id !== p.full)])
+            }}
+          >
+            Show first
+          </button>
+        )}
+        <button className="bad" onClick={async () => (await remove(p)) && close()}>
+          Delete
+        </button>
+      </>
+    )
   }
 
   const byId = new Map(g.pictures.map((p) => [p.full, p]))
+  const shots = order.flatMap((id) => byId.get(id) ?? []).map((p) => ({ id: p.full, thumb: p.thumb, flat: p.flat }))
   return (
     <section className="photos" aria-label="Photos">
+      {picture && byId.has(picture) && <Viewer shots={shots} start={shots.findIndex((s) => s.id === picture)} onClose={close} foot={(s) => byId.has(s.id) && actions(byId.get(s.id)!)} />}
       <h2>Photos</h2>
       <ul>
         {order.map((id, i) => {
@@ -104,7 +129,7 @@ export function PhotoEditor({ g }: { g: Garment }) {
           const name = `${title(g)}, picture ${i + 1}`
           return (
             <li key={id} data-picture={id} className={held === id ? 'held' : ''} {...tile(id)}>
-              <button className={p.flat ? 'photo flat' : 'photo'} aria-label={name} onClick={() => menu(p, i)}>
+              <button className={p.flat ? 'photo flat' : 'photo'} aria-label={name} onClick={() => go(`${page}/${p.full}`)}>
                 <Photo thumb id={p.thumb} alt="" />
                 {/* Only a flat-lay is made from this very photo. Details are said below. */}
                 {atWork && p.job?.state === 'working' && p.job.kind !== 'details' && <span className="photo-busy" aria-label="Making the flat-lay" />}
@@ -131,7 +156,7 @@ export function PhotoEditor({ g }: { g: Garment }) {
       </ul>
       <p className="saved">
         {g.pictures.length > 1
-          ? `${canTakePhotos() ? 'Press and hold a picture to move it.' : 'Drag a picture to move it.'} The first one is shown in your wardrobe.`
+          ? `${canTakePhotos() ? 'Tap a picture to see it large. Press and hold to move it.' : 'Click a picture to see it large. Drag to move it.'} The first one is shown in your wardrobe.`
           : 'You can add the back, or a photo of you wearing it.'}
       </p>
       <input

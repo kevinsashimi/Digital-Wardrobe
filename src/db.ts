@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, fromOlder, inOrder, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
   type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -182,9 +182,9 @@ export function itemFrom(photos: Batch['photos'], kind: Job['kind'] | null, now:
   const main = mainPhoto(g)
   for (const p of kind ? pictures : [])
     if (p === main) p.job = { kind: kind!, state: 'queued', fill: true }
-    else if (kind === 'photo' && (p.view === 'front' || p.view === 'back')) p.job = { kind: 'flatlay', state: 'queued', fill: false }
+    else if (kind === 'photo' && (p.view === 'front' || p.view === 'back')) p.job = hasSide(g, p) ? null : { kind: 'flatlay', state: 'queued', fill: false }
     // Joined by hand, without the AI having seen it
-    else if (kind === 'photo' && !p.view) p.job = { kind, state: 'queued', fill: false }
+    else if (kind === 'photo' && !p.view) p.job = recognise(kind)
   return g
 }
 
@@ -380,9 +380,9 @@ export async function stopDrawing(id: string): Promise<string[]> {
 }
 /** The details are there. Goes on with a flat-lay if it was bought while they were being filled in. */
 export const detailsDone = (id: string, full: string, begun: Job) =>
-  changePhoto(id, full, (p) => {
+  changePhoto(id, full, (p, g) => {
     if (!isStill(p, begun)) return
-    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.view === 'front' || p.view === 'back')
+    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.view === 'front' || p.view === 'back') && !hasSide(g, p)
     p.job = draw ? { kind: 'flatlay', state: 'queued', fill: false } : null
   })
 
@@ -428,7 +428,7 @@ export const setView = (id: string, full: string, view: View) =>
   })
 
 /**
- * The first flat-lay of a photo takes its place by itself. One that would replace another is held next to the photo
+ * The first flat-lay of a side takes its place by itself. One that would replace another is held next to the photo
  * until the owner decides. With `begun` it comes from the AI, and is dropped if that is no longer wanted.
  */
 export async function proposeFlatlay(id: string, file: Blob, of: string | null, begun?: Job) {
@@ -442,7 +442,7 @@ export async function proposeFlatlay(id: string, file: Blob, of: string | null, 
     await Promise.all(older.map(drop))
     const fresh: Fresh = { ...(await save(made)), of: source ? of : null, view: source ? sideOf(source) : null }
     const done = { ...g, pending: g.pending.filter((p) => p.of !== of), pictures: g.pictures.map((p) => (p === source ? { ...p, job: null } : p)) }
-    const first = !g.pictures.some((p) => p.flat && p.of === fresh.of)
+    const first = !flatFor(g, fresh)
     await db.garments.update(id, {
       pending: first ? done.pending : [...done.pending, fresh],
       pictures: first ? withFlat(done, fresh).pictures : done.pictures,
@@ -466,6 +466,9 @@ export const decideFlatlay = (id: string, full: string, accept: boolean) =>
     await db.garments.update(id, { pictures, pending: g.pending.filter((p) => p !== fresh), updated: Date.now() })
   })
 
+/** Finds out first what a further photo shows. A flat-lay follows only if it is of a side that has none. */
+const recognise = (kind: Job['kind']): Job => ({ kind: 'details', state: 'queued', fill: false, ...(kind === 'photo' && { then: 'photo' }) })
+
 /** `mine` keeps the photo on this device: nothing is asked of the AI. */
 export async function addPhoto(id: string, file: Blob, kind: Job['kind'] | null, mine = false) {
   const made = await inTime(makePicture(file), 40_000, 'preparing the picture')
@@ -473,7 +476,7 @@ export async function addPhoto(id: string, file: Blob, kind: Job['kind'] | null,
     const g = await db.garments.get(id)
     if (!g || g.deleted) throw new Error('That item no longer exists.')
     if (photosOf(g).length >= MAX_PHOTOS) throw new Error(`An item can have ${MAX_PHOTOS} photos.`)
-    const next = [...g.pictures, photo(await save(made), kind && !mine ? { kind, state: 'queued', fill: false } : null, mine)]
+    const next = [...g.pictures, photo(await save(made), kind && !mine ? recognise(kind) : null, mine)]
     await db.garments.update(id, { pictures: g.arranged ? next : inOrder(next), updated: Date.now() })
   })
 }

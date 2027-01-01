@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { backupDue } from './backup'
 import { addPhotos, useAdding } from './adding'
 import { liveGarments, liveWishes } from './db'
@@ -16,6 +16,7 @@ import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { liveBatches } from './matching'
 import { misfiled } from './misfiled'
+import { dismiss, forgetSettled, isDue, useDismissed } from './notices'
 import { finds, wordsOf } from './search'
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
@@ -112,14 +113,30 @@ export function WardrobeScreen() {
     return () => removeEventListener('scroll', keep)
   }, [loaded])
 
+  const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
+  const unsorted = all?.filter(needsSorting) ?? []
+  const review = all?.filter((g) => g.pending.length) ?? []
+  const several = all?.filter((g) => g.found) ?? []
+  const odd = all?.filter(misfiled) ?? []
+  /** What each notice is about. One that was dismissed comes back when something is added to this. */
+  const about = {
+    hold: paused ? [paused] : [],
+    break: ids(all?.filter((g) => g.pictures.some((p) => p.job && p.job.state !== 'failed')) ?? []),
+    made: added?.ids ?? [],
+    several: ids(several),
+    review: ids(review),
+    category: ids(odd),
+    backup: due ? ['due'] : [],
+    finish: ids(unsorted),
+  }
+  const ready = !!all && !!device && due !== undefined
+  useEffect(() => {
+    if (ready) forgetSettled(about)
+  }, [ready, JSON.stringify(about)])
+
   if (!all) return <Waiting title="Wardrobe" />
 
-  const unsorted = all.filter(needsSorting).length
   const incomplete = all.filter(needsDetails).length
-  const paused = hasAi(device) && device ? (device.paused.details ?? device.paused.flatlay) : null
-  const review = all.filter((g) => g.pending.length).length
-  const several = all.filter((g) => g.found)
-  const odd = all.filter(misfiled)
   // Added from one photo a moment ago, and still being worked on
   const fresh = added ? all.filter((g) => added.ids.includes(g.id)) : []
   const making = fresh.flatMap((g) => g.pictures.flatMap((p) => (p.job && p.job.state !== 'failed' ? p.job.kind : [])))
@@ -270,7 +287,7 @@ export function WardrobeScreen() {
                 options={[
                   ['favourites', `Favourites (${favourites})`],
                   ['details', `Missing details (${incomplete})`],
-                  ['review', `Flat-lay to check (${review})`],
+                  ['review', `Flat-lay to check (${review.length})`],
                   ...(odd.length || view.only === 'misfiled' ? [['misfiled', `Category to check (${odd.length})`] as ['misfiled', string]] : []),
                   ...(unworn || view.only === 'unworn' ? [['unworn', `Not worn lately (${unworn})`] as ['unworn', string]] : []),
                 ]}
@@ -280,56 +297,46 @@ export function WardrobeScreen() {
             </section>
           )}
           {paused && (
-            <button className="notice" onClick={() => go('settings')}>
-              <span>Your new items are saved. Details and flat-lays are on hold until something is put right.</span>
-              <b>Settings</b>
-            </button>
+            <Notice name="hold" about={about.hold} act="Settings" onAct={() => go('settings')}>
+              Your new items are saved. Details and flat-lays are on hold until something is put right.
+            </Notice>
           )}
           {pcProblem && !paused && (
-            <p className="notice" role="status">
-              <span>
-                <b>Your new items are saved.</b> Details and flat-lays are taking a break, and will continue automatically.
-              </span>
-            </p>
+            <Notice name="break" about={about.break}>
+              <b>Your new items are saved.</b> Details and flat-lays are taking a break, and will continue automatically.
+            </Notice>
           )}
           {waiting}
           {added && making.length > 0 && !paused && !pcProblem && (
-            <p className="notice" role="status">
-              <span>
-                {added.ids.length === 1 ? '1 new item' : `${added.ids.length} new items`}
-                {added.outfit && ' and 1 outfit'}. {making.every((k) => k === 'details') ? 'Details' : making.includes('details') || making.includes('photo') ? 'Details and flat-lays' : 'Flat-lays'} are being made.
-              </span>
-            </p>
+            <Notice name="made" about={about.made}>
+              {added.ids.length === 1 ? '1 new item' : `${added.ids.length} new items`}
+              {added.outfit && ' and 1 outfit'}. {making.every((k) => k === 'details') ? 'Details' : making.includes('details') || making.includes('photo') ? 'Details and flat-lays' : 'Flat-lays'} are being made.
+            </Notice>
           )}
           {several.length > 0 && (
-            <button className="notice" onClick={() => go(`found/${several[0].id}`)}>
-              <span>{several.length === 1 ? '1 photo shows several items' : `${several.length} photos show several items`}</span>
-              <b>Look</b>
-            </button>
+            <Notice name="several" about={about.several} act="Look" onAct={() => go(`found/${several[0].id}`)}>
+              {several.length === 1 ? '1 photo shows several items' : `${several.length} photos show several items`}
+            </Notice>
           )}
-          {review > 0 && view.only !== 'review' && (
-            <button className="notice" onClick={() => change({ ...everything, only: 'review' })}>
-              <span>{review === 1 ? '1 flat-lay to check' : `${review} flat-lays to check`}</span>
-              <b>Show</b>
-            </button>
+          {review.length > 0 && view.only !== 'review' && (
+            <Notice name="review" about={about.review} act="Show" onAct={() => change({ ...everything, only: 'review' })}>
+              {review.length === 1 ? '1 flat-lay to check' : `${review.length} flat-lays to check`}
+            </Notice>
           )}
           {odd.length > 0 && view.only !== 'misfiled' && (
-            <button className="notice" onClick={() => (odd.length === 1 ? go(`garment/${odd[0].id}`) : change({ ...everything, only: 'misfiled' }))}>
-              <span>{odd.length === 1 ? '1 item may be in the wrong category' : `${odd.length} items may be in the wrong category`}</span>
-              <b>Show</b>
-            </button>
+            <Notice name="category" about={about.category} act="Show" onAct={() => (odd.length === 1 ? go(`garment/${odd[0].id}`) : change({ ...everything, only: 'misfiled' }))}>
+              {odd.length === 1 ? '1 item may be in the wrong category' : `${odd.length} items may be in the wrong category`}
+            </Notice>
           )}
           {due && (
-            <button className="notice" onClick={() => go('settings')}>
-              <span>{due}</span>
-              <b>Back up</b>
-            </button>
+            <Notice name="backup" about={about.backup} days={7} act="Back up" onAct={() => go('settings')}>
+              {due}
+            </Notice>
           )}
-          {unsorted > 0 && !progress && (
-            <button className="notice" onClick={() => go('sort')}>
-              <span>{unsorted === 1 ? '1 new item to finish' : `${unsorted} new items to finish`}</span>
-              <b>Continue</b>
-            </button>
+          {unsorted.length > 0 && !progress && (
+            <Notice name="finish" about={about.finish} act="Continue" onAct={() => go('sort')}>
+              {unsorted.length === 1 ? '1 new item to finish' : `${unsorted.length} new items to finish`}
+            </Notice>
           )}
           {progress && (
             <p className="notice" role="status">
@@ -370,6 +377,33 @@ export function WardrobeScreen() {
         </main>
       )}
     </>
+  )
+}
+
+const ids = (items: Garment[]) => items.map((g) => g.id)
+
+/** Something the owner may want to know or do. Dismissing it changes nothing else. */
+function Notice({ name, about, days, act, onAct, children }: { name: string; about: string[]; /** Comes back after so many days, even if nothing is new */ days?: number; act?: string; onAct?: () => void; children: ReactNode }) {
+  const dismissed = useDismissed()
+  if (!isDue(dismissed, name, about, days)) return null
+  return (
+    <div className="notice-row" role={onAct ? undefined : 'status'}>
+      {onAct ? (
+        <button className="notice" onClick={onAct}>
+          <span>{children}</span>
+          <b>{act}</b>
+        </button>
+      ) : (
+        <p className="notice">
+          <span>{children}</span>
+        </p>
+      )}
+      <button className="notice-x" aria-label="Dismiss" onClick={() => dismiss(name, about)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 7l10 10M17 7 7 17" />
+        </svg>
+      </button>
+    </div>
   )
 }
 

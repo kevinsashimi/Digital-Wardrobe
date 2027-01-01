@@ -487,7 +487,7 @@ const checks = [
     await button(page, 'Edit').click()
     const menu = async () => {
       await button(page, 'Navy Striped Tee, picture 1').click()
-      await button(page.locator('dialog.menu'), 'Make a new flat-lay').click()
+      await button(page.locator('.viewer'), 'Make a new flat-lay').click()
     }
     await menu()
     const window = page.getByRole('alertdialog')
@@ -496,7 +496,7 @@ const checks = [
     await button(window, 'Cancel').click()
     await wait(400)
     assert.equal(ai.calls.flatlay, 1, 'nothing is made without a yes')
-    await menu()
+    await button(page.locator('.viewer'), 'Make a new flat-lay').click() // still large
     await button(window, 'Make new').click()
     await button(page, 'Done').click()
     await button(page, 'Replace the current one').waitFor()
@@ -640,12 +640,12 @@ const checks = [
     }
     await more('Choose from gallery', 3)
     await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 5)
-    for (let i = 0; i < 60 && (pc.sent.length < 4 || pc.jobs.size); i++) await wait(150)
+    for (let i = 0; i < 100 && (pc.sent.length < 5 || pc.jobs.size); i++) await wait(150)
     await page.locator('.working').waitFor({ state: 'detached' })
     await more('Add a photo of me', 1)
     await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 6)
     await wait(500)
-    assert.equal(pc.sent.length, 4, 'a photo of the owner is not sent')
+    assert.deepEqual(pc.kinds, ['photo', 'details', 'details', 'details', 'flatlay'], 'a photo of the owner is not sent')
     await button(page, 'Done').click()
     await page.locator('.gallery-count').getByText('1/7').waitFor()
     const saved = await page.evaluate(async () => {
@@ -934,7 +934,8 @@ const checks = [
     const make = async () => {
       await button(page, 'Edit').click()
       await button(page, 'Navy Striped Tee, picture 1').click()
-      await button(page.locator('dialog.menu'), 'Make a flat-lay').click()
+      await button(page.locator('.viewer'), 'Make a flat-lay').click()
+      await page.locator('.viewer').waitFor({ state: 'detached' })
       await button(page, 'Done').click()
     }
     pc.finish = false
@@ -962,6 +963,109 @@ const checks = [
     await box.context.unroute('**/picture')
     await make()
     await flatFirst(page)
+  }],
+  ['AI by PC: an item gets one flat-lay of each side, and another only when asked for', async (box) => {
+    const pc = await standInPc(box)
+    pc.finish = true
+    pc.views = ['front', 'front', 'back', 'other']
+    const page = await paired(box)
+    await add(page)
+    await flats(page, 1)
+    await page.locator('.grid a').click()
+    await button(page, 'Edit').click()
+    const more = async (n) => {
+      await button(page, 'Add photos').click()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
+      await chooser.setFiles(Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
+    }
+    const shown = async () => (await stored(page, 'garments'))[0][0].pictures.map((p) => `${p.flat ? 'flat ' : ''}${p.view}`)
+    const quiet = async (sent) => {
+      for (let i = 0; i < 150 && (pc.sent.length < sent || pc.jobs.size || (await stored(page, 'garments'))[0][0].pictures.some((p) => p.job)); i++) await wait(100)
+      await wait(600)
+      assert.equal(pc.sent.length, sent)
+    }
+    await more(1)
+    await page.getByText('Looking at the new photo.').waitFor()
+    await quiet(2)
+    assert.deepEqual(await shown(), ['flat front', 'front', 'front'], 'a second photo of the front just stays')
+    await more(2)
+    await quiet(5)
+    assert.deepEqual(await shown(), ['flat front', 'flat back', 'front', 'front', 'back', 'other'])
+    assert.deepEqual(pc.kinds, ['photo', 'details', 'details', 'details', 'flatlay'])
+
+    // Better than the first one: made when asked for, and compared before it takes its place.
+    const second = (await stored(page, 'garments'))[0][0].pictures[3].full
+    await page.locator(`[data-picture="${second}"] .photo`).click()
+    await button(page.locator('.viewer'), 'Make a flat-lay').click()
+    const window = page.getByRole('alertdialog')
+    await window.getByText('It will replace the current one').waitFor()
+    await button(window, 'Make new').click()
+    await page.locator('.viewer').waitFor({ state: 'detached' })
+    await button(page, 'Done').click()
+    await button(page, 'Replace the current one').click({ timeout: 15000 })
+    await page.locator('.gallery-count').getByText('1/6').waitFor()
+    const [[g], images] = await stored(page, 'garments', 'images')
+    assert.deepEqual([g.pictures[0].flat, g.pictures[0].of, g.pending.length, images], [true, second, 0, 12], 'still one of each side, and nothing left behind')
+  }],
+  ['AI by PC: notices can be dismissed, and come back with something new', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, count: 6, found: BED })
+    const page = await paired(box)
+    await fill(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    const row = page.locator('.notice-row').filter({ hasText: 'several items' })
+    await row.waitFor({ timeout: 15000 })
+    await shot(page, 'notices')
+    await button(row, 'Dismiss').click()
+    await row.waitFor({ state: 'detached' })
+    await page.locator('.pic em').getByText('6 items found').waitFor()
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    await wait(500)
+    assert.equal(await row.count(), 0, 'it stays away')
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await row.getByText('2 photos show several items').waitFor({ timeout: 15000 })
+    // The PC goes away: said once for what is waiting, and again for what is added later.
+    await button(row, 'Dismiss').click()
+    pc.off = true
+    await choose(page, 'My items', sample('mirror-outfit'))
+    const pause = page.locator('.notice-row').filter({ hasText: 'taking a break' })
+    await pause.waitFor({ timeout: 15000 })
+    await button(pause, 'Dismiss').click()
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    await wait(2500)
+    assert.equal(await pause.count(), 0)
+    await choose(page, 'My items', sample('fitting-room'))
+    await pause.waitFor({ timeout: 15000 })
+    // The reminder of a backup comes back after a week.
+    await page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('garments', 'readwrite').objectStore('garments')
+      const one = await new Promise((r) => (t.get('c0').onsuccess = (e) => r(e.target.result)))
+      for (let i = 0; i < 6; i++) t.put({ ...one, id: `more${i}` })
+      await new Promise((r) => (t.transaction.oncomplete = r))
+      db.close()
+    })
+    await page.reload()
+    const backup = page.locator('.notice-row').filter({ hasText: 'no backup yet' })
+    await backup.waitFor()
+    await button(backup, 'Dismiss').click()
+    await page.reload()
+    await page.getByText('Batik Shirt').first().waitFor()
+    await wait(500)
+    assert.equal(await backup.count(), 0)
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('wardrobe-notices'))
+      const all = JSON.parse(localStorage.getItem(key))
+      all.backup.at -= 8 * 86_400_000
+      localStorage.setItem(key, JSON.stringify(all))
+    })
+    await page.reload()
+    await backup.waitFor()
   }],
   ['AI by PC: the wishlist is sorted by what is newest or best, with what is being looked at on top', async (box) => {
     const pc = await standInPc(box)

@@ -633,7 +633,7 @@ try {
     await shot('photos-add')
     await choose(window.getByRole('button', { name: 'Choose from gallery' }), [await picture('back.png', '#101a33', '#b9a88f'), await picture('worn.png', '#7a539c', '#8c8f96')])
     await count(4)
-    await page.getByText('Press and hold a picture').waitFor()
+    await page.getByText('Press and hold to move it').waitFor()
     assert.equal((await page.locator('.photos ul').innerText()).trim(), '', 'pictures have no labels')
     const before = await pictures()
     await shot('photos')
@@ -674,9 +674,22 @@ try {
     assert.deepEqual(await pictures(), after, 'the order is remembered')
 
     // Without touch: the same through the menu of a picture
+    // A tap shows it large, with what can be done with it. Neither this nor Back counts as leaving the page.
+    await page.getByLabel('Name').fill('Changed meanwhile')
     await button('Navy tee, picture 2').click()
-    await shot('photos-menu')
-    await say('Show first')
+    await page.locator('.viewer').waitFor()
+    await shot('9-large')
+    assert.deepEqual(await page.locator('.viewer-foot button').allInnerTexts(), ['Show first', 'Delete'])
+    await page.goBack()
+    await page.locator('.viewer').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('dialog.ask').count(), 0, 'no question about unsaved changes')
+    assert.equal(await page.getByLabel('Name').inputValue(), 'Changed meanwhile')
+    await page.getByLabel('Name').fill('Navy tee')
+    await button('Navy tee, picture 1').click()
+    await page.locator('.viewer .strip').evaluate((s) => s.scrollTo({ left: s.clientWidth, behavior: 'instant' })) // a swipe
+    await page.locator('.viewer').getByText(/^2\//).waitFor()
+    await page.locator('.viewer-foot').getByRole('button', { name: 'Show first' }).click()
+    await page.locator('.viewer').waitFor({ state: 'detached' })
     await page.waitForFunction((want) => [...document.querySelectorAll('[data-picture]')].map((e) => e.dataset.picture).join() === want, before.slice(0, 1).concat(before[3], before[1], before[2]).join())
 
     await button('Delete picture 2').click()
@@ -2238,7 +2251,7 @@ try {
     const [more] = await Promise.all([page.waitForEvent('filechooser'), button('Add photos').click()])
     await more.setFiles([photos[1], photos[0]])
     await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 3)
-    await page.getByText('Drag a picture to move it').waitFor()
+    await page.getByText('Drag to move it').waitFor()
     const pictures = () => page.locator('[data-picture]').evaluateAll((all) => all.map((e) => e.dataset.picture))
     const before = await pictures()
     const centre = async (n) => {
