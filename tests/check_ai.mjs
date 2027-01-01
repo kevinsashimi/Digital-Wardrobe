@@ -964,6 +964,30 @@ const checks = [
     await make()
     await flatFirst(page)
   }],
+  ['AI by PC: trying again with a photo of several items says which one is meant', async (box) => {
+    const pc = await standInPc(box)
+    pc.finish = true
+    const page = await paired(box)
+    await add(page)
+    await flats(page, 1)
+    // As it was left by an earlier version, when the AI had to ask which item was meant
+    await page.evaluate(async (found) => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('garments', 'readwrite').objectStore('garments')
+      const [g] = await new Promise((r) => (t.getAll().onsuccess = (e) => r(e.target.result)))
+      const p = g.pictures.find((x) => !x.flat)
+      Object.assign(p, { found, one: true, view: null, job: { kind: 'photo', state: 'failed', fill: true, technical: true, note: 'Which item should I edit?' } })
+      t.put({ ...g, pictures: [p] })
+      await new Promise((r) => (t.transaction.oncomplete = r))
+      db.close()
+    }, { ...BED, then: 'photo' })
+    await page.reload()
+    await page.locator('.grid a').click()
+    await button(page, 'Try again').click()
+    await page.locator('.gallery-count').getByText('1/2').waitFor({ timeout: 15000 })
+    assert.deepEqual(pc.queries.at(-1), { kind: 'photo', only: 'Navy Striped Tee' })
+  }],
   ['AI by PC: an item gets one flat-lay of each side, and another only when asked for', async (box) => {
     const pc = await standInPc(box)
     pc.finish = true

@@ -338,7 +338,7 @@ export const sideOf = (p: ItemPicture, view = p.view): View | null => ((p.only |
  * What the AI is told to look for when a photo shows more than the item. If the owner has saved such a photo as one item,
  * that is its name, as soon as there is one. Without it, the AI would have to ask which thing is meant.
  */
-export const meant = (g: Garment, p: ItemPicture, job: Job): string | undefined => p.only ?? (p.found && job.kind === 'flatlay' ? g.name.trim() || undefined : undefined)
+export const meant = (g: Garment, p: ItemPicture, job: Job): string | undefined => p.only ?? (p.found && job.kind !== 'details' ? g.name.trim() || undefined : undefined)
 
 /** The AI is about to fill in the item */
 export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')
