@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import {
   DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
-  type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn,
+  type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type StoredImage, type View, type Worn, together,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
 import type { Match, Part } from './pairs'
@@ -509,10 +509,20 @@ export const deleteGarment = (id: string) =>
 
 // --- Several items in one photo ---
 
-/** Holds what the AI found until the owner has chosen. One thing, or none, makes it an ordinary photo after all. */
+/** The one thing that everything else in the photo is attached to, such as a bag with its keyrings */
+export const mainOf = ({ items }: Omit<Found, 'then'>): FoundItem | undefined => {
+  const mains = items.filter((i) => i.on === undefined)
+  return items.length > 1 && mains.length === 1 ? mains[0] : undefined
+}
+/**
+ * Holds what the AI found until the owner has chosen. There is nothing to choose if it is one thing with what is attached
+ * to it. One thing alone, or none, makes it an ordinary photo after all.
+ */
 export const keepFound = (id: string, full: string, found: Found) =>
   changePhoto(id, full, (p, g) => {
-    if (found.items.length > 1) {
+    const main = mainOf(found)
+    if (main) beOne(g, p, { item: main, only: together([main.name, ...found.items.filter((i) => i !== main).map((i) => i.name)]) }, { ...found, auto: true })
+    else if (found.items.length > 1) {
       g.found = found
       p.job = null
     } else isOne(p, found.then)
@@ -528,21 +538,24 @@ export interface Chosen {
   only: string
   cut: Blob
 }
-const known = ({ item }: Chosen) => ({ name: item.name, category: item.category, type: item.type, colours: item.colour ? [item.colour] : [], pattern: item.pattern })
+type Meant = Omit<Chosen, 'cut'>
+const known = ({ item }: Meant) => ({ name: item.name, category: item.category, type: item.type, colours: item.colour ? [item.colour] : [], pattern: item.pattern })
 /** The name of several things together stays that of the main one. */
-const named = (c: Chosen): Pick<Garment, 'edited'> => ({ edited: c.only === c.item.name ? [] : ['name'] })
+const named = (c: Meant): Pick<Garment, 'edited'> => ({ edited: c.only === c.item.name ? [] : ['name'] })
 
 /** Everything in the photo is one item. It keeps the whole photo and what was found, so the owner can still think again. */
 export const allAsOne = (id: string, chosen: Chosen, found: Found) =>
   change(id, (g) => {
     const p = severalIn(g)?.photo
-    if (!p) return
-    takeOver(g, chosen)
-    Object.assign(p, { one: true, only: chosen.only, found, job: { kind: found.then, state: 'queued', fill: true } satisfies Job })
-    delete g.found
+    if (p) beOne(g, p, chosen, found)
   })
+function beOne(g: Garment, p: ItemPicture, meant: Meant, found: Found) {
+  takeOver(g, meant)
+  Object.assign(p, { one: true, only: meant.only, found, job: { kind: found.then, state: 'queued', fill: true } satisfies Job })
+  delete g.found
+}
 /** What the owner has set stays. */
-function takeOver(g: Garment, chosen: Chosen) {
+function takeOver(g: Garment, chosen: Meant) {
   const now = known(chosen)
   for (const d of ['name', 'category', 'type', 'colours', 'pattern'] as const) if (!g.edited.includes(d)) Object.assign(g, { [d]: now[d] })
   g.edited = [...new Set([...g.edited, ...named(chosen).edited])]

@@ -219,7 +219,8 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   (`only`). If someone is wearing the things, they can be saved as an outfit too, with owned items where there
   are some. The wishlist works the same, without the outfit. A photo that
   was not meant can be deleted right there. The AI also says what is attached to what (`on`), such as a keyring to its bag, and that
-  becomes one item, named after the main thing. The owner can separate it, and combine anything else, as often as
+  becomes one item, named after the main thing. If that is all there is in the
+  photo, it is added without asking. The owner can separate it, and combine anything else, as often as
   needed. If all of it is one item, the whole photo and what was found stay with it, so it can be undone from the item's Edit
   page. If then only one thing of it is meant, the item stays the same and keeps its place in outfits. Invented photos to try it with are in
   `samples/several-items`.

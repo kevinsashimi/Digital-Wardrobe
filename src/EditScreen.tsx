@@ -133,7 +133,8 @@ export function EditScreen({ g, picture }: { g: Garment; picture?: string }) {
           {several && (
             <div className="again-find">
               <p>
-                The app found {several.found.items.length} items in {g.pictures.length > 1 ? 'one of these photos' : 'this photo'}, and you saved it as one.
+                The app found {several.found.items.length} {several.found.auto ? 'things' : 'items'} in {g.pictures.length > 1 ? 'one of these photos' : 'this photo'}
+                {several.found.auto ? ' that belong together, and saved them as one item.' : ', and you saved it as one.'}
               </p>
               <button className="btn" onClick={() => go(`found/${g.id}`)}>
                 Choose the items after all

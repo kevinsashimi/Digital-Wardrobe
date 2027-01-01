@@ -1,8 +1,9 @@
 // Does the AI work that is waiting, while the app is open and online: with the owner's PC, or else with OpenAI.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { askForMissing, db, detailsDone, fillIn, keepFound, moveJob, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
+import { askForMissing, db, detailsDone, fillIn, keepFound, mainOf, moveJob, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
+import { toldToo } from './found'
 import { LISTED, maySeveral, meant, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
 import { AiError, drawFlatlay, findItems, readFound, seeDetails, tidy, type Seen } from './openai'
 import { isOnline } from './pretend'
@@ -93,7 +94,11 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
 
 /** The photo shows several things, so they are found first. What was asked for waits until the owner has chosen. */
 const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? 'details' : 'photo' })
-const useFound = ({ g, p, job }: Task, found: Omit<Found, 'then'>) => keepFound(g.id, p.full, { ...found, then: job.then ?? 'details' })
+async function useFound({ g, p, job }: Task, found: Omit<Found, 'then'>) {
+  await keepFound(g.id, p.full, { ...found, then: job.then ?? 'details' })
+  const stillBusy = async (ids: string[]) => (await db.garments.bulkGet(ids)).flatMap((x) => (x?.pictures.some((y) => y.job) ? [x.id] : []))
+  if (mainOf(found) && !g.wish) await toldToo(g.id, stillBusy)
+}
 
 async function useFlatlay({ g, p }: Task, made: Blob, begun: Job) {
   const now = await db.garments.get(g.id)

@@ -172,7 +172,7 @@ function Choose({ id, found, again, wish, all, photo, leave, home, combining, sa
     try {
       const ready = await chosenOnes(order)
       let ids = [id]
-      if (single && heads.length === 1) await allAsOne(id, ready[0], { ...found, items: found.items.map(({ on: _, ...i }, n) => ({ ...i, ...(on[n] !== null && { on: on[n] }) })) })
+      if (single && heads.length === 1) await allAsOne(id, ready[0], { ...found, auto: undefined, items: found.items.map(({ on: _, ...i }, n) => ({ ...i, ...(on[n] !== null && { on: on[n] }) })) })
       else if (single && again) await insteadOf(id, ready[0])
       else
         ids = await addFound(

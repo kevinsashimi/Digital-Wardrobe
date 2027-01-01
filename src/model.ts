@@ -220,6 +220,8 @@ export interface Found {
   /** What they suit together, if they are worn */
   occasions: Occasion[]
   then: 'photo' | 'details'
+  /** All of it belongs together, so the app made it one item without asking. */
+  auto?: true
 }
 export interface Fresh extends Picture {
   of: string | null

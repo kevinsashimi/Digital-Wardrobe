@@ -196,7 +196,7 @@ jobs.update(d, state='working')
 test('picks up work cut off by a restart', h.Jobs(jobs.folder).get(d)['state'] == 'queued')
 
 # --- many at once
-mode.update({'is': 'ok', 'view': 'front', 'takes': {'draw': 0.6, 'quick': 0.05}})
+mode.update({'is': 'ok', 'view': 'front', 'takes': {'draw': 2, 'quick': 0.05}})
 def batch(n, kind='photo'):
     ids = [new() for _ in range(n)]
     for i in ids: call('PUT', f'/jobs/{i}?kind={kind}', JPEG)
@@ -215,7 +215,8 @@ until(many[-1], 'queued', 'working')
 end = time.time() + 5
 while now['draw'] < 50 and time.time() < end: time.sleep(0.01)
 quick = new(); began = time.time(); call('PUT', f'/jobs/{quick}?kind=outfits', wish()); until(quick, 'done'); quick = time.time() - began
-test('does not keep quick requests waiting for flat-lays', quick < 0.5 and now['draw'] > 0)
+test('does not keep quick requests waiting for flat-lays', quick < 1.6 and now['draw'] > 0) # before any of them can be done
+mode['takes']['draw'] = 0.6
 test('makes 70 flat-lays, 50 at once', all_done(many) and peak['draw'] == 50 and 1 < peak['quick'] <= 10)
 test('describes and draws each photo once', len(asked) - before == 141 and all(call('GET', f'/jobs/{i}/picture')[1] == PNG for i in many))
 for i in many: call('DELETE', f'/jobs/{i}')

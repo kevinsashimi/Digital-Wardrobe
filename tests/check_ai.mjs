@@ -976,6 +976,46 @@ const checks = [
     assert.deepEqual(outfits[0].items, [id], 'so nothing is missing from the outfit')
     assert.equal(images, 12, 'and no picture is left behind')
   }],
+  ['AI by PC: one thing with what is attached to it is added without asking', async (box) => {
+    const pc = await standInPc(box)
+    const tote = { worn: false, occasions: [], items: BAGS.items.filter((i) => /tote|camera|ray/.test(i.name)).map((i) => (i.on ? { ...i, on: 1 } : i)) }
+    Object.assign(pc, { finish: true, count: 3, found: tote })
+    const page = await paired(box)
+    await choose(page, 'My items', sample('accessories-table'))
+    await page.getByText('1 new item. Details and flat-lays are being made.').waitFor({ timeout: 15000 })
+    assert.equal(await page.getByText('shows several items').count(), 0)
+    await flats(page, 1)
+    assert.deepEqual(pc.queries.slice(-2), [{ kind: 'items' }, { kind: 'photo', only: 'Burgundy Tote Bag with Black Camera Keyring and Blue Ray Keyring' }])
+    await page.getByRole('link', { name: 'Burgundy Tote Bag' }).click()
+    await button(page, 'Edit').click()
+    await page.getByText('The app found 3 things in one of these photos that belong together, and saved them as one item.').waitFor()
+    await button(page, 'Choose the items after all').scrollIntoViewIfNeeded()
+    await shot(page, 'attached-edit')
+    // Nothing else is made when it stays as it is.
+    await button(page, 'Choose the items after all').click()
+    const asked = pc.queries.length
+    await button(page, 'Add 1 item').click()
+    await page.getByLabel('Name').waitFor()
+    await wait(600)
+    assert.equal(pc.queries.length, asked)
+    await button(page, 'Choose the items after all').click()
+    await button(page, 'Separate Burgundy Tote Bag').click()
+    await button(page, 'Add 3 items').click()
+    await flats(page, 3)
+
+    // For the wishlist too, without a flat-lay. Something beside it that is not attached leaves the choice to the owner.
+    await choose(page, 'Wishlist', sample('fitting-room'))
+    await page.locator('.wishes em').waitFor({ timeout: 15000 })
+    await page.locator('.wishes').getByText('Burgundy Tote Bag').waitFor()
+    for (let i = 0; i < 60 && pc.queries.at(-1).kind === 'items'; i++) await wait(100)
+    assert.equal(pc.queries.at(-1).kind, 'details')
+    pc.found = { ...tote, items: [...tote.items, BAGS.items.at(-1)] }
+    await page.goto(`${url}#/`)
+    await choose(page, 'My items', sample('clothes-rail'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
+    await button(page, 'Add 1 item').waitFor() // the tote is there already
+    assert.equal(await page.locator('.founds li').count(), 2)
+  }],
   ['AI by PC: a PC that cannot find several items yet goes on as before', async (box) => {
     const pc = await standInPc(box)
     Object.assign(pc, { finish: true, count: 5, found: SUIT, blind: true })
