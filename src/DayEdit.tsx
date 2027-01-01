@@ -4,7 +4,7 @@ import { ask } from './ask'
 import { showDay } from './chosenday'
 import { Questions } from './DayPhoto'
 import { db, dropWornPhoto, editWorn, liveGarments, liveOutfits, stopLooking } from './db'
-import { FindWindow, Shot } from './Finding'
+import { AddWindow, FindWindow, Shot } from './Finding'
 import { inOrder, key, slotOf } from './match'
 import { title } from './model'
 import { present } from './Outfits'
@@ -27,8 +27,9 @@ export function DayEditScreen({ id }: { id: string }) {
   /** Only what the owner has changed */
   const [items, setItems] = useState<string[] | null>(null)
   const [day, setDay] = useState<string | null>(null)
-  /** Which one is being replaced, or '' for one more */
+  /** Which one is being replaced */
   const [finding, setFinding] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const gone = useRef(false)
   useLayoutEffect(() => {
     scrollTo(0, 0)
@@ -121,7 +122,7 @@ export function DayEditScreen({ id }: { id: string }) {
             ))}
           </ul>
           {lost > 0 && <p className="saved">{lost === 1 ? '1 item is' : `${lost} items are`} no longer in your wardrobe.</p>}
-          <button className="btn" onClick={() => setFinding('')}>
+          <button className="btn" onClick={() => setAdding(true)}>
             <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
@@ -150,16 +151,26 @@ export function DayEditScreen({ id }: { id: string }) {
           Delete from Diary
         </button>
       </main>
-      {finding !== null && (
+      {old && (
         <FindWindow
-          slot={old ? slotOf(old)! : undefined}
-          heading={old ? `Change ${title(old)}` : 'Add Items'}
+          slot={slotOf(old)!}
+          heading={`Change ${title(old)}`}
           items={choice}
           onPick={(g) => {
-            setItems(old ? on.map((x) => (x === old.id ? g.id : x)) : [...on, g.id])
+            setItems(on.map((x) => (x === old.id ? g.id : x)))
             setFinding(null)
           }}
           onClose={() => setFinding(null)}
+        />
+      )}
+      {adding && (
+        <AddWindow
+          items={choice}
+          onAdd={(ids) => {
+            setItems([...new Set([...on, ...ids])])
+            setAdding(false)
+          }}
+          onClose={() => setAdding(false)}
         />
       )}
     </>

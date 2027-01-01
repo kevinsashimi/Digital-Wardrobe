@@ -729,6 +729,10 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .tray .btn { overflow: hidden; text-overflow: ellipsis; }
 .finder { width: min(660px, calc(100vw - 20px)); height: min(860px, calc(100dvh - 40px)); max-height: none; }
 .finder > div { height: 100%; grid-template-rows: auto auto minmax(0, 1fr); padding: 18px 16px 0; }
+.finder.several > div { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+.several .pills { margin-inline: -16px; padding-inline: 16px; }
+.finder-foot { display: grid; gap: 8px; margin-inline: -16px; padding: 4px 16px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -1px var(--line); }
+.finder-foot .chosen p { color: var(--mute); }
 .finder-head { display: flex; align-items: center; justify-content: space-between; }
 .finder-list { display: grid; gap: 10px; align-content: start; margin-inline: -16px; padding: 0 16px 20px; overflow-y: auto; }
 

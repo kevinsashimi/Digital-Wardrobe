@@ -45,6 +45,38 @@ function Grid({ items, on, onTake }: { items: Garment[]; on: string[]; onTake: (
   )
 }
 
+/** What has been ticked. Another tap here takes it back. */
+function Chosen({ items, onDrop }: { items: Garment[]; onDrop: (id: string) => void }) {
+  return (
+    <div className="chosen" role="group" aria-label="Chosen">
+      {items.length ? (
+        items.map((g) => (
+          <button key={g.id} aria-label={`Remove ${title(g)}`} onClick={() => onDrop(g.id)}>
+            <Shot g={g} />
+            <i>
+              <Cross />
+            </i>
+          </button>
+        ))
+      ) : (
+        <p>Tap everything you wore.</p>
+      )}
+    </div>
+  )
+}
+
+function Kinds({ kinds, on, onPick }: { kinds: Category[]; on: Category | 'all'; onPick: (k: Category | 'all') => void }) {
+  return (
+    <div className="pills" role="group" aria-label="Category">
+      {(['all', ...kinds] as const).map((k) => (
+        <button key={k} aria-pressed={on === k} onClick={() => onPick(k)}>
+          {k === 'all' ? 'All' : CATEGORIES[k]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 const KINDS: Category[] = ['tops', 'bottoms', 'onepieces', 'shoes', 'outerwear', 'bags', 'accessories']
 
 /** What was worn on a day: tap everything, or start from an outfit. */
@@ -119,13 +151,7 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
       <main className="choosing">
         <p className="saved">{dayName(date, h.today)}</p>
         <Find again label="Search items and outfits" value={typed} onChange={setTyped} />
-        <div className="pills" role="group" aria-label="Category">
-          {(['all', ...kinds] as const).map((k) => (
-            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
-              {k === 'all' ? 'All' : CATEGORIES[k]}
-            </button>
-          ))}
-        </div>
+        <Kinds kinds={kinds} on={kind} onPick={setKind} />
         {sets.length > 0 && (
           <section aria-label="Your outfits">
             <h2>Your outfits</h2>
@@ -164,20 +190,7 @@ export function ChooseScreen({ day: asked }: { day?: string }) {
       </main>
       <div className="create-foot tray">
         <div>
-          <div className="chosen" role="group" aria-label="Chosen">
-            {chosen.length ? (
-              chosen.map((g) => (
-                <button key={g.id} aria-label={`Remove ${title(g)}`} onClick={() => setOn(on.filter((id) => id !== g.id))}>
-                  <Shot g={g} />
-                  <i>
-                    <Cross />
-                  </i>
-                </button>
-              ))
-            ) : (
-              <p>Tap everything you wore.</p>
-            )}
-          </div>
+          <Chosen items={chosen} onDrop={(id) => setOn(on.filter((x) => x !== id))} />
           <button
             className="btn main"
             disabled={!ids.length}
@@ -229,6 +242,46 @@ export function FindWindow({ slot, heading = `Choose ${ONE[slot!]}`, sorting = '
           ) : (
             <p>Nothing matches “{find}”.</p>
           )}
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+/** More of what was worn on a day: tick any number, and add them together. */
+export function AddWindow({ items, onAdd, onClose }: { items: Garment[]; onAdd: (ids: string[]) => void; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null)
+  const h = useHistory()
+  const [typed, setTyped] = useState('')
+  const [kind, setKind] = useState<Category | 'all'>('all')
+  const [on, setOn] = useState<string[]>([])
+  useEffect(() => {
+    if (!box.current?.open) box.current?.showModal()
+  }, [])
+  const find = typed.trim()
+  const times = (g: Garment) => h?.item(g.id).count ?? 0
+  const found = items
+    .filter((g) => (kind === 'all' || g.category === kind) && (!find || finds(find, wordsOf(g))))
+    .sort((a, b) => times(b) - times(a) || b.created - a.created)
+  return (
+    <dialog ref={box} className="ask finder several" aria-label="Add Items" onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div>
+        <div className="finder-head">
+          <h2>Add Items</h2>
+          <button className="icon" aria-label="Close" onClick={onClose}>
+            <Cross />
+          </button>
+        </div>
+        <Find label="Search items" value={typed} onChange={setTyped} />
+        <Kinds kinds={KINDS.filter((k) => items.some((g) => g.category === k))} on={kind} onPick={setKind} />
+        <div className="finder-list">
+          {found.length ? <Grid items={found} on={on} onTake={(id) => setOn(toggle(on, id))} /> : <p>{find ? `Nothing matches “${find}”${kind === 'all' ? '' : ` in ${CATEGORIES[kind]}`}.` : 'All your items are there already.'}</p>}
+        </div>
+        <div className="finder-foot">
+          <Chosen items={inOrder(items.filter((g) => on.includes(g.id)))} onDrop={(id) => setOn(on.filter((x) => x !== id))} />
+          <button className="btn main" disabled={!on.length} onClick={() => onAdd(on)}>
+            {on.length ? `Add ${on.length} ${on.length === 1 ? 'item' : 'items'}` : 'Add items'}
+          </button>
         </div>
       </div>
     </dialog>

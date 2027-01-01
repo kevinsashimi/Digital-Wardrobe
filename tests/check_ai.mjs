@@ -1201,6 +1201,7 @@ const checks = [
     await button(page, 'Edit').click()
     await button(page, 'Add items').click()
     await page.getByRole('dialog', { name: 'Add Items' }).locator('.take').getByRole('button', { name: 'Linen Shirt' }).click()
+    await page.getByRole('dialog', { name: 'Add Items' }).getByRole('button', { name: 'Add 1 item' }).click()
     await button(page, 'Done').click()
     await page.locator('.worn-about').getByText('Linen Shirt').waitFor()
     assert.equal(await button(page, 'Try again').count(), 0, 'nothing waits any more')
