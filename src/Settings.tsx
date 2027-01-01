@@ -7,7 +7,7 @@ import { isInstalled } from './install'
 import { ItemsSettings } from './Items'
 import { PRETEND, isOnline, setPretend, usePretend, type Pretend } from './pretend'
 import { ProfileCard } from './Profile'
-import { back } from './router'
+import { back, cameFrom } from './router'
 import { Bar, Chips } from './ui'
 import { SampleSettings } from './SampleSettings'
 import { setSuggestions, useSuggestions } from './suggestions'
@@ -56,7 +56,7 @@ export function SettingsScreen() {
 
   return (
     <>
-      <Bar title="Settings" onBack={() => back('')} />
+      <Bar title="Settings" onBack={() => back(cameFrom(/^(settings|tags|profile|duplicates|pair)/) ?? '')} />
       <main className="settings">
         {!isInstalled() && <InstallHint />}
         <ProfileCard />

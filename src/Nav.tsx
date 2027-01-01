@@ -3,10 +3,10 @@ import { AddMenu, type From } from './AddMenu'
 import { addPhotos, useAdding } from './adding'
 import { showToday } from './chosenday'
 import { useAddWish } from './checking'
-import { go } from './router'
+import { go, type Tab } from './router'
 
 /** The way between the main screens, and the + that adds to them. At the bottom of a phone, at the top of anything wider. */
-export function Nav({ on }: { on: 'wardrobe' | 'outfits' | 'diary' | 'trips' }) {
+export function Nav({ on }: { on: Tab }) {
   const { progress } = useAdding()
   const input = useRef<HTMLInputElement>(null)
   const wish = useAddWish()

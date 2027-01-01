@@ -269,7 +269,10 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
 - **Notices** above the wardrobe (`src/notices.ts`) can be dismissed on each device. What was dismissed is kept
   with what it was about, so it comes back when something is added to that; the backup reminder also after a week.
   Photos to match have no cross, because nothing else leads to them.
-- **Nothing pops up** apart from the bar for a new version. Buttons show what they did and
+- **Going back** (`src/router.ts`) stays in the main tab the owner is in, down to its main page. A link to
+  the main page of another tab begins there. On an installed Android app, going back at a main page says
+  "Go back again to close" first. The bar highlights the tab that back leads to.
+- **Nothing pops up** apart from that and the bar for a new version. Buttons show what they did and
   take it back with another tap: Save, Wear this and Worn today. The heart is only for favourites. Deleting asks first.
 - **Occasions of outfits** (`src/labels.ts`): those of clothes, events such as a wedding, and
   the owner's own words. From Dress me for…, an outfit gets that event alone. An own one

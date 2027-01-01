@@ -11,7 +11,7 @@ import { leaning, useProfile } from './mine'
 import { TooStrict } from './Profile'
 import { tasteOf, tooStrict } from './taste'
 import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
-import { back, behind, go, goInstead } from './router'
+import { back, cameFrom, go, goInstead } from './router'
 import { findsOutfit } from './search'
 import { useStored } from './store'
 import { useSuggestions } from './suggestions'
@@ -232,8 +232,7 @@ export function OutfitScreen({ id }: { id: string }) {
   useEffect(() => {
     scrollTo(0, 0)
   }, [id])
-  const from = behind()
-  const leave = () => back(from && /^(dress\/show|diary(\/day)?|trip\/[^/]+)$/.test(from) ? from : 'outfits')
+  const leave = () => back(cameFrom(/^(outfit\/|create)/) ?? 'outfits')
   if (o === undefined || !all) return <Waiting title="" onBack={leave} />
   if (!o || o.deleted)
     return (

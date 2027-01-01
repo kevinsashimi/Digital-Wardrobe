@@ -782,6 +782,11 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .day-list small { display: block; font-size: 14px; color: var(--mute); }
 .day-list strong { color: var(--ink); font-weight: 650; }
 
+/* Before the phone closes the app */
+.closing { position: fixed; z-index: 7; inset: auto 0 calc(22px + var(--nav-low) + env(safe-area-inset-bottom)); display: grid; justify-items: center; pointer-events: none; }
+.closing span { padding: 10px 18px; border-radius: 22px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 550; animation: closing .2s; }
+@keyframes closing { from { opacity: 0; translate: 0 8px; } }
+
 /* Trips */
 .trips, .trip-plan, .packing { display: grid; gap: 22px; align-content: start; }
 .trips > .btn { justify-self: stretch; }

@@ -3,7 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AskWindow } from './ask'
 import { watchQueue } from './queue'
 import { isOnline } from './pretend'
-import { useRoute } from './router'
+import { currentTab, useClosing, useRoute } from './router'
 import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
@@ -55,6 +55,7 @@ export function App() {
         )}
       </Catch>
       <UpdateBar />
+      <Closing />
       <DayWindow />
       <AskWindow />
     </>
@@ -64,10 +65,10 @@ export function App() {
 function Screen() {
   const [screen, id, view, more] = useRoute()
   const wide = useWide()
-  const main = !screen || screen === 'wishlist' || (screen === 'garment' && view !== 'edit') ? 'wardrobe' : screen === 'outfits' || screen === 'outfit' || (screen === 'dress' && (wide || id === 'show')) ? 'outfits' : screen === 'diary' ? 'diary' : screen === 'trips' || (screen === 'trip' && id !== 'new' && view !== 'edit') ? 'trips' : null
+  const main = !screen || ['wishlist', 'outfits', 'outfit', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'dress' && (wide || id === 'show')) || (screen === 'trip' && id !== 'new' && view !== 'edit')
   return (
     <>
-      {main && <Nav on={main} />}
+      {main && <Nav on={currentTab()} />}
       {screen === 'garment' && id ? (
         <GarmentScreen key={id} id={id} view={view} picture={more} />
       ) : screen === 'sort' ? (
@@ -122,6 +123,13 @@ function Screen() {
     </>
   )
 }
+
+/** At a main page, before the phone closes the app */
+const Closing = () => (
+  <div className="closing" role="status">
+    {useClosing() && <span>Go back again to close</span>}
+  </div>
+)
 
 function UpdateBar() {
   const here = useRef<ServiceWorkerRegistration>(undefined)
