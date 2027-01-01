@@ -60,6 +60,15 @@ const BED = {
     thing('Navy jeans', 'bottoms', 'jeans', 'navy', [43, 36, 93, 94]), thing('Brown leather belt', 'accessories', 'belt', 'brown', [64, 50, 98, 72]), thing('White canvas trainers', 'shoes', 'trainers', 'white', [4, 64, 40, 98]),
   ],
 }
+/** With something useless first, which must not upset what belongs to what */
+const BAGS = {
+  worn: false, occasions: [],
+  items: [
+    thing('Door', 'furniture', 'other', 'brown', [0, 0, 99, 99]), thing('Burgundy tote bag', 'bags', 'tote', 'burgundy', [20, 10, 60, 60]), thing('Black backpack', 'bags', 'backpack', 'black', [2, 12, 18, 50]), thing('Grey crossbody bag', 'bags', 'crossbody', 'grey', [50, 50, 85, 97]),
+    { ...thing('Black camera keyring', 'accessories', 'other', 'black', [30, 30, 38, 44]), on: 2 }, { ...thing('Blue ray keyring', 'accessories', 'other', 'blue', [40, 30, 50, 40]), on: 2 }, thing('Brown figure keyring', 'accessories', 'other', 'brown', [84, 70, 90, 88]),
+    { ...thing('Brown leather belt', 'accessories', 'belt', 'brown', [90, 5, 97, 45]), on: null },
+  ],
+}
 const sample = (name) => new URL(`../samples/several-items/${name}.jpg`, import.meta.url).pathname
 /** Everything that is stored, straight from storage */
 const stored = (page, ...tables) =>
@@ -120,7 +129,7 @@ async function standInPc(box) {
       if (kind === 'items') return send(200, { state: 'done', result: pc.found, picture: false })
       if (asked.several && pc.count > 1) return send(200, { state: 'done', result: { ...tee, items: pc.count }, picture: false })
       if (asked.only) {
-        const known = [...SUIT.items, ...BED.items].find((i) => i.name.toLowerCase() === asked.only.toLowerCase()) ?? { ...BED.items[0], name: asked.only }
+        const known = [...SUIT.items, ...BED.items, ...BAGS.items].find((i) => asked.only.toLowerCase().startsWith(i.name.toLowerCase())) ?? { ...BED.items[0], name: asked.only }
         return send(200, { state: 'done', result: kind === 'flatlay' ? null : { ...tee, view: 'worn', name: known.name, category: known.category, type: known.type, colours: [{ colour: known.colour, share: 100 }], pattern: known.pattern }, picture: kind !== 'details' })
       }
       const view = pc.views?.[pc.sent.indexOf(id)] ?? 'front'
@@ -835,27 +844,21 @@ const checks = [
     assert.equal(await page.locator('.asfit').count(), 0)
     await shot(page, 'several-bed')
     const before = pc.queries.length
-    // The bar at the bottom only does what the ticks say.
-    assert.deepEqual(await page.locator('.match-foot button').allInnerTexts(), ['Add 6 items'])
+    assert.deepEqual(await page.locator('.match-foot button').allInnerTexts(), ['Combine items', 'Add 6 items'])
     for (let n = 0; n < 6; n++) await page.locator('.founds button').nth(n).click()
     assert(await button(page, 'Add items').isDisabled(), 'nothing is ticked, so nothing can be added')
-    await button(page, 'It is one item').scrollIntoViewIfNeeded()
-    await shot(page, 'several-none')
-    // It says what would be lost, and the way out is to choose.
-    await button(page, 'It is one item').click()
-    await page.getByRole('alertdialog').getByText('The app found 6 items in this photo.').waitFor()
-    await shot(page, 'several-sure')
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Choose items' }).click()
-    await page.locator('.founds').waitFor()
-    assert.equal(pc.queries.length, before)
-    await button(page, 'It is one item').click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Save as one' }).click()
-    await page.getByText('Navy Striped Tee').waitFor()
+    // All of it is one item.
+    await button(page, 'Combine items').click()
+    for (let n = 0; n < 6; n++) await page.locator('.founds button').nth(n).click()
+    await button(page, 'Combine 6').click()
+    assert.deepEqual(await page.locator('.match-foot button').allInnerTexts(), ['Add 1 item'], 'and there is nothing left to combine')
+    await button(page, 'Add 1 item').click()
+    await page.getByText('White Linen Shirt').waitFor()
     await flats(page, 2)
-    assert.deepEqual(pc.queries.slice(before), [{ kind: 'details' }, { kind: 'flatlay', only: 'Navy Striped Tee' }], 'described first, and the AI is told what to draw')
+    assert.deepEqual(pc.queries.slice(before), [{ kind: 'photo', only: 'White Linen Shirt with everything attached to it' }])
 
     // It was a mistake after all. Meanwhile it has a flat-lay and is part of an outfit.
-    await page.getByRole('link', { name: 'Navy Striped Tee' }).click()
+    await page.getByRole('link', { name: 'White Linen Shirt' }).click()
     await flatFirst(page)
     const one = new URL(page.url()).hash.split('/')[2]
     await page.evaluate(async (id) => {
@@ -871,14 +874,16 @@ const checks = [
     await button(page, 'Choose the items after all').scrollIntoViewIfNeeded()
     await shot(page, 'several-way-back')
     await button(page, 'Choose the items after all').click()
+    await button(page, 'Separate White Linen Shirt').click()
     await button(page, 'Add 6 items').waitFor()
     await page.locator('.founds img').nth(5).waitFor()
     await shot(page, 'several-again')
-    assert.equal(await button(page, 'Delete photo').count() + (await button(page, 'It is one item').count()), 0, 'it is saved already, so neither would say what it does')
+    assert.equal(await button(page, 'Delete photo').count() , 0, 'it is saved already')
     // Going back changes nothing.
     await button(page, 'Back').click()
     await page.getByLabel('Name').waitFor()
     await button(page, 'Choose the items after all').click()
+    await button(page, 'Separate White Linen Shirt').click()
     for (const n of [2, 3, 4, 5]) await page.locator('.founds button').nth(n).click()
     await button(page, 'Add 2 items').click()
     await page.getByRole('alertdialog').getByText('It is in 1 outfit, and would leave a gap there.').waitFor()
@@ -887,6 +892,89 @@ const checks = [
     const [after, kept] = await stored(page, 'garments', 'images')
     assert(after.find((g) => g.id === one).deleted, 'the one item has made way')
     assert.equal(kept, after.filter((g) => !g.deleted).flatMap((g) => [...g.pictures, ...g.pending]).length * 2, 'and no picture is left behind')
+  }],
+  ['AI by PC: things in one photo that belong together become one item', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, count: 7, found: BAGS })
+    const page = await paired(box)
+    await choose(page, 'My items', sample('accessories-table'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
+    const names = () => page.locator('.founds b').allInnerTexts()
+    const numbers = () => page.locator('.marked i').allInnerTexts()
+    // What is attached is combined already.
+    await button(page, 'Add 5 items').waitFor()
+    assert.deepEqual(await names(), ['Burgundy Tote Bag', 'Black Backpack', 'Grey Crossbody Bag', 'Brown Figure Keyring', 'Brown Leather Belt'])
+    await page.locator('.founds').getByText('with Black Camera Keyring and Blue Ray Keyring').waitFor()
+    assert.deepEqual(await numbers(), ['1', '2', '3', '1', '1', '4', '5'], 'the same number for what belongs together')
+    await page.locator('.founds img').nth(6).waitFor()
+    await shot(page, 'combined')
+    await page.evaluate(() => scrollTo(0, 9999))
+    await shot(page, 'combined-list')
+    // The rest by hand, in the photo or the list. Back only leaves the combining.
+    await button(page, 'Combine items').click()
+    await page.locator('.founds button').nth(1).click()
+    await page.goBack()
+    await button(page, 'Add 5 items').waitFor()
+    await button(page, 'Combine items').click()
+    assert(await button(page, 'Combine').isDisabled(), 'starts with nothing')
+    await page.locator('.marked').getByRole('button', { name: '4 Brown Figure Keyring' }).click()
+    assert(await button(page, 'Combine').isDisabled(), 'one thing cannot be combined')
+    await page.locator('.founds button').nth(2).click()
+    await shot(page, 'combining')
+    await button(page, 'Combine 2').click()
+    await button(page, 'Add 4 items').waitFor()
+    await page.locator('.founds').getByText('with Brown Figure Keyring').waitFor()
+    assert.deepEqual(await numbers(), ['1', '2', '3', '1', '1', '3', '4'])
+    // Apart and together again, and something that has others already takes them along
+    await button(page, 'Separate Burgundy Tote Bag').click()
+    await button(page, 'Add 6 items').waitFor()
+    await button(page, 'Combine items').click()
+    for (const n of [0, 3, 4]) await page.locator('.founds button').nth(n).click()
+    await button(page, 'Combine 3').click()
+    await button(page, 'Add 4 items').waitFor()
+    await page.locator('.founds > li > button[aria-pressed]').nth(3).click()
+    await button(page, 'Add 3 items').click()
+    await page.getByText('3 new items.').waitFor()
+    await flats(page, 3)
+    const asked = pc.queries.slice(2).map((q) => `${q.kind} ${q.only}`).sort()
+    assert.deepEqual(asked, ['photo Black Backpack', 'photo Burgundy Tote Bag with Black Camera Keyring and Blue Ray Keyring', 'photo Grey Crossbody Bag with Brown Figure Keyring'])
+    const [all] = await stored(page, 'garments')
+    assert.deepEqual(all.filter((g) => !g.deleted).map((g) => g.name).sort(), ['Black Backpack', 'Burgundy Tote Bag', 'Grey Crossbody Bag'], 'named after the main thing')
+
+    // Saved as one before, and now only part of it is meant: still the same item.
+    await page.evaluate(async (found) => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction(['garments', 'outfits'], 'readwrite')
+      const all = await new Promise((r) => (t.objectStore('garments').getAll().onsuccess = (e) => r(e.target.result)))
+      const g = all.find((x) => x.name === 'Black Backpack')
+      const p = g.pictures.find((x) => !x.flat)
+      delete p.only
+      Object.assign(p, { found, one: true })
+      t.objectStore('garments').put({ ...g, name: 'All My Bags', edited: [], tags: ['Travel'] })
+      t.objectStore('outfits').put({ id: 'o1', name: 'Old', items: [g.id], occasions: [], favourite: false, created: 1, updated: 1, deleted: null })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    }, { ...BAGS, then: 'photo', items: BAGS.items.slice(1).map(({ on, ...i }) => ({ ...i, name: i.name.replace(/(^| )./g, (m) => m.toUpperCase()) })) })
+    await page.goto(`${url}#/`)
+    await page.reload()
+    await page.getByRole('link', { name: 'All My Bags' }).click()
+    const id = new URL(page.url()).hash.split('/')[2]
+    await button(page, 'Edit').click()
+    await button(page, 'Choose the items after all').click()
+    await button(page, 'Combine items').click()
+    for (const n of [2, 5]) await page.locator('.founds button').nth(n).click()
+    await button(page, 'Combine 2').click()
+    await wait(300)
+    for (const b of await page.locator('.founds > li > button[aria-pressed=true]').all().then((l) => l.reverse())) if (!(await b.innerText()).includes('Crossbody')) await b.click()
+    await button(page, 'Add 1 item').click()
+    await flats(page, 3)
+    const [then, outfits, images] = await stored(page, 'garments', 'outfits', 'images')
+    const same = then.find((g) => g.id === id)
+    assert.deepEqual([same.name, same.tags, same.deleted, same.pictures.length, same.pending.length], ['Grey Crossbody Bag', ['Travel'], null, 2, 0])
+    assert.equal(same.pictures[1].only, 'Grey Crossbody Bag with Brown Figure Keyring')
+    assert.deepEqual(outfits[0].items, [id], 'so nothing is missing from the outfit')
+    assert.equal(images, 12, 'and no picture is left behind')
   }],
   ['AI by PC: a PC that cannot find several items yet goes on as before', async (box) => {
     const pc = await standInPc(box)

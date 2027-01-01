@@ -210,6 +210,8 @@ export interface FoundItem {
   pattern: Pattern | null
   /** left, top, right and bottom in percent of the photo */
   box: [number, number, number, number]
+  /** The place in the list of what it belongs to, and becomes one item with */
+  on?: number
 }
 export interface Found {
   items: FoundItem[]
@@ -321,6 +323,13 @@ export const LISTED = ['category', 'type', 'colours', 'pattern', 'material', 'oc
 /** The photo to look at again, unless the owner has set all of it or something is still being done */
 export const toRenew = (g: Garment): ItemPicture | undefined =>
   g.deleted || g.found || g.pictures.some((p) => p.job) || LISTED.every((d) => g.edited.includes(d)) ? undefined : mainPhoto(g)
+
+/** What the AI is told about things that belong together: "Burgundy Tote Bag with Blue Ray Keyring" */
+export function together([main, ...rest]: string[], most = 80): string {
+  if (!rest.length) return main
+  const all = `${main} with ${rest.length < 2 ? rest[0] : `${rest.slice(0, -1).join(', ')} and ${rest.at(-1)}`}`
+  return all.length <= most ? all : `${main.slice(0, 48).trim()} with everything attached to it`
+}
 
 /** The photo with several things and what was found in it, whether the owner has yet to choose or has saved it as one item */
 export const severalIn = (g: Garment): { photo: ItemPicture; found: Found } | null => {

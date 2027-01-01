@@ -874,6 +874,8 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 .finder:has(.join-this) > div { grid-template-rows: auto auto minmax(0, 1fr); }
 .match-foot { position: fixed; inset: auto 0 0; z-index: 4; padding: 12px var(--side) calc(14px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
 .match-foot .btn { display: flex; width: 100%; max-width: 560px; margin: auto; }
+.pair-foot { display: grid; grid-template-columns: auto minmax(0, 430px); justify-content: center; gap: 10px; }
+.pair-foot .btn { padding-inline: 14px; }
 :root:has(.match-foot) { --nav-low: 76px; }
 
 /* A photo that shows several items */
@@ -895,6 +897,9 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 .founds em { flex: none; width: 20px; font-style: normal; font-weight: 600; color: var(--mute); }
 .founds img, .founds .blank { flex: none; width: 46px; height: 58px; object-fit: cover; border-radius: 8px; background: var(--tile); }
 .founds button > span:not(.blank), .asfit > button > span { flex: 1; }
+.founds button > span.founds-pics { flex: none; display: flex; align-items: flex-end; gap: 4px; }
+.founds-pics :nth-child(n + 2) { width: 26px; height: 38px; border-radius: 6px; }
+.founds .founds-part { width: auto; min-height: 44px; margin: -8px 0 2px 33px; padding: 0; font-weight: 600; color: var(--denim); }
 .founds b, .asfit b { display: block; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .founds small, .asfit small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.35; color: var(--mute); }
 .chosen-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--line); border-radius: 50%; color: transparent; }
@@ -904,9 +909,6 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 .asfit > div { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: 14px; padding: 4px 0 14px; }
 .asfit .field input { background: var(--bg); }
 .wishes em.look { background: var(--denim); color: var(--on-denim); }
-.not-several { display: grid; justify-items: start; gap: 9px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
-.not-several h2 { font-size: 17px; }
-.not-several p { font-size: 14px; line-height: 1.4; color: var(--mute); }
 .again-find { display: grid; justify-items: start; gap: 11px; padding: 14px; border-radius: 14px; background: var(--tile); }
 
 @media (min-width: 760px) {

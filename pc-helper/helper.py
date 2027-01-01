@@ -275,7 +275,7 @@ def match(config, job, photo):
 
 def find_items(config, job, photo):
     text = PROMPTS['items'] + '\n\nDo not use any tools. Reply with one JSON object and nothing else, for example:\n' \
-        '{"worn": true, "occasions": ["casual"], "items": [{"name": "Navy striped jumper", "category": "tops", "type": "sweater", "colour": "navy", "pattern": "stripes", "box": [24, 3, 70, 42]}]}'
+        '{"worn": true, "occasions": ["casual"], "items": [{"name": "Navy striped jumper", "category": "tops", "type": "sweater", "colour": "navy", "pattern": "stripes", "box": [24, 3, 70, 42], "on": null}]}'
     text += f'\n\nThis is a new request ({job["id"]}). Ignore any earlier photo.'
     said = ask(config, job, 'items', text, photo, timeout=300)
     found = find_json(said, 'items')

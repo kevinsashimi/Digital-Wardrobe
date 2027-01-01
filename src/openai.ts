@@ -125,7 +125,7 @@ const SEVERAL = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['name', 'category', 'type', 'colour', 'pattern', 'box'],
+        required: ['name', 'category', 'type', 'colour', 'pattern', 'box', 'on'],
         properties: {
           name: { type: 'string' },
           category: SCHEMA.properties.category,
@@ -133,6 +133,7 @@ const SEVERAL = {
           colour: { type: 'string', enum: keys(COLOURS) },
           pattern: SCHEMA.properties.pattern,
           box: { type: 'array', items: { type: 'number' } },
+          on: { type: ['integer', 'null'] },
         },
       },
     },
@@ -347,14 +348,21 @@ export function readFound(text: string): Omit<Found, 'then'> | null {
       const k = plain(v) as K
       return Object.hasOwn(known, k) ? k : null
     }
-    const items = a.items.slice(0, MOST_FOUND).flatMap((i: any): FoundItem[] => {
+    const places: number[] = [] // where each that can be used was in the answer
+    const items = a.items.slice(0, MOST_FOUND).flatMap((i: any, place: number): FoundItem[] => {
       const category = one(i?.category, CATEGORIES)
       const sides: number[] = Array.isArray(i?.box) ? i.box.map((n: unknown) => Math.min(100, Math.max(0, Number(n)))) : []
       if (!category || sides.length !== 4 || !sides.every(Number.isFinite)) return []
       const [left, top, right, bottom] = sides
       if (right - left < 1 || bottom - top < 1) return []
       const name = nameCase(String(i.name ?? '').trim().slice(0, 80))
+      places.push(place)
       return [{ name: name || 'New Item', category, type: typeIn(category, i.type), colour: one(i.colour, COLOURS), pattern: one(i.pattern, PATTERNS), box: [left, top, right, bottom] }]
+    })
+    // What is attached to something else belongs to that: a keyring to its bag.
+    const on = items.map((_: FoundItem, n: number) => places.indexOf(Number(a.items[places[n]].on ?? 0) - 1))
+    items.forEach((i: FoundItem, n: number) => {
+      if (on[n] >= 0 && on[n] !== n && on[on[n]] < 0) i.on = on[n]
     })
     return { items, worn: a.worn === true, occasions: Array.isArray(a.occasions) ? [...new Set(a.occasions.flatMap((o: unknown) => one(o, OCCASIONS) ?? []))] as Occasion[] : [] }
   } catch {

@@ -521,39 +521,67 @@ const isOne = (p: ItemPicture, kind: Found['then']) => {
   p.one = true
   p.job = { kind, state: 'queued', fill: true }
 }
-/** The owner says that it is one item, whatever the AI has found. */
-export const notSeveral = (id: string) =>
+/** What is chosen in a photo: one thing, or several that belong together, of which `item` is the main one */
+export interface Chosen {
+  item: FoundItem
+  /** What the AI is told is meant */
+  only: string
+  cut: Blob
+}
+const known = ({ item }: Chosen) => ({ name: item.name, category: item.category, type: item.type, colours: item.colour ? [item.colour] : [], pattern: item.pattern })
+/** The name of several things together stays that of the main one. */
+const named = (c: Chosen): Pick<Garment, 'edited'> => ({ edited: c.only === c.item.name ? [] : ['name'] })
+
+/** Everything in the photo is one item. It keeps the whole photo and what was found, so the owner can still think again. */
+export const allAsOne = (id: string, chosen: Chosen, found: Found) =>
   change(id, (g) => {
-    const p = g.pictures[0]
-    if (g.found && p) {
-      p.one = true
-      // Its name comes first, so that the flat-lay can be made of what is meant.
-      p.job = { kind: 'details', state: 'queued', fill: true, ...(g.found.then === 'photo' && { then: 'photo' }) }
-      p.found = g.found
-    }
+    const p = severalIn(g)?.photo
+    if (!p) return
+    takeOver(g, chosen)
+    Object.assign(p, { one: true, only: chosen.only, found, job: { kind: found.then, state: 'queued', fill: true } satisfies Job })
     delete g.found
   })
+/** What the owner has set stays. */
+function takeOver(g: Garment, chosen: Chosen) {
+  const now = known(chosen)
+  for (const d of ['name', 'category', 'type', 'colours', 'pattern'] as const) if (!g.edited.includes(d)) Object.assign(g, { [d]: now[d] })
+  g.edited = [...new Set([...g.edited, ...named(chosen).edited])]
+  g.asked = false
+}
+
+/** What was saved as one item becomes one of its things. It is still the same item, so it stays in outfits and the diary. */
+export async function insteadOf(id: string, chosen: Chosen): Promise<void> {
+  const made = await inTime(makePicture(chosen.cut), 40_000, 'preparing the picture')
+  const work = async () => {
+    const g = await db.garments.get(id)
+    const several = g && !g.deleted && severalIn(g)
+    if (!g || !several) throw new Error('This photo is no longer there.')
+    const gone = g.pictures.filter((p) => p === several.photo || (p.flat && p.of === several.photo.full))
+    const p: ItemPicture = { ...photo(await save(made), { kind: several.found.then, state: 'queued', fill: true }), only: chosen.only }
+    await Promise.all([...gone, ...g.pending].map(drop))
+    takeOver(g, chosen)
+    await db.garments.put({ ...g, pictures: [p, ...g.pictures.filter((x) => !gone.includes(x))], pending: [], updated: Date.now() })
+  }
+  await inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, work)), 20_000, 'saving')
+}
 
 /** Makes an item of each thing that was chosen, and takes away the photo they were found in, or the one item it was saved as. All of it, or nothing. */
-export async function addFound(id: string, chosen: { item: FoundItem; cut: Blob }[], outfit?: { name: string; occasions: string[]; items: (string | number)[] }): Promise<string[]> {
-  const ready: { item: FoundItem; made: Rendered }[] = []
-  for (const { item, cut } of chosen) ready.push({ item, made: await inTime(makePicture(cut), 40_000, 'preparing the picture') })
+export async function addFound(id: string, chosen: Chosen[], outfit?: { name: string; occasions: string[]; items: (string | number)[] }): Promise<string[]> {
+  const ready: { c: Chosen; made: Rendered }[] = []
+  for (const c of chosen) ready.push({ c, made: await inTime(makePicture(c.cut), 40_000, 'preparing the picture') })
   const now = Date.now()
   const ids = ready.map(() => crypto.randomUUID())
   const work = async () => {
     const g = await db.garments.get(id)
     const then = g && !g.deleted && severalIn(g)?.found.then
     if (!g || !then) throw new Error('These items have been added already.')
-    for (const [n, { item, made }] of ready.entries()) {
-      const p: ItemPicture = { ...photo(await save(made), { kind: then, state: 'queued', fill: true }), only: item.name }
+    for (const [n, { c, made }] of ready.entries()) {
+      const p: ItemPicture = { ...photo(await save(made), { kind: then, state: 'queued', fill: true }), only: c.only }
       await db.garments.add({
         // The first one comes first in the wardrobe, which shows the newest first.
         ...empty(ids[n], now + ready.length - n, [p]),
-        name: item.name,
-        category: item.category,
-        type: item.type,
-        colours: item.colour ? [item.colour] : [],
-        pattern: item.pattern,
+        ...known(c),
+        ...named(c),
         ...(g.wish && { wish: g.wish }),
       })
     }

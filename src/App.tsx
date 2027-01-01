@@ -71,7 +71,7 @@ function Screen() {
       ) : screen === 'match' && id ? (
         <MatchScreen key={id} id={id} view={view} />
       ) : screen === 'found' && id ? (
-        <InPhotoScreen key={id} id={id} />
+        <InPhotoScreen key={id} id={id} combining={view === 'combine'} />
       ) : screen === 'shared' ? (
         <SharedScreen />
       ) : screen === 'pair' && id ? (
