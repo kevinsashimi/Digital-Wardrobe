@@ -385,6 +385,13 @@ export const changeTrip = (id: string, work: (t: Trip) => void) =>
     20_000,
     'saving',
   )
+/** What else to take stays, because the next trip starts with it. */
+export const deleteTrip = (id: string) => changeTrip(id, (t) => void Object.assign(t, { looks: [], packed: [], deleted: Date.now() }))
+/** The list of other things from the trip that was made last, also if it is deleted by now */
+export async function lastOthers(): Promise<string[] | null> {
+  const all = (await db.trips.toArray()).sort((a, b) => b.created - a.created)
+  return all[0]?.others.map((o) => o.name) ?? null
+}
 export const addLooks = (id: string, looks: Omit<Look, 'id'>[]) => changeTrip(id, (t) => void t.looks.push(...looks.map((l) => ({ ...l, id: crypto.randomUUID() }))))
 
 // --- Profile ---

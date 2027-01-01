@@ -82,15 +82,22 @@ export function ItemWorn({ g }: { g: Garment }) {
 
 // --- Choosing a day ----------------------------------------------------------------------------------
 
-let open: { w: Worn; answer: (day: string | null) => void } | null = null
+interface Question {
+  /** What is moved: an entry of the diary, or an outfit of a trip */
+  id: string
+  day: string
+  /** For a trip: its first and last day, and those with something else on them */
+  trip?: { from: string; to: string; taken: string[] }
+}
+let open: { q: Question; answer: (day: string | null) => void } | null = null
 const listeners = new Set<() => void>()
 const set = (next: typeof open) => {
   open = next
   listeners.forEach((f) => f())
 }
-export const askDay = (w: Worn): Promise<string | null> => {
+export const askDay = (q: Question): Promise<string | null> => {
   open?.answer(null)
-  return new Promise((done) => set({ w, answer: (day) => (set(null), done(day)) }))
+  return new Promise((done) => set({ q, answer: (day) => (set(null), done(day)) }))
 }
 const subscribe = (f: () => void) => (listeners.add(f), () => listeners.delete(f))
 
@@ -116,25 +123,26 @@ export function daysOf(month: string): (string | null)[] {
 /** Belongs once in the app, above every screen. */
 export function DayWindow() {
   const now = useSyncExternalStore(subscribe, () => open)
-  return now && <Days key={now.w.id} {...now} />
+  return now && <Days key={now.q.id} {...now} />
 }
-function Days({ w, answer }: NonNullable<typeof open>) {
+function Days({ q: { id, day, trip }, answer }: NonNullable<typeof open>) {
   const box = useRef<HTMLDialogElement>(null)
   const h = useHistory()
   const today = useToday()
-  const [month, setMonth] = useState(monthOf(w.day))
+  const [month, setMonth] = useState(monthOf(day))
   useEffect(() => {
     if (!box.current?.open) box.current?.showModal()
   }, [])
-  const others = new Set(h?.worn.filter((x) => x.id !== w.id).map((x) => x.day))
+  const others = new Set(trip ? trip.taken : h?.worn.filter((x) => x.id !== id).map((x) => x.day))
+  const title = trip ? 'When will you wear it?' : 'When did you wear it?'
   return (
-    <dialog ref={box} className="ask" aria-label="When did you wear it?" onCancel={(e) => (e.preventDefault(), answer(null))} onClose={() => answer(null)} onClick={(e) => e.target === e.currentTarget && answer(null)}>
+    <dialog ref={box} className="ask" aria-label={title} onCancel={(e) => (e.preventDefault(), answer(null))} onClose={() => answer(null)} onClick={(e) => e.target === e.currentTarget && answer(null)}>
       <div>
-        <h2>When did you wear it?</h2>
+        <h2>{title}</h2>
         <div className="month">
           <h3>{monthName(month)}</h3>
-          <Arrow label="Month before" onClick={() => setMonth(nextMonth(month, -1))} />
-          <Arrow next label="Month after" disabled={month >= monthOf(today)} onClick={() => setMonth(nextMonth(month, 1))} />
+          <Arrow label="Month before" disabled={!!trip && month <= monthOf(trip.from)} onClick={() => setMonth(nextMonth(month, -1))} />
+          <Arrow next label="Month after" disabled={month >= monthOf(trip ? trip.to : today)} onClick={() => setMonth(nextMonth(month, 1))} />
         </div>
         <div className="dates">
           {WEEK}
@@ -142,10 +150,10 @@ function Days({ w, answer }: NonNullable<typeof open>) {
             d ? (
               <button
                 key={d}
-                disabled={d > today}
+                disabled={trip ? d < trip.from || d > trip.to : d > today}
                 className={d === today ? 'now' : undefined}
-                aria-pressed={d === w.day}
-                aria-label={dayName(d, today) + (others.has(d) ? ', something recorded' : '')}
+                aria-pressed={d === day}
+                aria-label={dayName(d, today) + (others.has(d) ? `, something ${trip ? 'planned' : 'recorded'}` : '')}
                 onClick={() => answer(d)}
               >
                 {+d.slice(8)}
@@ -158,7 +166,7 @@ function Days({ w, answer }: NonNullable<typeof open>) {
         </div>
         <p className="dot-note">
           <i />
-          You already recorded something that day
+          You already {trip ? 'planned' : 'recorded'} something that day
         </p>
         <button className="btn" onClick={() => answer(null)}>
           Cancel

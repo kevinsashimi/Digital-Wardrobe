@@ -97,14 +97,14 @@ const checks = [
     // A trip with that outfit, and two things packed
     await phone.goto(`${url}#/trip/new`)
     await button(phone, 'Month after').click()
-    await phone.getByPlaceholder('Optional').fill('Penang')
+    await phone.getByLabel('Name of your trip').fill('Penang')
     await phone.locator('.span-days button').nth(9).click()
     await phone.locator('.span-days button').nth(11).click()
     await button(phone, 'Plan 3 days').click()
     await phone.locator('.picks button').first().click()
     await phone.getByRole('button', { name: /^Packing list/ }).click()
     await phone.getByRole('button', { name: /Navy tee/ }).click()
-    await phone.getByRole('button', { name: 'Passport' }).click()
+    await button(phone, 'Passport').click()
     await phone.getByRole('button', { name: 'Packing list 2/7' }).waitFor()
     // Taking an item out of the wardrobe says where it would be missed.
     await home(phone, 3)
@@ -145,12 +145,19 @@ const checks = [
       await ipad.locator('.worn b').getByText('Weekend').waitFor()
       await ipad.getByRole('button', { name: /^Packing list/ }).click()
       assert.deepEqual(await ipad.locator('.pack [aria-pressed=true] b').allInnerTexts(), ['Navy tee', 'Passport'])
+      // Deleted here, it does not come back with the older backup.
+      await button(ipad, 'Edit trip').click()
+      await button(ipad, 'Delete trip').click()
+      await ipad.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+      await ipad.getByText('Say when you go').waitFor()
       await ipad.goto(`${url}#/tags`)
       await ipad.locator('.tag-list').getByText('Gift').waitFor()
       await ipad.locator('.tag-list').getByText('Lent out').waitFor()
       await open(ipad, file)
       await button(ipad, 'Merge').click()
       await ipad.getByText('already here').waitFor()
+      await ipad.goto(`${url}#/trips`)
+      await ipad.getByText('Say when you go').waitFor()
     })
   }],
   ['takes along the photos of the diary, with what is still open', async (box) => {

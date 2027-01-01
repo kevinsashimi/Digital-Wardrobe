@@ -460,7 +460,7 @@ export interface Look {
 }
 export interface Trip {
   id: string
-  /** Empty when the owner gave none */
+  /** Empty only in trips from before it had to be given */
   name: string
   /** The first and the last day, as in the diary */
   from: string

@@ -5,7 +5,7 @@ import { Board, Dots, tint } from './Board'
 import { openTripOn, placeInTrip, scrolledInTrip } from './chosenday'
 import { ItemList, listed } from './DayEdit'
 import { shotsOf } from './DayPhoto'
-import { addLooks, addTrip, changeTrip, db, liveGarments, liveOutfits, liveTrips, type TripPlan } from './db'
+import { addLooks, addTrip, changeTrip, db, deleteTrip, lastOthers, liveGarments, liveOutfits, liveTrips, type TripPlan } from './db'
 import { OrOutfit, Plus } from './Diary'
 import { EVENT_ICON, Line, RAIN, SKY_ICON } from './Dress'
 import { Entry } from './Entry'
@@ -26,7 +26,7 @@ import { Waiting } from './Trouble'
 import { Arrow, Bar, Chance, Spark, Tick, explain, toggle } from './ui'
 import { useUnsaved } from './unsaved'
 import { Viewer } from './Viewer'
-import { WEEK, daysOf, monthName, monthOf, nextMonth } from './Wearing'
+import { WEEK, askDay, daysOf, monthName, monthOf, nextMonth } from './Wearing'
 import { dateOf, dayName, daysBetween } from './worn'
 
 const same = (e: EventName) => EVENT_ICON[e]
@@ -135,18 +135,16 @@ function TripCard({ t, all, today }: { t: Trip; all: Garment[]; today: string })
 
 export function PlanScreen({ id }: { /** None for a new trip */ id?: string }) {
   const trip = useStored(async () => (id ? ((await db.trips.get(id)) ?? null) : null), [id])
-  const trips = useStored(liveTrips)
+  const others = useStored(lastOthers)
   const profile = useProfile()
   const leave = () => back(id && trip && !trip.deleted ? `trip/${id}` : 'trips')
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [])
   const heading = id ? 'Edit Trip' : 'Plan a Trip'
-  if (trip === undefined || !trips || !profile) return <Waiting title={heading} onBack={leave} />
+  if (trip === undefined || others === undefined || !profile) return <Waiting title={heading} onBack={leave} />
   if (id && (!trip || trip.deleted)) return <Gone title={heading} onBack={leave} />
-  // The list of other things is kept for the next trip.
-  const last = trips.reduce<Trip | null>((a, t) => (!a || t.created > a.created ? t : a), null)
-  return <PlanForm trip={trip} others={last ? last.others.map((o) => o.name) : OTHERS} sky={profile.climate === 'hot' ? 'hot' : 'warm'} onBack={leave} />
+  return <PlanForm trip={trip} others={others ?? OTHERS} sky={profile.climate === 'hot' ? 'hot' : 'warm'} onBack={leave} />
 }
 const Gone = ({ title, onBack }: { title: string; onBack: () => void }) => (
   <>
@@ -165,13 +163,15 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
   /** A trip that has begun already keeps its days. */
   const first = trip && trip.from < today ? trip.from : today
   const [month, setMonth] = useState(monthOf(trip?.from ?? today))
-  const ready = !!plan.from && !!plan.to
-  const days = ready ? daysBetween(plan.from!, plan.to!) + 1 : 0
+  const named = !!plan.name.trim()
+  const dated = !!plan.from && !!plan.to
+  const ready = named && dated
+  const days = dated ? daysBetween(plan.from!, plan.to!) + 1 : 0
   const made = useRef<string | null>(null)
   const busy = useRef(false)
 
   async function save(): Promise<boolean> {
-    if (!plan.from || !plan.to || busy.current) return false
+    if (!named || !plan.from || !plan.to || busy.current) return false
     busy.current = true
     try {
       const what: TripPlan = { ...plan, name: plan.name.trim(), from: plan.from, to: plan.to }
@@ -196,8 +196,8 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
       <Bar title={trip ? 'Edit Trip' : 'Plan a Trip'} onBack={onBack} />
       <main className="trip-plan">
         <label className="field">
-          Where are you going?
-          <input value={plan.name} maxLength={40} placeholder="Optional" autoComplete="off" onChange={(e) => change({ name: e.target.value })} />
+          Name of your trip
+          <input value={plan.name} maxLength={40} placeholder="For example, Penang" autoComplete="off" onChange={(e) => change({ name: e.target.value })} />
         </label>
         <section aria-label="When?">
           <h2>When?</h2>
@@ -250,6 +250,19 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
           {/* The days of the journey are known from the dates. */}
           <Acts some on={plan.acts} without={['travel']} onTap={(a) => change({ acts: toggle(plan.acts, a) })} />
         </section>
+        {trip && (
+          <button
+            className="btn danger"
+            onClick={async () => {
+              if (!(await ask({ title: `Delete ${nameOfTrip(trip)}?`, text: 'Its outfits and packing list are deleted too. Your items and saved outfits stay as they are.', yes: 'Delete', danger: true }))) return
+              await deleteTrip(trip.id)
+              release()
+              back('trips')
+            }}
+          >
+            Delete trip
+          </button>
+        )}
       </main>
       <div className="dress-foot">
         <button
@@ -262,7 +275,7 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
             else goInstead(`trip/${made.current}`)
           }}
         >
-          {!ready ? 'Choose your dates' : trip ? 'Save' : `Plan ${days === 1 ? '1 day' : `${days} days`}`}
+          {!named && !dated ? 'Add a name and your dates' : !named ? 'Add a name' : !dated ? 'Choose your dates' : trip ? 'Save' : `Plan ${days === 1 ? '1 day' : `${days} days`}`}
         </button>
       </div>
     </>
@@ -555,6 +568,11 @@ function Packing({ trip, list }: { trip: Trip; list: ReturnType<typeof packing> 
   // In more than a week there are two of some weekdays.
   const long = daysOfTrip(trip).length > 7
   const short = (d: string) => dateOf(d).toLocaleDateString('en-GB', { weekday: 'short', ...(long && { day: 'numeric' }) })
+  const tick = (name: string) =>
+    changeTrip(trip.id, (t) => {
+      const there = t.others.find((x) => x.name === name)
+      if (there) there.packed = !there.packed
+    })
   function add() {
     const name = typed.trim().replace(/\s+/g, ' ')
     if (!name) return
@@ -599,19 +617,17 @@ function Packing({ trip, list }: { trip: Trip; list: ReturnType<typeof packing> 
         </h2>
         <ul className="pack">
           {trip.others.map((o) => (
-            <li key={o.name}>
-              <button
-                aria-pressed={o.packed}
-                onClick={() =>
-                  changeTrip(trip.id, (t) => {
-                    const there = t.others.find((x) => x.name === o.name)
-                    if (there) there.packed = !there.packed
-                  })
-                }
-              >
-                <span>
-                  <b>{o.name}</b>
-                </span>
+            <li key={o.name} className={o.packed ? 'own in' : 'own'}>
+              <button aria-pressed={o.packed} onClick={() => tick(o.name)}>
+                <b>{o.name}</b>
+              </button>
+              <button className="icon" aria-label={`Remove ${o.name}`} onClick={() => changeTrip(trip.id, (t) => void (t.others = t.others.filter((x) => x.name !== o.name)))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m7 7 10 10M17 7 7 17" />
+                </svg>
+              </button>
+              {/* The same as a tap on the name, in line with the ticks of the clothes */}
+              <button className="own-tick" tabIndex={-1} aria-hidden="true" onClick={() => tick(o.name)}>
                 <i className="chosen-mark">
                   <Tick />
                 </i>
@@ -644,9 +660,11 @@ const TITLE = 'What You’ll Wear'
 export function LookScreen({ id, look, see }: { id: string; look: string; /** The item that is shown large */ see?: string }) {
   const trip = useStored(async () => (await db.trips.get(id)) ?? null, [id])
   const all = useStored(liveGarments)
+  const today = useToday()
   /** Only what the owner has changed */
   const [items, setItems] = useState<string[] | null>(null)
   const [act, setAct] = useState<ActName | null>(null)
+  const [day, setDay] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   useLayoutEffect(() => {
     scrollTo(0, 0)
@@ -654,13 +672,17 @@ export function LookScreen({ id, look, see }: { id: string; look: string; /** Th
   const leave = () => back(`trip/${id}`)
   const l = trip && !trip.deleted ? trip.looks.find((x) => x.id === look) : undefined
   const on = items ?? l?.items ?? []
-  const changed = !!l && on.length > 0 && ((items !== null && key(items) !== key(l.items)) || (act !== null && act !== l.act))
+  const changed = !!l && on.length > 0 && ((items !== null && key(items) !== key(l.items)) || (act !== null && act !== l.act) || (day !== null && day !== l.day))
   async function save(): Promise<boolean> {
     try {
       await changeTrip(id, (t) => {
         const there = t.looks.find((x) => x.id === look)
-        if (there) Object.assign(there, { items: on, act: act ?? there.act })
+        if (!there) return
+        Object.assign(there, { items: on, act: act ?? there.act })
+        // On another day it comes after what is there already.
+        if (day && day !== there.day) t.looks = [...t.looks.filter((x) => x !== there), { ...there, day }]
       })
+      if (day) openTripOn(id, day)
       return true
     } catch (e) {
       await ask({ title: 'This could not be saved', text: explain(e), yes: 'OK', only: true })
@@ -710,6 +732,21 @@ export function LookScreen({ id, look, see }: { id: string; look: string; /** Th
             </button>
           </p>
         </section>
+        {trip!.from !== trip!.to && (
+          <section aria-label="Date">
+            <h2>Date</h2>
+            <p className="day-date">
+              <span>{dayName(day ?? l.day, today)}</span>
+              <button
+                className="link"
+                aria-label="Change date"
+                onClick={async () => setDay((await askDay({ id: look, day: day ?? l.day, trip: { from: trip!.from, to: trip!.to, taken: trip!.looks.filter((x) => x.id !== look).map((x) => x.day) } })) ?? day)}
+              >
+                Change
+              </button>
+            </p>
+          </section>
+        )}
       </main>
       {asking && <ActWindow on={now?.name ?? null} onPick={(a) => (setAct(a), setAsking(false))} onClose={() => setAsking(false)} />}
     </>

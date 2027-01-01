@@ -800,6 +800,7 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .trip-plan { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .trip-plan h2 { margin-bottom: 9px; font-size: 18px; }
 .trip-plan .month { margin-top: -8px; }
+.trip-plan > .danger { justify-self: start; }
 .trip-plan .month h3 { font-size: 16px; font-weight: 550; }
 .span-days { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 3px; text-align: center; }
 .span-days > span { font-size: 13px; color: var(--mute); }
@@ -824,6 +825,13 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .pack small { display: block; font-size: 14px; color: var(--mute); }
 .pack [aria-pressed=true] b { color: var(--mute); text-decoration: line-through; }
 .pack [aria-pressed=true] .shot { opacity: .5; }
+.pack .own { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.pack .own button { width: auto; min-height: 58px; border: 0; }
+.pack .own > :first-child { flex: 1; min-width: 0; }
+.pack .own .icon { justify-content: center; width: 44px; padding: 0; color: var(--mute); }
+.pack .own .icon svg { width: 20px; }
+.pack .own .own-tick { padding-left: 8px; }
+.own.in .chosen-mark { border-color: var(--denim); background: var(--denim); color: var(--on-denim); }
 .pack-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 14px; }
 .pack-add input { min-height: 48px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--bg); }
 

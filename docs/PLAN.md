@@ -317,8 +317,8 @@ Weather is a tap in version 1 (hot, mild, cold, plus rain).
 
 Rules on the device (`src/trips.ts`), so a trip can be planned and packed offline. Pages in `src/Trips.tsx`.
 
-1. **Plan**: only the dates are needed. The owner can also say where, what the weather
-   is like, and what they will do there.
+1. **Plan**: a name and the dates are needed. The owner can also say what the weather
+   is like, and what they will do there. Deleting a trip is at the end of this page.
 2. **Days**: a day is filled in like one in the diary, with the same card, pages and
    windows. The days start empty. "Get an idea" suggests one outfit, and "Suggest
    outfits for all days" fills every day that has none. The first and last day are for
@@ -327,8 +327,10 @@ Rules on the device (`src/trips.ts`), so a trip can be planned and packed offlin
    in the bag already comes before something else, so the bag stays small. A top is
    worn once.
 4. **Packing list**: made from the outfits, each item once with its days. Other things,
-   such as a charger, are kept for the next trip.
-5. **Other dates**: an outfit keeps its date where old and new dates overlap, and its
+   such as a charger, are kept for the next trip, also when this one is deleted.
+5. **Another day**: an outfit can be moved to another day of the trip, where it joins what
+   is there.
+6. **Other dates**: an outfit keeps its date where old and new dates overlap, and its
    place in the trip otherwise. The app asks before it takes any out.
 
 Left for later: a weather forecast, and planned outfits in the diary.
