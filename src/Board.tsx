@@ -116,11 +116,11 @@ function share([l, t, w, h]: Spot, n: number, layered: boolean): Spot[] {
 }
 const LAYERS: Slot[] = ['bottom', 'piece', 'outer', 'top', 'bag', 'shoes', 'extra']
 
-export function Board({ items, fixed, onSwap, onSee, onDrop, fresh }: { items: Garment[]; fixed?: string | string[]; onSwap?: (g: Garment) => void; onSee?: (g: Garment) => void; /** Takes it off */ onDrop?: (g: Garment) => void; fresh?: string }) {
+export function Board({ items, fixed, onSwap, onSee, onDrop, fresh, on }: { items: Garment[]; /** Instead of its own colour */ on?: Ground; fixed?: string | string[]; onSwap?: (g: Garment) => void; onSee?: (g: Garment) => void; /** Takes it off */ onDrop?: (g: Garment) => void; fresh?: string }) {
   const tap = onSwap ?? onSee ?? onDrop
   const at = regions(items.map((g) => slotOf(g)!))
   return (
-    <span className="board" style={tint(items)}>
+    <span className="board" style={on ? ground(on) : tint(items)}>
       {LAYERS.flatMap((s) => {
         const region = at[s]
         if (!region) return []
@@ -165,13 +165,15 @@ const LOST_ON: Partial<Record<Colour, Ground[]>> = {
 }
 const ALL = (Object.keys(GROUNDS) as Ground[]).filter((g) => g !== 'stone')
 /** Always the same for the same things, so that an outfit is known by its colour. */
-export function groundOf(items: Garment[]): Ground {
+export function groundOf(items: Garment[], /** What lies beside it */ beside?: Ground): Ground {
   const lost = items.filter((g) => !['bag', 'extra'].includes(slotOf(g) ?? '')).flatMap((g) => LOST_ON[g.colours[0]] ?? [])
-  const good = ALL.filter((g) => !lost.includes(g))
+  const good = ALL.filter((g) => !lost.includes(g) && g !== beside)
   let n = 7
   for (const ch of items.map((g) => g.id).sort().join()) n = (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0
   return good.length ? good[((n ^ (n >>> 11)) >>> 0) % good.length] : 'stone'
 }
+/** For outfits in a row: no two next to each other on the same colour */
+export const groundsOf = (row: Garment[][]) => row.reduce<Ground[]>((done, items) => [...done, groundOf(items, done.at(-1))], [])
 /** What a single item lies on: what flatters its colour, so that the same colours meet again */
 const FLATTERS: Partial<Record<Colour, Ground>> = {
   white: 'sky', cream: 'clay', beige: 'sky', navy: 'butter', blue: 'clay', lightblue: 'clay', black: 'rose', grey: 'lilac', brown: 'sky', green: 'rose', olive: 'lilac', burgundy: 'stone', red: 'stone', yellow: 'lilac', metallic: 'sage', orange: 'sky', pink: 'sage', purple: 'butter',

@@ -1,7 +1,7 @@
 // Something the owner might buy: what they have that is like it, what it goes with, and what to do about it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { advise, makes, oftenText, type Advice, type Level } from './buying'
-import { tint } from './Board'
+import { ground, groundsOf } from './Board'
 import { askDelete } from './bin'
 import { db, liveGarments, nowMine } from './db'
 import { DetailRows } from './DetailRows'
@@ -218,12 +218,12 @@ function Outfits({ g, all, profile }: { g: Garment; all: Garment[]; profile: Pro
     // Always the same ones, so that it can be looked at again.
     return suggest([...all, g], { around: g, seed: 7, count: 5, tilt: rate, allow }).filter((o) => o.score >= 60)
   }, [g, all, profile])
-  const now = ideas[Math.min(at, ideas.length - 1)]
-  if (!now) return null
+  const grounds = useMemo(() => groundsOf(ideas.map((o) => o.items)), [ideas])
+  if (!ideas.length) return null
   return (
-    <section className="with" style={tint(now.items)} aria-label="With what you have">
+    <section className="with" style={ground(grounds[Math.min(at, ideas.length - 1)])} aria-label="With what you have">
       <h2>With what you have</h2>
-      <Reel ref={reel} ideas={ideas} at={at} onAt={setAt} />
+      <Reel ref={reel} ideas={ideas} grounds={grounds} at={at} onAt={setAt} />
     </section>
   )
 }
