@@ -4,7 +4,7 @@ import { cutOf, type Kind } from './cutout'
 import type { Garment } from './model'
 
 /** Raise this when the cutting gets better. */
-const STORE = `wardrobe-cuts-3-${__CHANNEL__}`
+const STORE = `wardrobe-cuts-4-${__CHANNEL__}`
 const addressOf = (id: string, kind: Kind) => `/cut/${id}/${kind}`
 
 export const kindOf = (g: Pick<Garment, 'category' | 'type'>): Kind =>

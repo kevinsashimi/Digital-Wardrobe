@@ -1,137 +1,191 @@
 // Takes the white ground away from a flat-lay, so that the item can lie on any colour.
 
-/**
- * Enclosed white is ground as well between the legs of trousers, however little there is, and in a handle or a belt if
- * there is a lot. Things and shoes lie in larger shadows than clothes. Trainers often have a white sole, so theirs is
- * left alone.
- */
+/** Things such as bags and glasses lie in larger shadows than clothes, and have openings that show the ground. */
 export type Kind = 'clothes' | 'legs' | 'shoes' | 'trainers' | 'bags' | 'things'
-/** Works on the pixels themselves. White that is part of the item stays. */
+
+/**
+ * Works on the pixels themselves. The ground of a flat-lay is perfectly even, and white cloth is not: it is a little
+ * darker, and has a weave. So only what is as even and as light as the ground goes, however white the item is.
+ */
 export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: Kind): void {
   const n = w * h
-  const low = new Uint8Array(n)
+  const size = Math.max(1, Math.max(w, h) / 480)
+  const raw = new Float32Array(n)
   const grey = new Uint8Array(n)
   for (let p = 0, i = 0; p < n; p++, i += 4) {
     const r = data[i]
     const g = data[i + 1]
     const b = data[i + 2]
     const least = r < g ? (r < b ? r : b) : g < b ? g : b
-    low[p] = least
+    raw[p] = least
     grey[p] = (r > g ? (r > b ? r : b) : g > b ? g : b) - least
   }
+  // Without the noise of a stored picture
+  const low = size > 1.6 ? blur(blur(raw, w, h), w, h) : blur(raw, w, h)
+  const edge: number[] = []
+  for (let x = 0; x < w; x++) edge.push(x, n - w + x)
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1)
+  const level = edge.map((p) => low[p]).sort((a, b) => a - b)[edge.length >> 1]
+  if (level < 236) return // not on a white ground
+  const even = level - 3
+
   const stack = new Int32Array(n)
-  /** What is reached from `from` by going only over what is allowed */
-  const flood = (from: number[], ok: (p: number) => boolean, into: Uint8Array) => {
+  /** What is reached from `from` by going only over what is allowed. `ok` is told where it comes from. */
+  const flood = (from: Iterable<number>, ok: (p: number, before: number) => boolean, into: Uint8Array) => {
     let top = 0
     for (const p of from)
-      if (!into[p] && ok(p)) {
+      if (!into[p] && ok(p, p)) {
         into[p] = 1
         stack[top++] = p
       }
     while (top) {
       const p = stack[--top]
       const x = p % w
-      if (x > 0 && !into[p - 1] && ok(p - 1)) (into[p - 1] = 1), (stack[top++] = p - 1)
-      if (x < w - 1 && !into[p + 1] && ok(p + 1)) (into[p + 1] = 1), (stack[top++] = p + 1)
-      if (p >= w && !into[p - w] && ok(p - w)) (into[p - w] = 1), (stack[top++] = p - w)
-      if (p < n - w && !into[p + w] && ok(p + w)) (into[p + w] = 1), (stack[top++] = p + w)
+      if (x > 0 && !into[p - 1] && ok(p - 1, p)) (into[p - 1] = 1), (stack[top++] = p - 1)
+      if (x < w - 1 && !into[p + 1] && ok(p + 1, p)) (into[p + 1] = 1), (stack[top++] = p + 1)
+      if (p >= w && !into[p - w] && ok(p - w, p)) (into[p - w] = 1), (stack[top++] = p - w)
+      if (p < n - w && !into[p + w] && ok(p + w, p)) (into[p + w] = 1), (stack[top++] = p + w)
     }
     return into
   }
-  const edge: number[] = []
-  for (let x = 0; x < w; x++) edge.push(x, n - w + x)
-  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1)
   const count = (m: Uint8Array) => {
     let sum = 0
     for (let p = 0; p < n; p++) sum += m[p]
     return sum
   }
-  const near = (p: number) => low[p] >= 246
-
-  let out = flood(edge, near, new Uint8Array(n))
-  // White stripes that reach the seam would be washed out. Then it only goes where there is room.
-  const white = new Uint8Array(n)
-  for (let p = 0; p < n; p++) white[p] = low[p] >= 246 ? 1 : 0
-  const wide = grow(shrink(white, w, h, 4), w, h, 4)
-  const roomy = flood(edge, (p) => near(p) && wide[p] === 1, new Uint8Array(n))
-  const item = n - count(roomy)
-  if (count(out) - count(roomy) > item * 0.03) out = roomy
-
-  // Glasses and chains are mostly lines. What they enclose is ground, however little it is, and light can lie on it.
-  let fine = false
-  if (kind === 'things') {
-    const solid = new Uint8Array(n)
-    for (let p = 0; p < n; p++) solid[p] = out[p] || low[p] >= 225 ? 0 : 1
-    // The glints on a thick silver chain do not make it thin.
-    fine = count(shrink(shrink(grow(solid, w, h, 2), w, h, 2), w, h, 3)) < count(solid) * 0.35
-  }
-  let [first, final] = [h, 0]
-  for (let p = 0; p < n; p++)
-    if (!out[p]) {
-      const y = Math.floor(p / w)
-      if (y < first) first = y
-      final = y
-    }
-  const above = first + (final - first) * 0.25
-  // Between two shoes lies their shadow more than white. It cannot be told from shoes that are grey themselves.
-  let greys = 0
-  for (let p = 0; p < n; p++) if (!out[p] && low[p] > 110 && low[p] < 174 && grey[p] < 9) greys++
-  const dark = greys > item * 0.15 ? 205 : 174
-  const ground = kind === 'shoes' ? (p: number) => low[p] >= dark && grey[p] < 9 : fine ? (p: number) => low[p] >= 225 && grey[p] < 9 : near
-  const enclosed: number[] = []
-  if (kind !== 'clothes') {
-    const seen = Uint8Array.from(out)
+  /** Connected parts of what is allowed and not seen yet */
+  const parts = function* (ok: (p: number) => boolean, seen: Uint8Array) {
     for (let p = 0; p < n; p++) {
-      if (seen[p] || !ground(p)) continue
+      if (seen[p] || !ok(p)) continue
       const one = [p]
       seen[p] = 1
       for (let k = 0; k < one.length; k++) {
         const q = one[k]
         const x = q % w
         for (const m of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w])
-          if (m >= 0 && m < n && !seen[m] && ground(m)) {
+          if (m >= 0 && m < n && !seen[m] && ok(m)) {
             seen[m] = 1
             one.push(m)
           }
       }
-      // In the handle of a bag, which is at the top. Further down it may be a print.
-      const handle = kind === 'bags' && one.length > n * 0.0005 && one.reduce((sum, q) => sum + Math.floor(q / w), 0) / one.length < above
-      if (handle || one.length > n * (fine ? 0.0001 : { legs: 0.0003, shoes: 0.0003, trainers: 0.012, bags: 0.012, things: 0.012, clothes: 1 }[kind])) for (const q of one) enclosed.push(q)
+      yield one
     }
   }
-  // How light the item itself is. A white shoe has white in it, and a necklace has white within it.
+
+  const small: number[][] = []
+  const out = flood(edge, (p) => low[p] >= even, new Uint8Array(n))
+  // The same ground within the item: between legs and arms, in handles and belts. A white print is small, or not even.
+  const least = n * { clothes: 0.0015, legs: 0.0003, shoes: 0.0003, trainers: 0.0006, bags: 0.0005, things: 0.0002 }[kind]
+  for (const one of parts((p) => low[p] >= even, Uint8Array.from(out))) {
+    if (one.length < least) continue
+    let sum = 0
+    for (const p of one) sum += low[p]
+    if (sum / one.length < level - 1.2) continue
+    if (one.length < n * 0.004) small.push(one)
+    for (const p of one) out[p] = 1
+  }
+  const item = n - count(out)
+  if (!item) return
+  const pair = kind === 'shoes' || kind === 'trainers'
   let sum = 0
-  let rest = 0
-  const within = new Uint8Array(n)
-  for (const p of enclosed) within[p] = 1
+  let white = 0
   for (let p = 0; p < n; p++)
-    if (!out[p] && !within[p]) {
+    if (!out[p]) {
       sum += low[p]
-      rest++
+      if (low[p] >= 226 && grey[p] < 12) white++
     }
-  const pale = sum / Math.max(1, rest) > 226
-  if (!pale) {
-    for (const p of enclosed) out[p] = 1
-    // The soft shadow under it goes as well, as far as it is one. Small things lie in larger shadows than clothes.
-    const small = kind === 'things' || kind === 'bags' || kind === 'shoes'
-    const rim: number[] = []
-    for (let p = 0; p < n; p++) if (!out[p] && ((p % w > 0 && out[p - 1]) || (p % w < w - 1 && out[p + 1]) || (p >= w && out[p - w]) || (p < n - w && out[p + w]))) rim.push(p)
-    for (const floor of kind === 'shoes' ? [174, 188, 200, 214, 228].filter((f) => f >= dark) : small ? [200, 214, 228] : [224, 234]) {
-      const more = flood(rim, (p) => grey[p] < (small ? 12 : 9) && low[p] >= floor, Uint8Array.from(out))
-      if (count(more) - count(out) >= item * (small ? 0.16 : 0.08)) continue
-      out = more
-      break
+  const pale = sum / item > 222 || (pair && white > item * 0.42)
+
+  // Between the two shoes of a pair the ground lies in their shadow.
+  if (!pale && pair)
+    for (const one of parts((p) => low[p] >= (kind === 'shoes' ? 222 : 238) && grey[p] < 10 && Math.abs((p % w) / w - 0.5) < 0.08, Uint8Array.from(out))) if (one.length > n * 0.0006) for (const p of one) out[p] = 1
+
+  // Glasses and chains are mostly lines. What is seen through them is ground with a little tint.
+  const lens = new Uint8Array(n)
+  let fine = false
+  if (kind === 'things') {
+    const solid = new Uint8Array(n)
+    for (let p = 0; p < n; p++) solid[p] = out[p] || (low[p] >= 205 && grey[p] < 14) ? 0 : 1
+    const r = Math.round(2 * size)
+    fine = count(shrink(shrink(grow(solid, w, h, r), w, h, r), w, h, Math.round(4 * size))) < count(solid) * 0.35
+    // A bright spot on a pearl is no opening.
+    if (!fine) for (const one of small) for (const p of one) out[p] = 0
+    if (fine) for (const one of parts((p) => !out[p] && low[p] >= 205 && grey[p] < 14, new Uint8Array(n))) if (one.length > n * 0.0004) for (const p of one) lens[p] = 1
+  }
+
+  // The soft shadow beside the item gets darker little by little. Cloth begins with a step.
+  if (!fine) {
+    const rim = function* () {
+      for (let p = 0; p < n; p++) if (out[p]) yield p
+    }
+    const far = { clothes: 5, legs: 5, shoes: 30, trainers: 12, bags: 22, things: 30 }[kind] * size
+    const near = grow(out, w, h, Math.round(far))
+    const wider = grow(out, w, h, Math.round(40 * size))
+    const most = item * { clothes: 0.03, legs: 0.03, shoes: 0.2, trainers: 0.08, bags: 0.12, things: 0.2 }[kind]
+    /** Takes away what gets darker by no more than `step`, down to `dark`, unless that is too much */
+    const fade = (step: number, dark: number, limit: number, within: Uint8Array, colour = kind === 'things' || kind === 'trainers' ? 200 : 255) => {
+      const more = new Uint8Array(n)
+      flood(rim(), (p, before) => p === before || (within[p] === 1 && grey[p] < 10 && low[p] >= dark && (out[p] === 1 || low[before] - low[p] <= step)), more)
+      let gone = 0
+      let left = 0
+      let rest = 0
+      for (let p = 0; p < n; p++)
+        if (!out[p]) {
+          if (more[p]) gone++
+          else (left += low[p]), rest++
+        }
+      if (gone > limit || left > colour * rest) return false
+      out.set(more)
+      return true
+    }
+    // Beside a white item its shadow cannot be told from the item, so there it stays.
+    if (!pale) {
+      const s = 5 / size
+      const darkest = kind === 'shoes' ? 175 : 120
+      // A thin thing such as a ring has more shadow than it is large. That much may go only where it is light.
+      const done =
+        fade(s, darkest, most, near) ||
+        ((kind === 'things' || kind === 'bags') && fade(s, 200, item * 0.9, near, 185)) ||
+        (kind === 'shoes' && (fade(s, 190, item * 0.3, near) || fade(s, 215, item * 0.3, near))) ||
+        fade(s * 0.7, darkest, most, near) ||
+        fade(s * 0.44, darkest, most, near) ||
+        fade(s * 0.24, darkest, most, near)
+      // Between sleeves and body, or two shoes, it is deeper, but it always begins softly.
+      if (done) fade(s * 0.4, 222, most, wider) || fade(s * 0.24, 222, most, wider)
+    }
+    // What is left of it is a thin light line along darker cloth. A white collar or sole is wider than that, and a stripe goes on inwards.
+    if (!pale) {
+      const light = new Uint8Array(n)
+      for (let p = 0; p < n; p++) light[p] = !out[p] && low[p] >= 212 && grey[p] < 14 ? 1 : 0
+      const r = Math.max(2, Math.round((size > 1.6 ? 1.4 : 2.6) * size))
+      const wide = grow(shrink(light, w, h, r), w, h, r + 1)
+      const reach = grow(out, w, h, 2 * r + 2)
+      const rimmed = grow(out, w, h, Math.round(4 * size))
+      const deep = new Uint8Array(n)
+      for (let p = 0; p < n; p++) deep[p] = light[p] && !rimmed[p] ? 1 : 0
+      for (const one of parts((p) => deep[p] === 1, new Uint8Array(n))) if (one.length < 50 * size * size) for (const p of one) deep[p] = 0
+      const inwards = grow(deep, w, h, Math.round(4 * size) + 1)
+      out.set(flood(rim(), (p, before) => p === before || (light[p] === 1 && !wide[p] && !inwards[p] && reach[p] === 1), new Uint8Array(n)))
     }
   }
+
+  // Specks that are left over
+  if (!fine) for (const one of parts((p) => !out[p], new Uint8Array(n))) if (one.length < n * 0.0004) for (const p of one) out[p] = 1
 
   // A soft edge, without the white that shines through it
   const inside = new Float32Array(n)
   for (let p = 0; p < n; p++) inside[p] = 1 - out[p]
-  const a = blur(blur(inside, w, h), w, h)
+  const a = size > 1.6 ? blur(blur(blur(inside, w, h), w, h), w, h) : blur(blur(inside, w, h), w, h)
   for (let p = 0, i = 0; p < n; p++, i += 4) {
+    if (lens[p]) {
+      // Glass: nothing but its tint
+      data[i] = data[i + 1] = data[i + 2] = 0
+      data[i + 3] = Math.min(60, Math.max(0, level - low[p]))
+      continue
+    }
     let alpha = out[p] ? 0 : Math.min(1, Math.max(0, pale ? (a[p] - 0.35) * 1.8 : (a[p] - 0.5) * 2.4))
     // A line of one or two dots is all edge. There the colour tells how much of the dot it covers.
-    if (fine && !out[p]) alpha = a[p] < 0.999 ? Math.min(1, Math.max(0, (240 - low[p]) / 80)) : 1
+    if (fine && !out[p]) alpha = Math.min(1, Math.max(a[p] < 0.999 ? 0 : alpha, (246 - raw[p]) / 90))
     if (!pale && alpha > 0 && a[p] < 0.999) {
       const f = Math.max(0.3, alpha)
       for (let k = 0; k < 3; k++) data[i + k] = (data[i + k] - (1 - f) * 255) / f

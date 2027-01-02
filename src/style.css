@@ -1187,7 +1187,7 @@ main:has(> .page-add) { padding-bottom: calc(110px + var(--nav-low) + env(safe-a
 .wishes b { display: block; font: 500 23px/1.1 var(--title); overflow-wrap: anywhere; }
 .wishes em { display: inline-block; margin-top: 9px; padding: 4px 12px; border-radius: 14px; background: var(--tile); font-size: 14px; font-style: normal; font-weight: 650; }
 .wishes small { display: block; margin-top: 6px; font-size: 15px; line-height: 1.35; color: var(--mute); }
-.wishes .spin { margin-top: 10px; }
+.wishes .spin { display: block; margin-top: 10px; }
 
 /* --- Windows from below ------------------------------------------------------------------------------ */
 .sheet p { color: var(--mute); }
