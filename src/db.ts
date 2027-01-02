@@ -59,6 +59,12 @@ export interface Batch {
   whole?: NewPhoto
   /** A further photo of this item shows other things too. Those the owner has are offered where it is edited. */
   also?: { id: string; full: string }
+  /** A new photo of several things that waits for the owner, by the id it has in the wardrobe. It is compared once more. */
+  again?: string
+  /** The owner is waiting for it */
+  asked?: true
+  /** Everything from before this time was compared */
+  since?: number
   /** Why the AI could not do it. Nothing goes on until the owner says so. */
   note: string | null
 }
@@ -821,6 +827,20 @@ export async function addFound(id: string, chosen: Chosen[], outfit?: { name: st
   }
   await inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, db.outfits, work)), 20_000, 'saving')
   return ids
+}
+
+/** Which things in a new photo belong together, as the owner has sorted them */
+export const regroup = (id: string, on: (number | null)[]) =>
+  change(id, (g) => {
+    if (g.found) g.found.items = g.found.items.map(({ on: _, ...i }, n) => ({ ...i, ...(on[n] !== null && { on: on[n]! }) }))
+  })
+/** A new photo is no longer waiting: its things go on without it. Answers with its small picture, which stays. Part of a larger piece of work. */
+export async function takeApart(g: Garment): Promise<string> {
+  const { thumb } = g.pictures[0]
+  await db.images.bulkDelete([...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]).filter((i) => i !== thumb))
+  const now = Date.now()
+  await db.garments.put({ ...empty(g.id, g.created, []), updated: now, deleted: now })
+  return thumb
 }
 
 /** What the owner has. Everything but the wishlist works with these. */

@@ -4,7 +4,7 @@ import { ask } from './ask'
 import { db, liveGarments, type Batch } from './db'
 import { best } from './Board'
 import { hasAi, useDevice } from './device'
-import { askAgain, canJoin, confirmMatch, countOf, createItems, deleteBatch, joinMatches, leaveOut, matchByHand, setOwn, splitMatch, takeBack, useHoldup } from './matching'
+import { askAgain, canJoin, confirmMatch, countOf, createItems, deleteBatch, joinMatches, leaveOut, matchByHand, nothingIn, setOwn, splitMatch, takeBack, useHoldup } from './matching'
 import { title, type Garment } from './model'
 import { likeness, type Match } from './pairs'
 import { back, go, goInstead } from './router'
@@ -26,7 +26,14 @@ export function MatchScreen({ id, view }: { id: string; view?: string }) {
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [b?.state])
-  if (b === undefined) return <Waiting title="Match photos" onBack={leave} />
+  // Nothing in a waiting photo was recognised: back to its page, which says so.
+  const waiting = useRef<string>(undefined)
+  if (b?.again) waiting.current = b.again
+  const nothing = b === null && !!waiting.current && nothingIn(waiting.current)
+  useEffect(() => {
+    if (nothing) back(`found/${waiting.current}`)
+  }, [nothing])
+  if (b === undefined || nothing) return <Waiting title="Match photos" onBack={leave} />
   if (!b)
     return (
       <>
@@ -68,7 +75,7 @@ function Looking({ b, leave }: { b: Batch; leave: () => void }) {
                 Adding photo <b>{Math.min(b.photos.length + 1, b.expected)}</b> of <b>{b.expected}</b>
               </>
             ) : b.note ? (
-              <b>The photos could not be compared.</b>
+              <b>{one ? 'The photo could not be compared.' : 'The photos could not be compared.'}</b>
             ) : holdup ? (
               <b>Waiting</b>
             ) : finding ? (
@@ -96,16 +103,18 @@ function Looking({ b, leave }: { b: Batch; leave: () => void }) {
             {b.note ?? (adding ? null : holdup) ?? (one ? 'The app finds each item, and whether you have it already.' : 'The app finds each item, and then the photos that show the same one, such as its front and back. You check the result before anything is created.')}
           </p>
           {problem && <p className="problem">{problem}</p>}
-          {!adding && !b.single && (
+          {!adding && !b.single && !(b.again && !b.note) && (
             <div className="row">
               {b.note && (
                 <button className="btn main" onClick={() => askAgain(b.id)}>
                   Try again
                 </button>
               )}
-              <button className="btn" onClick={() => matchByHand(b.id)}>
-                {owning ? 'Skip this' : 'Match them yourself'}
-              </button>
+              {!b.again && (
+                <button className="btn" onClick={() => matchByHand(b.id)}>
+                  {owning ? 'Skip this' : 'Match them yourself'}
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -114,7 +123,7 @@ function Looking({ b, leave }: { b: Batch; leave: () => void }) {
             <Photo key={p.full} thumb id={p.thumb} alt="" />
           ))}
         </div>
-        {!adding && (
+        {!adding && !b.again && (
           <button className="btn danger" onClick={() => removeUpload(b, leave)}>
             {one ? 'Delete photo' : 'Delete photos'}
           </button>
@@ -141,6 +150,9 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
   useEffect(() => {
     if (fresh !== null) main.current?.querySelector('.fresh')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [fresh, b.matches])
+
+  // Without the wardrobe, what is owned would show up among the new things for a moment.
+  if (!all) return <Waiting title="Match photos" onBack={leave} />
 
   const kept = b.matches.filter((m) => !m.out)
   const left = b.matches.length - kept.length
@@ -251,7 +263,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
       <div className="match-foot">
         <button
           className="btn main"
-          disabled={!!unsure.length || !kept.length || !all || busy}
+          disabled={!!unsure.length || !kept.length || busy}
           onClick={async () => {
             setBusy(true)
             try {

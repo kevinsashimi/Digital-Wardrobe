@@ -1980,7 +1980,116 @@ const checks = [
     pc.off = true
     await choose(page, 'My items', sample('mirror-outfit'))
     await page.getByText('New Photo', { exact: true }).nth(2).waitFor()
-    assert.equal((await all())[2].length, 0)
+    assert.equal((await all())[2].filter((b) => !b.again).length, 0)
+  }],
+  ['AI by PC: a waiting photo is compared with the wardrobe again when the owner asks', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const thing = (name, category, type, colour, box) => ({ name, category, type, colour, pattern: 'plain', box, on: null })
+    const found = { worn: false, occasions: [], items: [thing('Green Shirt', 'tops', 'shirt', 'green', [10, 4, 90, 50]), thing('Beige Trousers', 'bottoms', 'chinos', 'beige', [20, 55, 50, 96]), thing('Brown Belt', 'accessories', 'belt', 'brown', [60, 60, 90, 90])] }
+    Object.assign(pc, { things: () => found, finish: true })
+    const all = async () => stored(page, 'garments', 'images', 'batches')
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).click()
+    const again = button(page, 'Compare with wardrobe again')
+    await again.waitFor()
+    await shot(page, 'again-button')
+    const before = (await all())[1]
+    assert.equal(pc.sheets.length, 1, 'it was compared when it was added, and not again by itself')
+    // What the owner has combined stays so.
+    await button(page, 'Combine items').click()
+    assert.equal(await again.count(), 0)
+    for (const n of [1, 2]) await page.locator('.founds button').nth(n).click()
+    await button(page, 'Combine 2').click()
+    await again.click()
+    await page.getByText('None of these are in your wardrobe yet.').waitFor()
+    await shot(page, 'again-none')
+    assert.equal(await page.locator('.founds li').count(), 2)
+    assert.deepEqual([(await all())[1], (await all())[2].length], [before, 0], 'nothing is left of it')
+    // The PC cannot say: that is not the same as nothing.
+    pc.worn = 'nonsense'
+    await again.click()
+    await page.getByText('The photo could not be compared.').waitFor()
+    pc.worn = [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: null, sure: true, also: [] }]
+    pc.hold = 'worn'
+    await button(page, 'Try again').click()
+    await page.getByText('Comparing 2 items with your wardrobe').waitFor()
+    await shot(page, 'again-looking')
+    pc.hold = null
+    await page.getByText('1 photo, 2 items').waitFor()
+    await page.getByRole('region', { name: 'You have this already' }).or(page.getByRole('region', { name: 'You have these already' })).getByRole('group', { name: 'Batik Shirt' }).waitFor()
+    await button(page, 'Add photo, create 1 item').click()
+    await page.locator('.grid').waitFor()
+    for (let i = 0; i < 100 && (await all())[0].some((g) => g.pictures.some((p) => p.job)); i++) await wait(100)
+    const [garments, images, batches] = await all()
+    assert.deepEqual([garments.filter((g) => !g.deleted).length, batches.length], [6, 0])
+    assert(garments.find((g) => g.id === 'c0').pictures.some((p) => p.only === 'Green Shirt'))
+    assert(garments.some((g) => g.pictures.some((p) => /^Beige Trousers .*Brown Belt/.test(p.only))), 'what was combined is one item')
+    assert.equal(images, 2 * garments.flatMap((g) => [...g.pictures, ...g.pending]).length, 'no picture is left over')
+  }],
+  ['AI by PC: a waiting photo is compared again by itself once items were added, but not while it is open', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const thing = (name, category, type, colour, box) => ({ name, category, type, colour, pattern: 'plain', box, on: null })
+    const pair = { worn: false, occasions: [], items: [thing('Navy Running Tee', 'tops', 'tshirt', 'navy', [10, 4, 90, 50]), thing('Red Shorts', 'bottoms', 'shorts', 'red', [20, 55, 80, 96])] }
+    Object.assign(pc, { things: () => pair, finish: true, hold: 'photo' })
+    const several = page.getByRole('button', { name: /show(s)? several items/ })
+    // The front of both, and then the back of both, before anything was added
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).waitFor({ timeout: 20000 })
+    await choose(page, 'My items', sample('accessories-table'))
+    await page.getByRole('button', { name: '2 photos show several items' }).waitFor({ timeout: 20000 })
+    assert.equal(pc.sheets.length, 2)
+    const waiting = async () => (await stored(page, 'garments'))[0].filter((g) => g.found && !g.deleted).sort((a, b) => a.created - b.created).map((g) => g.id)
+    const [front, rear] = await waiting()
+    pc.worn = [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: 'A', sure: true, also: [] }]
+    await page.goto(`${url}#/found/${front}`)
+    await button(page, 'Add 2 items').click()
+    await page.getByRole('button', { name: /1 photo to match/ }).waitFor({ timeout: 20000 })
+    assert.equal(await several.count(), 0)
+    assert.equal(pc.sheets.length, 3)
+    await page.waitForFunction(() => document.querySelector('.faces img')?.naturalWidth)
+    await shot(page, 'again-itself')
+    await page.getByRole('button', { name: /1 photo to match/ }).click()
+    const mine = page.getByRole('region', { name: 'You have these already' })
+    await mine.getByRole('group', { name: 'Navy Running Tee' }).waitFor()
+    await mine.getByRole('group', { name: 'Red Shorts' }).waitFor()
+    await button(page, 'Add photo to 2 items').click()
+    await page.locator('.grid').waitFor()
+    const [garments, batches] = await stored(page, 'garments', 'batches')
+    assert.deepEqual([garments.filter((g) => !g.deleted).length, batches.length, garments.find((g) => g.id === rear).pictures.length], [7, 0, 0])
+
+    // A photo that is open stays as it is until the owner leaves it.
+    pc.worn = null
+    await choose(page, 'My items', sample('fitting-room'))
+    await several.click({ timeout: 20000 })
+    await page.getByText('Tap what you want to add.').waitFor()
+    const asked = pc.sheets.length
+    pc.worn = [{ n: 1, is: 'A', sure: true, also: [] }]
+    await page.evaluate(async () => {
+      const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
+      const db = await new Promise((r) => (indexedDB.open(name).onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction('garments', 'readwrite')
+      const store = t.objectStore('garments')
+      store.get('c0').onsuccess = (e) => store.put({ ...e.target.result, id: 'late', name: 'Late Tee', type: 'tshirt', colours: ['navy'], created: Date.now(), updated: Date.now() })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    })
+    await wait(2500)
+    assert.equal(pc.sheets.length, asked)
+    assert.equal(await page.getByText('Tap what you want to add.').count(), 1)
+    pc.hold = null
+    await button(page, 'Back').click()
+    await page.getByRole('button', { name: /1 photo to match/ }).waitFor({ timeout: 20000 })
+    assert.equal(pc.sheets.length, asked + 1)
   }],
   ['AI by PC: several photos at once know what is owned, and the other half of a pair stays with it', async (box) => {
     const pc = await standInPc(box)

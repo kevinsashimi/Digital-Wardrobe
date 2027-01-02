@@ -126,6 +126,9 @@ const moved = () => {
 addEventListener('popstate', moved)
 addEventListener('hashchange', moved)
 
+/** Hears of every change of page. Answers with how to stop. */
+export const onMove = subscribe
+
 export const useRoute = () => useSyncExternalStore(subscribe, () => shown).split('/')
 
 /** The screen that led to this one */

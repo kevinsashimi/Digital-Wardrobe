@@ -7,7 +7,9 @@ import { alike } from './buying'
 import { addFound, allAsOne, db, deleteGarment, insteadOf, liveGarments, liveOutfits, whereUsed } from './db'
 import { told } from './found'
 import { cutOut } from './images'
+import { hasAi, useDevice } from './device'
 import { MOST, inOrder, newName } from './match'
+import { compareAgain, forgetNothing, nothingIn } from './matching'
 import { piecesOf } from './pieces'
 import { type Found, type FoundItem, type Garment, severalIn, title, together } from './model'
 import { back, behind, go } from './router'
@@ -99,6 +101,10 @@ const mainFirst = (items: FoundItem[]) => (a: number, b: number) => {
 
 function Choose({ id, found, again, wish, all, photo, leave, home, combining, saved }: { id: string; /** What it was saved as, when all of it became one item */ saved?: string; found: Found; again: boolean; wish: boolean; all: Garment[]; photo: Ready; leave: () => void; home: () => void; combining: boolean }) {
   const outfits = useStored(liveOutfits)
+  const ai = hasAi(useDevice())
+  /** It was just compared once more, in vain */
+  const [nothing] = useState(() => nothingIn(id))
+  useEffect(() => forgetNothing, [])
   const things = useMemo(() => found.items.map((i, n) => asItem(id, n, i)), [id, found])
   /** For each thing what it belongs to, if anything. The others are items, alone or with what belongs to them. */
   const [on, setOn] = useState(() => found.items.map((i) => i.on ?? null))
@@ -189,6 +195,19 @@ function Choose({ id, found, again, wish, all, photo, leave, home, combining, sa
     await deleteGarment(id)
   }
 
+  // What is worn can become an outfit, together with what is owned, so that stays here.
+  const comparable = ai && !again && !wish && !found.worn && !combining && all.some((g) => g.id !== id && !g.found)
+  async function compare() {
+    setBusy(true)
+    try {
+      const where = await compareAgain(id, true, on)
+      if (where) return go(`match/${where}`)
+    } catch (e) {
+      ask({ title: 'The photo could not be compared', text: explain(e), yes: 'OK', only: true })
+    }
+    setBusy(false)
+  }
+
   const items = `${count} ${count === 1 ? 'item' : 'items'}`
   return (
     <>
@@ -211,6 +230,19 @@ function Choose({ id, found, again, wish, all, photo, leave, home, combining, sa
           ))}
         </div>
         <div>
+          {comparable && (
+            <div className="compare-again">
+              {nothing && (
+                <p className="notice" role="status">
+                  None of these are in your wardrobe yet.
+                </p>
+              )}
+              <button className="btn" disabled={busy} onClick={compare}>
+                Compare with wardrobe again
+              </button>
+              <p className="saved">For items you added after this photo.</p>
+            </div>
+          )}
           <div className="found-head">
             <p>{combining ? 'Tap what belongs together.' : 'Tap what you want to add.'}</p>
             {!again && !combining && (

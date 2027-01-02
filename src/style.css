@@ -1032,6 +1032,10 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
 .marked i { position: absolute; z-index: 1001; margin: 7px; pointer-events: none; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #fff; color: #14213a; font: 650 14px/1 'Instrument Sans Variable', system-ui, sans-serif; box-shadow: 0 1px 4px #0006; }
 .marked i.on { background: #23457c; color: #fff; }
 .marked i.beside { margin: -15px; }
+.compare-again { padding: 2px 0 8px; }
+.compare-again .btn { width: 100%; }
+.compare-again .notice { margin-bottom: 12px; font-weight: 550; }
+.compare-again .saved { margin-top: 7px; }
 .founds li + li { border-top: 1px solid var(--line); }
 .founds button, .asfit > button { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 72px; padding: 8px 0; text-align: left; }
 .founds em { flex: none; width: 20px; font-style: normal; font-weight: 600; color: var(--mute); }
