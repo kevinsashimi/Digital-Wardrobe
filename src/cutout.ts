@@ -96,9 +96,17 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
     }
   const pale = sum / item > 222 || (pair && white > item * 0.42)
 
-  // Between the two shoes of a pair the ground lies in their shadow.
-  if (!pale && pair)
-    for (const one of parts((p) => low[p] >= (kind === 'shoes' ? 222 : 238) && grey[p] < 10 && Math.abs((p % w) / w - 0.5) < 0.08, Uint8Array.from(out))) if (one.length > n * 0.0006) for (const p of one) out[p] = 1
+  // Between the two shoes of a pair the ground lies in their shadow: a tall gap, with a shoe on either side.
+  if (!pale && pair) {
+    const middle = (p: number) => Math.abs((p % w) / w - 0.5) < 0.08
+    for (const one of parts((p) => low[p] >= (kind === 'shoes' ? 222 : 238) && grey[p] < 10 && middle(p), Uint8Array.from(out))) {
+      if (one.length < n * 0.0006) continue
+      const rows = new Set(one.map((p) => (p / w) | 0)).size
+      const cols = new Set(one.map((p) => p % w)).size
+      const open = new Set(one.filter((p) => !middle(p - 1) || !middle(p + 1)).map((p) => (p / w) | 0)).size
+      if (rows > cols * 1.5 && open < rows * 0.3) for (const p of one) out[p] = 1
+    }
+  }
 
   // Glasses and chains are mostly lines. What is seen through them is ground with a little tint.
   const lens = new Uint8Array(n)
@@ -109,7 +117,16 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
     const r = Math.round(2 * size)
     fine = count(shrink(shrink(grow(solid, w, h, r), w, h, r), w, h, Math.round(4 * size))) < count(solid) * 0.35
     // A bright spot on a pearl is no opening.
-    if (!fine) for (const one of small) for (const p of one) out[p] = 0
+    if (!fine)
+      for (const one of small) {
+        const spot = new Uint8Array(n)
+        for (const p of one) spot[p] = 1
+        const round = grow(spot, w, h, Math.round(4 * size))
+        let light = 0
+        let all = 0
+        for (let p = 0; p < n; p++) if (round[p] && !spot[p]) (light += low[p]), all++
+        if (light > 205 * all) for (const p of one) out[p] = 0
+      }
     if (fine) for (const one of parts((p) => !out[p] && low[p] >= 205 && grey[p] < 14, new Uint8Array(n))) if (one.length > n * 0.0004) for (const p of one) lens[p] = 1
   }
 
@@ -141,17 +158,17 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
     // Beside a white item its shadow cannot be told from the item, so there it stays.
     if (!pale) {
       const s = 5 / size
-      const darkest = kind === 'shoes' ? 175 : 120
+      const darkest = kind === 'shoes' ? 175 : kind === 'things' ? 190 : 120
       // A thin thing such as a ring has more shadow than it is large. That much may go only where it is light.
       const done =
         fade(s, darkest, most, near) ||
-        ((kind === 'things' || kind === 'bags') && fade(s, 200, item * 0.9, near, 185)) ||
+        (kind === 'things' && fade(s, 200, item * 0.9, near, 185)) ||
         (kind === 'shoes' && (fade(s, 190, item * 0.3, near) || fade(s, 215, item * 0.3, near))) ||
         fade(s * 0.7, darkest, most, near) ||
         fade(s * 0.44, darkest, most, near) ||
         fade(s * 0.24, darkest, most, near)
-      // Between sleeves and body, or two shoes, it is deeper, but it always begins softly.
-      if (done) fade(s * 0.4, 222, most, wider) || fade(s * 0.24, 222, most, wider)
+      // Beside shoes it is deeper, but it always begins softly.
+      if (done && pair) fade(s * 0.4, 222, most, wider) || fade(s * 0.24, 222, most, wider)
     }
     // What is left of it is a thin light line along darker cloth. A white collar or sole is wider than that, and a stripe goes on inwards.
     if (!pale) {
