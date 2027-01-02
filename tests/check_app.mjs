@@ -1407,13 +1407,15 @@ try {
     assert(await button('Choose your dates').isDisabled())
     await button('Month after').click()
     await button('Month before').click()
-    assert(await button('Month before').isDisabled())
     const when0 = page.getByRole('region', { name: 'When?' })
     await swipe(page, page.locator('.span-days').first(), -220)
     await when0.getByRole('heading', { name: 'February 2027' }).waitFor()
     assert.equal(await page.locator('.span-days [aria-pressed=true]').count(), 0)
     await swipe(page, page.locator('.span-days').first(), 220)
-    await swipe(page, page.locator('.span-days').first(), 220) // no further back than this month
+    await swipe(page, page.locator('.span-days').first(), 220)
+    await when0.getByRole('heading', { name: 'December 2026' }).waitFor()
+    assert.equal(await page.locator('.span-days button:not(:disabled)').count(), 0, 'no trip in the past')
+    await swipe(page, page.locator('.span-days').first(), -220)
     await when0.getByRole('heading', { name: 'January 2027' }).waitFor()
     await date('Sunday 10 January').click()
     assert(await button('Choose your dates').isDisabled())
@@ -1556,7 +1558,9 @@ try {
     await page.locator('.day-date').getByText('Saturday 9 January').waitFor()
     await button('Change date').click()
     assert.equal(await when.locator('.dates button:not(:disabled)').count(), 5)
-    assert(await on('Month before').isDisabled() && (await on('Month after').isDisabled()))
+    await on('Month after').click()
+    assert.equal(await when.locator('.dates button:not(:disabled)').count(), 0, 'only the days of the trip')
+    await on('Month before').click()
     await on('Monday 11 January, something planned').waitFor()
     await on('Saturday 9 January, something planned').waitFor() // the other outfit of that day
     await pic('date')
@@ -1848,7 +1852,20 @@ try {
     await day('Tuesday 1 December').waitFor()
     assert.equal(await day('Monday 30 November').count(), 1, 'and the day before it')
 
-    // With a finger: left for what comes next, right for what was before, never past this month, and no day is chosen by it
+    // The arrows and the search stand over the last three columns, and with more room the arrows end with the calendar.
+    for (const width of [360, 390, 1180]) {
+      await page.setViewportSize({ width, height: 844 })
+      const at = await page.evaluate(() => {
+        const mid = (e) => { const b = e.getBoundingClientRect(); return [(b.left + b.right) / 2, b.right] }
+        return { columns: [...document.querySelectorAll('.cal > span')].map(mid), icons: [...document.querySelectorAll('.mon .icon')].map(mid), title: document.querySelector('.month-name').getBoundingClientRect().right }
+      })
+      if (width < 760) at.icons.forEach(([x], i) => assert(Math.abs(x - at.columns[i + 4][0]) < 1.5, `${width}: ${JSON.stringify(at)}`))
+      else assert(Math.abs(at.icons[1][1] - at.columns[6][1]) < 12, JSON.stringify(at))
+      assert(at.title <= at.icons[0][0] - 12, `${width}: the name ends before the arrows`)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+
+    // With a finger: left for what comes next, right for what was before, and no day is chosen by it
     const cal = page.locator('.cal').first()
     const head = (name) => page.getByRole('heading', { name }).waitFor()
     const chosenDay = await page.locator('.that h2').innerText()
@@ -1856,7 +1873,11 @@ try {
     await head('November 2026')
     await swipe(page, cal, -220)
     await head('December 2026')
+    // What has not come yet can be looked at, and no more
     await swipe(page, cal, -220)
+    await head('January 2027')
+    assert(await day('Saturday 2 January').isDisabled())
+    await swipe(page, cal, 220)
     await head('December 2026')
     await swipe(page, cal, 60, { slow: true })
     await head('December 2026')
@@ -1866,7 +1887,7 @@ try {
     await page.evaluate(() => scrollTo(0, 0))
     const release = await swipe(page, cal, 150, { slow: true, hold: true })
     assert.equal(await page.locator('.page-before .cal').count(), 1, 'the month before is beside it')
-    assert.equal(await page.locator('.page-after').count(), 0)
+    assert.equal(await page.locator('.page-after .cal').count(), 1)
     await release()
     await head('November 2026')
     assert.equal(await page.locator('.page-before, .page-after').count(), 0)
@@ -1992,7 +2013,9 @@ try {
     await button('December 2026').click()
     await page.locator('.months').getByRole('button', { name: 'November 2026, 1 day' }).waitFor()
     assert.equal(await page.getByText('2 days').count(), 1, 'counts days')
-    assert(await button('Year after').isDisabled())
+    await button('Year after').click()
+    await page.locator('.months').getByRole('button', { name: 'March 2027' }).waitFor()
+    await button('Year before').click()
     await button('Year before').click()
     await page.locator('.months').getByRole('button', { name: 'June 2025' }).click()
     await page.getByRole('heading', { name: 'June 2025' }).waitFor()

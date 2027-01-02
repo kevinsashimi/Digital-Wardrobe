@@ -139,13 +139,13 @@ function Days({ q: { id, day, trip }, answer }: NonNullable<typeof open>) {
         <h2>{title}</h2>
         <div className="month">
           <h3>{monthName(month)}</h3>
-          <Arrow label="Month before" disabled={!!trip && month <= monthOf(trip.from)} onClick={() => setMonth(nextMonth(month, -1))} />
-          <Arrow next label="Month after" disabled={month >= monthOf(trip ? trip.to : today)} onClick={() => setMonth(nextMonth(month, 1))} />
+          <Arrow label="Month before" onClick={() => setMonth(nextMonth(month, -1))} />
+          <Arrow next label="Month after" onClick={() => setMonth(nextMonth(month, 1))} />
         </div>
         <Turning
           name={(by) => nextMonth(month, by)}
-          before={!trip || month > monthOf(trip.from)}
-          after={month < monthOf(trip ? trip.to : today)}
+          before
+          after
           onTurn={(by) => setMonth(nextMonth(month, by))}
           page={(by) => (
             <div className="dates">

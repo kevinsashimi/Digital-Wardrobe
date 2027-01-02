@@ -509,12 +509,22 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .month h3 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
 .icon:disabled { opacity: .3; }
 .mon { min-height: 76px; }
-.mon h1 { font-size: 43px; line-height: 1.1; overflow: visible; }
+.mon h1 { font-size: 43px; line-height: 48px; overflow: visible; }
 .mon h1.long { font-size: 35px; }
 .mon { gap: 0; }
 .mon .test { margin-right: 10px; }
 .mon-when { flex: 1 1 auto; display: flex; align-items: center; }
 .mon-when + .space { flex: 0; }
+/* On a phone the arrows and the search stand over the last three columns, each as wide as one of them. */
+@media (max-width: 759px) {
+  .mon:has(.mon-when) { --column: calc((100vw - var(--rail) - 2 * var(--side) + 11px) / 7); }
+  .mon .mon-when .icon, .mon .mon-when .icon:last-child, .mon .mon-when ~ .icon:last-child { width: var(--column); margin: 0; }
+  .mon .mon-when ~ .icon:last-child { margin-right: -5.5px; }
+  .mon .mon-when h1 { font-size: 36px; }
+  .mon .mon-when h1.long { font-size: 29px; }
+  .mon .mon-when .month-name small { margin-left: 7px; font-size: 15px; }
+  .mon .mon-when .month-name svg { margin-left: 1px; }
+}
 .mon .icon { width: 42px; margin: 0; }
 .mon .icon:last-child { margin-right: -10px; }
 .month-name { display: flex; align-items: baseline; min-height: 48px; font: inherit; letter-spacing: inherit; }

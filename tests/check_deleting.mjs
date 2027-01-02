@@ -122,6 +122,7 @@ const checks = [
     await question(page).getByRole('button', { name: 'Delete' }).click()
     await page.getByText('2 items deleted').waitFor()
     await title(page, 'Wardrobe')
+    await page.getByText('3 items', { exact: true }).waitFor() // the list follows at once, but not in the same instant
     await shot(page, 'select-undo')
     assert.deepEqual(await names(page), ['Navy Tee', 'Beige Chinos', 'Brown Loafers'])
     assert.equal((await stored(page, 'images'))[0].length, 28, 'their pictures are still there')

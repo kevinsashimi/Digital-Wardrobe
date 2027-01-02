@@ -207,12 +207,12 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
           <h2>When?</h2>
           <div className="month">
             <h3>{monthName(month)}</h3>
-            <Arrow label="Month before" disabled={month <= monthOf(first)} onClick={() => setMonth(nextMonth(month, -1))} />
+            <Arrow label="Month before" onClick={() => setMonth(nextMonth(month, -1))} />
             <Arrow next label="Month after" onClick={() => setMonth(nextMonth(month, 1))} />
           </div>
           <Turning
             name={(by) => nextMonth(month, by)}
-            before={month > monthOf(first)}
+            before
             after
             onTurn={(by) => setMonth(nextMonth(month, by))}
             page={(by) => (
