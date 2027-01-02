@@ -141,8 +141,24 @@ export function notWornLately(g: Garment, h: History, days: number): boolean {
 }
 export const wornMost = (all: Garment[], h: History, count = 8) =>
   all.filter((g) => h.item(g.id).count > 1).sort((a, b) => h.item(b.id).count - h.item(a.id).count || title(a).localeCompare(title(b))).slice(0, count)
-/** Those not worn for longest first, and those never worn before them */
-export const longAgo = (all: Garment[], h: History, count = 12) =>
-  all.filter((g) => notWornLately(g, h, whileFor(all))).sort((a, b) => (h.item(a.id).last ?? '').localeCompare(h.item(b.id).last ?? '')).slice(0, count)
+/**
+ * Those not worn for longest first, but one of each kind in turn: a top, then shoes, then a bag, and not ten T-shirts
+ * in a row. Those never worn are all the same in this, so every day begins with others.
+ */
+export function longAgo(all: Garment[], h: History, count = 12): Garment[] {
+  const days = whileFor(all)
+  const last = (g: Garment) => h.item(g.id).last ?? ''
+  const luck = (g: Garment) => {
+    const n = [...`${h.today}${g.id}`].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261)
+    return Math.imul(n ^ (n >>> 15), 0x2c1b3c6d) >>> 0
+  }
+  const order = (a: Garment, b: Garment) => last(a).localeCompare(last(b)) || luck(a) - luck(b)
+  const kinds = new Map<string, Garment[]>()
+  for (const g of all.filter((g) => notWornLately(g, h, days)).sort(order)) kinds.set(slotOf(g)!, [...(kinds.get(slotOf(g)!) ?? []), g])
+  const turns = [...kinds.values()]
+  return Array.from({ length: Math.max(0, ...turns.map((k) => k.length)) }, (_, n) => turns.flatMap((k) => k[n] ?? []).sort(order))
+    .flat()
+    .slice(0, count)
+}
 /** How many of the items were worn in the last 30 days */
 export const inMonth = (all: Garment[], h: History) => all.filter((g) => (([last]) => last && daysBetween(last, h.today) < 30)([h.item(g.id).last])).length

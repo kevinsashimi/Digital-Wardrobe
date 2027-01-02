@@ -88,7 +88,7 @@ export function DuplicatesScreen() {
       <Bar title="Duplicates" onBack={leave} />
       <main className="shared">
         {found.length ? (
-          <p>Tap an item to look at it. If it is a duplicate, you can delete it in Edit.</p>
+          <p>Tap an item to look at it. If it is a duplicate, you can delete it on its page.</p>
         ) : (
           <p>{hidden.length ? 'No other duplicates found.' : 'No duplicates found.'}</p>
         )}

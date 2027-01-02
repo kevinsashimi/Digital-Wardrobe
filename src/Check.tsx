@@ -4,6 +4,7 @@ import { advise, makes, oftenText, type Advice, type Level } from './buying'
 import { tint } from './Board'
 import { askDelete } from './bin'
 import { db, liveGarments, nowMine } from './db'
+import { DetailRows } from './DetailRows'
 import { newPhotoJob } from './device'
 import { Shot } from './Finding'
 import { Reel } from './Idea'
@@ -66,7 +67,6 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
   const advice = useMemo(() => (known ? advise(g, all, history, profile) : null), [g, all, history, profile])
   const picture = cover(g)
   const about = [g.category && g.type && g.type !== 'other' && TYPES[g.category][g.type], g.colours.map((c) => COLOURS[c][0]).join(' and ')].filter(Boolean).join(' · ')
-  const edit = () => go(`garment/${g.id}/edit`)
   async function notForMe() {
     if (await askDelete('wishes', [g.id], known || g.name.trim() ? title(g) : 'New photo')) onLeave()
   }
@@ -83,14 +83,15 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
               <h2>{!lookingAt(g) && (known || g.name.trim()) ? title(g) : 'New photo'}</h2>
               {about && <p>{about}</p>}
               {g.occasions.length > 0 && <p>{g.occasions.map((o) => OCCASIONS[o]).join(', ')}</p>}
-              {known && (
-                <button className="link" onClick={edit}>
-                  Edit
+              {!lookingAt(g) && (
+                <button className="link" onClick={() => go(`garment/${g.id}/edit`)}>
+                  Photos
                 </button>
               )}
             </div>
           </div>
-          {advice ? <Verdict g={g} a={advice} count={all.length} /> : <Unknown g={g} onEdit={edit} />}
+          {advice ? <Verdict g={g} a={advice} count={all.length} /> : <Unknown g={g} />}
+          {!lookingAt(g) && <DetailRows g={g} />}
         </div>
         {advice && <Outfits g={g} all={all} profile={profile} />}
       </main>
@@ -114,7 +115,7 @@ async function own(g: Garment) {
   goInstead(`garment/${g.id}`)
 }
 
-function Unknown({ g, onEdit }: { g: Garment; onEdit: () => void }) {
+function Unknown({ g }: { g: Garment }) {
   const works = useAtWork()
   if (isFilling(g))
     return (
@@ -123,22 +124,13 @@ function Unknown({ g, onEdit }: { g: Garment; onEdit: () => void }) {
           {works && <span className="spin" aria-hidden="true" />}
           <p>{works ? 'Looking at the photo. Then you see what it would add to your wardrobe.' : 'The photo is saved. The AI will look at it later, automatically.'}</p>
         </div>
-        {!lookingAt(g) ? (
-          <button className="btn" onClick={onEdit}>
-            Fill in the details yourself
-          </button>
-        ) : (
-          !works && <FillInMyself g={g} label="Fill in the details yourself" />
-        )}
+        {lookingAt(g) && !works && <FillInMyself g={g} label="Fill in the details yourself" />}
       </>
     )
   return (
     <>
       <ItemWork g={g} />
       <p>To compare it with your wardrobe, the app has to know at least its category and colour.</p>
-      <button className="btn" onClick={onEdit}>
-        Fill in the details
-      </button>
     </>
   )
 }

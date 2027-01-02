@@ -78,7 +78,7 @@ export function SettingsScreen() {
             chosen={[suggestions ? 'on' : 'off']}
             onToggle={(to) => setSuggestions(to === 'on')}
           />
-          <p>{suggestions ? 'The app shows outfit ideas by itself. If you turn this off, you can still ask for outfits.' : 'The app no longer shows outfit ideas by itself. Dress me for… and Surprise me still work when you tap them.'}</p>
+          <p>{suggestions ? 'The app shows outfit ideas by itself. If you turn this off, you can still ask for outfits.' : 'The app no longer shows outfit ideas by itself. On the Today page you can still ask for them.'}</p>
         </section>
         <AiSettings />
         <ItemsSettings />

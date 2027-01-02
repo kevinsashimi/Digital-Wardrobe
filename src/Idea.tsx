@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useRef, type RefObject } from 'react'
 import { Board, Dots } from './Board'
 import { ask } from './ask'
 import { addOutfit, bringBack, deleteOutfit, putInBin } from './db'
@@ -7,7 +7,7 @@ import { SLOTS, judge, key, newName, others, type Idea } from './match'
 import type { Garment, Outfit } from './model'
 import type { Taste } from './taste'
 import { Bookmark, Heart, Turn } from './ui'
-import { WearButton, useHistory } from './Wearing'
+import { useHistory } from './Wearing'
 import { reminder } from './worn'
 
 /** Changes one piece of an idea. Going on gives the next best, and in the end the first again. */
@@ -70,15 +70,6 @@ export function Keep({ idea, outfits, event, small = false }: { idea: Idea; outf
     </button>
   )
 }
-
-/** What can be done with an idea: another one, keep it, wear it */
-export const Act = ({ idea, outfits, event, children }: { idea: Idea; outfits: Outfit[]; event?: string | null; children: ReactNode }) => (
-  <div className="trio">
-    {children}
-    <Keep idea={idea} outfits={outfits} event={event} />
-    <WearButton items={idea.items} name={savedAs(idea.items, outfits)?.name ?? ''} />
-  </div>
-)
 
 /** Why now may be the time for it */
 export function Reminder({ items }: { items: Garment[] }) {

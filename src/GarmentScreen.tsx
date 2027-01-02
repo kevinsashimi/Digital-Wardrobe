@@ -1,28 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
-import { db, decideFlatlay, editGarment, keepCategory, setJob } from './db'
+import { ask } from './ask'
+import { askDelete } from './bin'
+import { Cutout, grounded } from './Board'
+import { db, decideFlatlay, editGarment, keepCategory, liveOutfits, notMine, setJob, whereUsed } from './db'
+import { DetailRows } from './DetailRows'
 import { hasAi, useDevice } from './device'
-import { EditScreen } from './EditScreen'
+import { PhotosScreen } from './EditScreen'
 import { ItemWork } from './ItemWork'
 import { misfiled, misfiledText } from './misfiled'
 import { isSample } from './samples'
-import { CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, PATTERNS, TYPES, WARMTH, flatFor, lookingAt, title, type Fresh, type Garment } from './model'
+import { CATEGORIES, MATERIALS, OCCASIONS, WARMTH, flatFor, lookingAt, title, type Fresh, type Garment } from './model'
 import { back, go, goInstead, leaveItem } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Heart, Photo, Swatch, Turn } from './ui'
+import { Bar, Heart, Photo, Turn } from './ui'
 import { Viewer, type Shot } from './Viewer'
 import { Wear } from './Wear'
 import { NewPhoto } from './NewPhoto'
-import { ItemWorn } from './Wearing'
+import { WearToday, useHistory } from './Wearing'
+import { dateOf } from './worn'
 
-/** One item. `view` is empty for its page, "edit" while editing it, or the id of an enlarged picture. */
-export function GarmentScreen({ id, view, picture }: { id: string; view?: string; /** While editing: the enlarged one */ picture?: string }) {
+/** One item. `view` is empty for its page, "edit" for its photos, or the id of an enlarged picture. */
+export function GarmentScreen({ id, view, picture }: { id: string; view?: string; /** Among the photos: the enlarged one */ picture?: string }) {
   const g = useStored(async () => (await db.garments.get(id)) ?? null, [id])
   const editing = view === 'edit'
   useEffect(() => {
     scrollTo(0, 0) // braces matter: newer browsers return a promise here, which React would try to call
   }, [editing])
-  // What is not the owner's yet has a page of its own. Only its details are changed here.
+  // What is not the owner's yet has a page of its own. Only its photos are changed here.
   const wished = !!g?.wish && !g.deleted && !editing
   const several = !!g?.found && !g.deleted
   useEffect(() => {
@@ -39,7 +44,7 @@ export function GarmentScreen({ id, view, picture }: { id: string; view?: string
         </main>
       </>
     )
-  if (editing) return <EditScreen g={g} picture={picture} />
+  if (editing) return <PhotosScreen g={g} picture={picture} />
   if (lookingAt(g)) return <NewPhoto g={g} />
 
   const fresh = g.pending[0]
@@ -113,29 +118,87 @@ function Item({ g, shots }: { g: Garment; shots: Shot[] }) {
         </button>
       </div>
       {g.pending[0] ? <Compare g={g} fresh={g.pending[0]} onOpen={enlarge} shots={shots} /> : <Gallery g={g} shots={shots} onOpen={enlarge} />}
-      <section className="about">
-        <div className="about-head">
-          <div>
-            <h1>{title(g)}</h1>
-            {g.brand.trim() && <p>{g.brand}</p>}
-          </div>
-          <button className="btn" onClick={() => go(`garment/${g.id}/edit`)}>
-            Edit
-          </button>
-        </div>
-        <ItemWorn g={g} />
+      <div className="about">
+        <header>
+          {g.brand.trim() && <p className="brand-name">{g.brand}</p>}
+          <h1>{title(g)}</h1>
+          {inWords(g) && <p>{inWords(g)}</p>}
+        </header>
         <Misfiled g={g} />
         <ItemWork g={g} />
-      </section>
-      <Wear g={g} />
-      <section className="about more-facts">
-        <Facts g={g} />
-      </section>
+        <Numbers g={g} />
+        <div className="two">
+          <WearToday g={g} />
+          <button className="btn" onClick={() => go(`garment/${g.id}/edit`)}>
+            <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+              <rect x="4" y="5" width="16" height="14" rx="3" />
+              <path d="m5 17 5-5 4 4 2.500-2.500L20 17" />
+              <circle cx="15.500" cy="9" r="1.300" />
+            </svg>
+            Photos
+          </button>
+        </div>
+        <Wear g={g} />
+        <DetailRows g={g} />
+        <Leave g={g} />
+      </div>
     </main>
   )
 }
 
-/** Pictures side by side in a row that is swiped, with a small copy of each below. */
+/** "Cotton, light. Good for casual and work." */
+function inWords(g: Garment): string {
+  const made = [g.material && MATERIALS[g.material], g.warmth && WARMTH[g.warmth]].filter(Boolean).join(', ')
+  const all = g.occasions.slice(0, 3).map((o) => OCCASIONS[o].toLowerCase())
+  const good = all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]
+  return [made && `${made[0]}${made.slice(1).toLowerCase()}.`, good && `Good for ${good}.`].filter(Boolean).join(' ')
+}
+
+/** How often and when it was worn, and how many saved outfits it is in */
+function Numbers({ g }: { g: Garment }) {
+  const h = useHistory()
+  const outfits = useStored(liveOutfits)
+  if (!h || !outfits) return null
+  const { count, last } = h.item(g.id)
+  const sets = outfits.filter((o) => o.items.includes(g.id)).length
+  return (
+    <div className="numbers">
+      <p>
+        <b>{count}</b> {count === 1 ? 'time worn' : 'times worn'}
+      </p>
+      <p>
+        <b>{!last ? 'Never' : last === h.today ? 'Today' : dateOf(last).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(last.slice(0, 4) !== h.today.slice(0, 4) && { year: '2-digit' }) })}</b> {last ? 'last worn' : 'worn'}
+      </p>
+      <p>
+        <b>{sets}</b> {sets === 1 ? 'outfit' : 'outfits'}
+      </p>
+    </div>
+  )
+}
+
+/** The ways out of the wardrobe */
+function Leave({ g }: { g: Garment }) {
+  async function wish() {
+    const where = await whereUsed(g.id)
+    if (where && !(await ask({ title: 'Move it to your wishlist?', text: `It is in ${where}. It is not shown there until you say that you bought it.`, yes: 'Move' }))) return
+    await notMine(g.id)
+    goInstead(`check/${g.id}`)
+  }
+  return (
+    <div className="ways-out">
+      {!isSample(g.id) && (
+        <button className="link" onClick={wish}>
+          Move to Wishlist
+        </button>
+      )}
+      <button className="link bad" onClick={async () => (await askDelete('items', [g.id], title(g))) && leaveItem()}>
+        Delete
+      </button>
+    </div>
+  )
+}
+
+/** The pictures in a row that is swiped. Flat-lays lie on the colour of the item. */
 function Gallery({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: Shot) => void }) {
   const [at, setAt] = useState(0)
   const strip = useRef<HTMLDivElement>(null)
@@ -148,37 +211,30 @@ function Gallery({ g, shots, onOpen }: { g: Garment; shots: Shot[]; onOpen: (s: 
     return () => cancelAnimationFrame(frame)
   }, [first])
   return (
-    <section className="gallery" aria-label="Pictures">
-      <div className="gallery-frame">
-        <div
-          ref={strip}
-          className="gallery-strip"
-          onScroll={(e) => {
-            const s = e.currentTarget
-            setAt(Math.round(s.scrollLeft / s.clientWidth))
-          }}
-        >
-          {shots.map((s, i) => (
+    <section className="gallery" aria-label="Pictures" style={grounded(g)}>
+      <div
+        ref={strip}
+        className="gallery-strip"
+        onScroll={(e) => {
+          const s = e.currentTarget
+          setAt(Math.round(s.scrollLeft / s.clientWidth))
+        }}
+      >
+        {shots.map((s, i) => {
+          const alt = `${title(g)}, picture ${i + 1}`
+          const picture = g.pictures.find((p) => p.full === s.id)
+          return (
             <button key={s.id} className={s.flat ? 'gallery-shot flat' : 'gallery-shot'} aria-label={`Enlarge picture ${i + 1}`} onClick={() => onOpen(s)}>
-              <Photo id={s.id} alt={`${title(g)}, picture ${i + 1}`} />
+              {s.flat && picture ? <Cutout large g={g} picture={picture} alt={alt} /> : <Photo id={s.id} alt={alt} />}
             </button>
-          ))}
-        </div>
-        <Turn at={now} count={shots.length} show={show} />
-        {shots.length > 1 && (
-          <span className="gallery-count" aria-live="polite">
-            {now + 1}/{shots.length}
-          </span>
-        )}
+          )
+        })}
       </div>
+      <Turn at={now} count={shots.length} show={show} />
       {shots.length > 1 && (
-        <div className="gallery-thumbs">
-          {shots.map((s, i) => (
-            <button key={s.id} className={s.flat ? 'flat' : ''} aria-label={`Picture ${i + 1}`} aria-pressed={i === now} onClick={() => show(i)}>
-              <Photo thumb id={s.thumb} alt="" />
-            </button>
-          ))}
-        </div>
+        <span className="gallery-count" aria-live="polite">
+          {now + 1}/{shots.length}
+        </span>
       )}
     </section>
   )
@@ -228,54 +284,5 @@ function Compare({ g, fresh, shots, onOpen }: { g: Garment; fresh: Fresh; shots:
         </button>
       </div>
     </section>
-  )
-}
-
-function Facts({ g }: { g: Garment }) {
-  const none = <span className="unset">Not set</span>
-  return (
-    <dl className="facts">
-      <dt>Category</dt>
-      <dd>{g.category ? CATEGORIES[g.category] : none}</dd>
-      <dt>Type</dt>
-      <dd>{(g.category && g.type && TYPES[g.category][g.type]) || none}</dd>
-      <dt>{g.colours.length > 1 ? 'Colours' : 'Colour'}</dt>
-      <dd>
-        {g.colours.length
-          ? g.colours.map((c) => (
-              <span key={c} className="fact-colour">
-                <Swatch colour={c} />
-                {COLOURS[c][0]}
-              </span>
-            ))
-          : none}
-      </dd>
-      <dt>Pattern</dt>
-      <dd>{g.pattern ? PATTERNS[g.pattern] : none}</dd>
-      <dt>Material</dt>
-      <dd>{g.material ? MATERIALS[g.material] : none}</dd>
-      <dt>{g.occasions.length > 1 ? 'Occasions' : 'Occasion'}</dt>
-      <dd>{g.occasions.length ? g.occasions.map((o) => OCCASIONS[o]).join(', ') : none}</dd>
-      <dt>Warmth</dt>
-      <dd>{g.warmth ? WARMTH[g.warmth] : none}</dd>
-      <dt>Condition</dt>
-      <dd>{g.condition ? CONDITIONS[g.condition] : none}</dd>
-      <dt>Good in the rain</dt>
-      <dd>{g.rain ? 'Yes' : 'No'}</dd>
-      {g.tags.length > 0 && (
-        <>
-          <dt>{g.tags.length > 1 ? 'Tags' : 'Tag'}</dt>
-          <dd>{g.tags.join(', ')}</dd>
-        </>
-      )}
-      <dt>Brand</dt>
-      <dd>{g.brand.trim() || none}</dd>
-      {!isSample(g.id) && (
-        <>
-          <dt>Added</dt>
-          <dd>{new Date(g.created).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
-        </>
-      )}
-    </dl>
   )
 }

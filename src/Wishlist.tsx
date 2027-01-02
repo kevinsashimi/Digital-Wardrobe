@@ -1,6 +1,7 @@
 // The other half of the wardrobe: things the owner is thinking of buying. They never mix with what they have.
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AddPhotos } from './AddButton'
+import { Laid } from './Board'
 import { BADGE, isKnown } from './Check'
 import { advise, basicName, helpful, makes, MANY, type Advice } from './buying'
 import { useAddWishes } from './checking'
@@ -13,9 +14,10 @@ import { Drawing } from './shapes'
 import { SORTINGS, setSorting, useSorting, type Sorting } from './sorting'
 import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
 import { ListsBar } from './Lists'
+import { finds, wordsOf } from './search'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Photo } from './ui'
+import { Find } from './ui'
 import { useHistory } from './Wearing'
 
 const RANK = { yes: 0, maybe: 1, early: 2, no: 3 }
@@ -29,6 +31,8 @@ export function WishlistScreen({ selecting }: { selecting: boolean }) {
   const history = useHistory()
   const by = useSorting()
   const adding = useAddWishes()
+  const [finding, setFinding] = useState(false)
+  const [find, setFind] = useState('')
   const s = useSelection('wishes', selecting, wishes?.map((g) => g.id))
   const ready = !!all && !!wishes && !!profile && !!history
   useEffect(() => {
@@ -43,20 +47,23 @@ export function WishlistScreen({ selecting }: { selecting: boolean }) {
   }, [all, wishes, profile, history, by])
   const basics = useMemo(() => (all && wishes && profile ? helpful(all, wishes, profile) : []), [all, wishes, profile])
   if (!all || !wishes || !profile || !history) return <Waiting title="Wardrobe" />
+  const seeking = { open: finding, toggle: () => (setFind(''), setFinding(!finding)) }
+  const listed = find.trim() ? rows.filter(({ g }) => finds(find, wordsOf(g))) : rows
   return (
     <>
       {selecting ? (
-        <SelectBar s={s} shown={rows.map(({ g }) => g.id)} />
+        <SelectBar s={s} shown={listed.map(({ g }) => g.id)} find={seeking} />
       ) : (
-        <ListsBar on="wishlist" counts={{ items: all.length, wishlist: wishes.length }} />
+        <ListsBar on="wishlist" counts={{ items: all.length, wishlist: wishes.length }} find={wishes.length ? seeking : undefined} />
       )}
       <main className="wishlist">
         {!selecting && (
           <>
-            <AddPhotos label="Add to Wishlist" busy={adding.busy ? 'Adding' : null} onPick={adding.add} />
+            <AddPhotos label="Add a wish" busy={adding.busy ? 'Adding' : null} onPick={adding.add} />
             <DeletedNote from="wishes" />
           </>
         )}
+        {finding && <Find focus label="Search your wishlist" value={find} onChange={setFind} />}
         {rows.length > 1 && !selecting && (
           <div className="sort-by" role="group" aria-label="Sort by">
             <span>Sort by</span>
@@ -69,11 +76,12 @@ export function WishlistScreen({ selecting }: { selecting: boolean }) {
         )}
         {rows.length > 0 && (
           <div className="tools">
-            <span>{rows.length === 1 ? '1 item' : `${rows.length} items`}</span>
+            <span>{listed.length === 1 ? '1 thing' : `${listed.length} things`} you are thinking of</span>
             {!selecting && <SelectLink s={s} />}
           </div>
         )}
-        {rows.length > 0 ? <Rows rows={rows} s={s} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
+        {find.trim() && !listed.length && <p>Nothing matches “{find.trim()}”.</p>}
+        {rows.length > 0 ? <Rows rows={listed} s={s} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
         {basics.length > 0 && !selecting && (
           <section aria-label="What would help most">
             <h2>What would help most</h2>
@@ -103,15 +111,14 @@ function Rows({ rows, s }: { rows: { g: Garment; a: Advice | null }[]; s: Select
         <li key={g.id} {...s.hold(g.id)}>
           <button aria-pressed={s.on ? s.has(g.id) : undefined} onClick={() => (s.on ? s.tap(g.id) : go(g.found ? `found/${g.id}` : `check/${g.id}`))}>
             {s.on && <Mark on={s.has(g.id)} />}
-            <span className="wish-photo">
-              <Photo thumb id={cover(g).thumb} alt="" />
-            </span>
+            <Laid g={g} picture={cover(g)} flat={g.pictures[0]?.flat} className="wish-photo" />
             <span>
               {(a || !isFilling(g)) && g.brand.trim() && <i className="brand-name">{g.brand}</i>}
               {(a || !isFilling(g)) && <b>{title(g)}</b>}
+              {g.found ? <em className="look">Look</em> : a && <em className={a.level}>{BADGE[a.level]}</em>}
               <small>{g.found ? `${g.found.items.length} items found in this photo` : a ? inShort(a) : !isFilling(g) ? 'Details are missing' : works ? 'Looking at the photo' : 'The AI will look at it later'}</small>
+              {!g.found && !a && isFilling(g) && works && <i className="spin" aria-hidden="true" />}
             </span>
-            {s.on ? null : g.found ? <em className="look">Look</em> : a ? <em className={a.level}>{BADGE[a.level]}</em> : isFilling(g) && works && <i className="spin" aria-hidden="true" />}
           </button>
         </li>
       ))}

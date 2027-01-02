@@ -79,6 +79,21 @@ check('takes fewer days for a while when there are fewer clothes', () => {
   assert.equal(longAgo(all, h).length, 0)
   assert(longAgo(few, h, 99).some((g) => g.id === few[1].id) && !longAgo(few, h, 99).some((g) => g.id === few[2].id))
 })
+check('gives clothes of every kind another go, the longest unworn of each first', () => {
+  const slot = (g) => g.category
+  const worn = historyOf([wear(200, [by('Navy Tee').id, by('Beige Chinos').id])], T)
+  const first = longAgo(all, worn, 7)
+  assert.equal(new Set(first.map(slot)).size, 7, first.map((g) => g.name).join(', '))
+  assert.equal(longAgo(all, worn, 999).length, all.length, 'none is missing or there twice')
+  assert.equal(new Set(longAgo(all, worn, 999)).size, all.length)
+  // Among tops that were all worn, the one left alone for longest leads, whatever else there is.
+  const [a, b, c] = [by('Navy Tee'), by('Navy Polo'), by('Black Trainers')]
+  const few = [a, b, c]
+  assert.deepEqual(longAgo(few, historyOf([wear(80, [a.id]), wear(120, [b.id]), wear(60, [c.id])], T)).map((g) => g.name), ['Navy Polo', 'Black Trainers', 'Navy Tee'])
+  // Another day, another choice among those never worn
+  const names = (ago) => longAgo(all, historyOf([wear(200, [a.id])], back(ago)), 7).map((g) => g.id).join()
+  assert.notEqual(names(0), names(1))
+})
 check('offers for a past day what was probably worn then', () => {
   const made = (id, items, ago, favourite = false) => ({ id, items, favourite, created: dateOf(back(ago)).getTime() })
   const outfits = [made('late', ['l', 'm'], 2, true), made('new', ['n', 'm'], 40), made('old', ['o', 'm'], 50), made('loved', ['v', 'm'], 60, true), made('often', ['a', 'b'], 90), made('near', ['c', 'd'], 90)]

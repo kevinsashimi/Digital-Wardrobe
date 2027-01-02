@@ -107,7 +107,7 @@ export function Chips<K extends string>({
 }
 
 /** Finds things while you type. It has its own cross, because not every browser shows one. */
-export function Find({ label, value, onChange, again = false }: { label: string; value: string; onChange: (typed: string) => void; /** For one search after the other: a tap selects what is there, so that typing replaces it. */ again?: boolean }) {
+export function Find({ label, value, onChange, again = false, focus = false }: { /** Ready to type in */ focus?: boolean; label: string; value: string; onChange: (typed: string) => void; /** For one search after the other: a tap selects what is there, so that typing replaces it. */ again?: boolean }) {
   const field = useRef<HTMLInputElement>(null)
   return (
     <div className="find" role="search">
@@ -118,6 +118,7 @@ export function Find({ label, value, onChange, again = false }: { label: string;
       <input
         ref={field}
         type="search"
+        autoFocus={focus && !value}
         enterKeyHint="search"
         autoComplete="off"
         maxLength={80}

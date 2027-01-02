@@ -6,7 +6,7 @@ import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-import { add, check, finish, png, url } from './lib.mjs'
+import { add, check, finish, png, url, fact } from './lib.mjs'
 
 const seen = []
 let asked
@@ -58,7 +58,10 @@ await check('AI joined: from photo to flat-lay through the real helper', async (
   await page.getByText('Navy Sports Shirt', { exact: true }).waitFor()
   await page.locator('.grid .tile.flat').waitFor()
   assert.equal(seen.length, 2)
-  assert.equal(await page.locator('.grid .swatch').count(), 1, 'white stripes on 7% of the shirt do not count')
+  await page.locator('.grid a').first().click()
+  assert.equal(await fact(page, 'Colour'), 'Navy', 'white stripes on 7% of the shirt do not count')
+  await page.goBack()
+  await page.locator('.grid').waitFor()
   assert(seen.some((s) => s.same), 'Hermes was given the same photo as a file and as an attachment')
   await page.waitForTimeout(300)
   assert.deepEqual(await readdir(join(data, 'jobs')), [], 'the PC kept nothing')

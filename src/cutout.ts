@@ -175,11 +175,13 @@ function blur(m: Float32Array, w: number, h: number): Float32Array {
 }
 
 /** The picture of an item without its ground, cut to the item itself, as a PNG. null if there is nothing to cut. */
-export async function cutOf(blob: Blob, kind: Kind, canvasOf: (w: number, h: number) => OffscreenCanvas | HTMLCanvasElement): Promise<Blob | null> {
+export async function cutOf(blob: Blob, kind: Kind, canvasOf: (w: number, h: number) => OffscreenCanvas | HTMLCanvasElement, /** The longest side, if the picture is larger */ most = Infinity): Promise<Blob | null> {
   const picture = await createImageBitmap(blob)
-  const { width: w, height: h } = picture
+  const k = Math.min(1, most / Math.max(picture.width, picture.height))
+  const [w, h] = [Math.round(picture.width * k), Math.round(picture.height * k)]
   const c = canvasOf(w, h).getContext('2d', { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D
-  c.drawImage(picture, 0, 0)
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(picture, 0, 0, w, h)
   picture.close()
   const pixels = c.getImageData(0, 0, w, h)
   cutOutItem(pixels.data, w, h, kind)

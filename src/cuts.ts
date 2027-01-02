@@ -37,15 +37,15 @@ function helpers(): Worker[] | null {
   return workers
 }
 /** undefined if it could not be done there */
-const beside = (blob: Blob, kind: Kind) =>
+const beside = (blob: Blob, kind: Kind, most?: number) =>
   new Promise<Blob | null | undefined>((done) => {
     const all = helpers()
     if (!all) return done(undefined)
     const n = ++count
     waiting.set(n, done)
-    all[n % all.length].postMessage({ n, blob, kind })
+    all[n % all.length].postMessage({ n, blob, kind, most })
   })
-const here = (blob: Blob, kind: Kind) => cutOf(blob, kind, (width, height) => Object.assign(document.createElement('canvas'), { width, height }))
+const here = (blob: Blob, kind: Kind, most?: number) => cutOf(blob, kind, (width, height) => Object.assign(document.createElement('canvas'), { width, height }), most)
 
 const cuts = new Map<string, Promise<string | null>>()
 /** An address for the cut-out picture of an item, from its small flat-lay */
@@ -65,6 +65,27 @@ export function cut(id: string, kind: Kind): Promise<string | null> {
     return URL.createObjectURL(found ?? row.blob)
   })().catch(() => null)
   cuts.set(name, made)
+  return made
+}
+
+/** For the page of an item. These are not kept on the device, and only the last few in memory. */
+const large = new Map<string, Promise<string | null>>()
+export function cutLarge(id: string, kind: Kind): Promise<string | null> {
+  const known = large.get(id)
+  if (known) return known
+  const made = (async () => {
+    const row = await db.images.get(id)
+    if (!row) return null
+    let found = await beside(row.blob, kind, 1000)
+    if (found === undefined) found = await here(row.blob, kind, 1000)
+    return found ? URL.createObjectURL(found) : null
+  })().catch(() => null)
+  large.set(id, made)
+  for (const [old, url] of large) {
+    if (large.size <= 8) break
+    large.delete(old)
+    setTimeout(async () => URL.revokeObjectURL((await url) ?? ''), 5000)
+  }
   return made
 }
 

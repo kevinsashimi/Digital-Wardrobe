@@ -121,7 +121,6 @@ export function PhotoEditor({ g, picture }: { g: Garment; /** The id of the enla
   return (
     <section className="photos" aria-label="Photos">
       {picture && byId.has(picture) && <Viewer shots={shots} start={shots.findIndex((s) => s.id === picture)} onClose={close} foot={(s) => byId.has(s.id) && actions(byId.get(s.id)!)} />}
-      <h2>Photos</h2>
       <ul>
         {order.map((id, i) => {
           const p = byId.get(id)

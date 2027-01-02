@@ -3,7 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AskWindow } from './ask'
 import { watchQueue } from './queue'
 import { isOnline } from './pretend'
-import { currentTab, useClosing, useRoute } from './router'
+import { cameFrom, currentTab, useClosing, useRoute } from './router'
 import { WardrobeScreen } from './Wardrobe'
 import { SortScreen } from './Sort'
 import { GarmentScreen } from './GarmentScreen'
@@ -23,7 +23,7 @@ import { RecentlyDeletedScreen } from './RecentlyDeleted'
 import { WishlistScreen } from './Wishlist'
 import { ChooseScreen } from './Finding'
 import { TodayScreen } from './Today'
-import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
+import { CreateScreen, OutfitSheet, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
 import { ProfileScreen } from './Profile'
@@ -74,12 +74,16 @@ export function App() {
 }
 
 function Screen() {
-  const [first, second, view, more] = useRoute()
+  const route = useRoute()
+  // An outfit is shown over the page it was opened from.
+  const outfit = route[0] === 'outfit' ? route[1] : undefined
+  const under = outfit ? (cameFrom(/^(outfit\/|create)/) ?? 'outfits') : route.join('/')
+  const [first, second, view, more] = under.split('/')
   // Choosing several is the same page in another state, so it keeps its place, its search and its filter.
   const selecting = first === 'select'
   const screen = selecting ? { wishes: 'wishlist', outfits: 'outfits', bin: 'deleted' }[second ?? ''] : first
   const id = selecting ? undefined : second
-  const main = !selecting && (!screen || ['today', 'wishlist', 'outfits', 'outfit', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'trip' && id !== 'new' && view !== 'edit'))
+  const main = !selecting && (!screen || ['today', 'wishlist', 'outfits', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'trip' && id !== 'new' && view !== 'edit'))
   return (
     <>
       {main && <Nav on={currentTab()} />}
@@ -99,8 +103,6 @@ function Screen() {
         <DuplicatesScreen />
       ) : screen === 'outfits' ? (
         <OutfitsScreen selecting={selecting} />
-      ) : screen === 'outfit' && id ? (
-        <OutfitScreen key={id} id={id} />
       ) : screen === 'worn' && id ? (
         <DayEditScreen key={id} id={id} see={view} />
       ) : screen === 'diary' ? (
@@ -136,6 +138,7 @@ function Screen() {
       ) : (
         <WardrobeScreen selecting={selecting} />
       )}
+      {outfit && <OutfitSheet key={outfit} id={outfit} under={under} />}
     </>
   )
 }

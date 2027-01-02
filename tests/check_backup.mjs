@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { add, check, finish, url } from './lib.mjs'
+import { add, check, finish, url, change, closeRow, fact, openRow, write } from './lib.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'backups-'))
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -35,10 +35,7 @@ async function dress(page, ...kinds) {
 }
 async function rename(page, from, to) {
   await page.getByRole('link', { name: from, exact: true }).click()
-  await button(page, 'Edit').click()
-  await page.getByLabel('Name').fill(to)
-  await button(page, 'Done').click()
-  await button(page, 'Edit').waitFor()
+  await write(page, 'Name', to)
   await button(page, 'Back').click()
 }
 let n = 0
@@ -66,18 +63,17 @@ const checks = [
     await rename(phone, 'Top', 'Navy tee')
     await phone.getByRole('link', { name: 'Navy tee' }).click()
     await phone.getByRole('button', { name: 'Favourite' }).click()
-    await button(phone, 'Edit').click()
-    await phone.getByLabel('Brand', { exact: true }).fill('Uniqlo')
-    await button(phone, 'Polo').click()
-    await button(phone, 'Worn').click()
+    await write(phone, 'Brand', 'Uniqlo')
+    await change(phone, 'Type', 'Polo')
+    await change(phone, 'Condition', 'Worn')
+    await openRow(phone, 'Tag')
     await button(phone, 'Add a tag').click()
     await phone.getByLabel('New tag').fill('Gift, Lent out')
     await phone.getByLabel('New tag').press('Enter')
-    await button(phone, 'Done').click()
-    await button(phone, 'Edit').click()
+    await closeRow(phone)
+    await openRow(phone, 'Tag')
     await button(phone, 'Lent out').click() // made, but not on any item
-    await button(phone, 'Done').click()
-    await button(phone, 'Edit').waitFor()
+    await closeRow(phone)
     await phone.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
@@ -87,10 +83,15 @@ const checks = [
       db.close()
     })
     await phone.goto(`${url}#/create`)
+    for (const [shelf, n] of [['Tops', 'Navy tee'], ['Bottoms', 'Bottoms'], ['Shoes', 'Shoes']]) {
+      await phone.locator('.closet .pills').getByRole('button', { name: shelf, exact: true }).click()
+      await phone.locator('.closet-row').getByRole('button', { name: n, exact: true }).click()
+    }
+    await button(phone, 'Save outfit').click()
     await phone.getByLabel('Name', { exact: true }).fill('Weekend')
     await button(phone, 'More occasions, or your own').click()
     await phone.getByLabel('Your own occasion').fill('church')
-    await button(phone, 'Save outfit').click()
+    await button(phone, 'Save').click()
     await phone.getByRole('heading', { name: 'Weekend' }).waitFor()
     await button(phone, 'Wear this').click()
     await button(phone, 'Wearing this').waitFor()
@@ -109,7 +110,6 @@ const checks = [
     // Taking an item out of the wardrobe says where it would be missed.
     await home(phone, 3)
     await phone.getByRole('link', { name: 'Navy tee' }).click()
-    await button(phone, 'Edit').click()
     await button(phone, 'Move to Wishlist').click()
     await phone.getByText('It is in 1 outfit and 1 trip.').waitFor()
     await phone.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
@@ -130,8 +130,7 @@ const checks = [
       await ipad.waitForFunction(() => [...document.querySelectorAll('.pic img')].filter((i) => i.naturalWidth).length === 3)
       await ipad.getByRole('link', { name: 'Navy tee' }).click()
       await ipad.locator('.round.loved').waitFor()
-      assert.match(await ipad.locator('.facts').innerText(), /Type\s+Polo[^]*Condition\s+Worn[^]*Uniqlo/)
-      assert.match(await ipad.locator('.facts').innerText(), /Tag\s+Gift/)
+      for (const [row, is] of [['Type', 'Polo'], ['Condition', 'Worn'], ['Brand', 'Uniqlo'], ['Tag', 'Gift']]) assert.equal(await fact(ipad, row), is)
       await ipad.goto(`${url}#/outfits`)
       await ipad.locator('.outfit-card').getByText('Weekend').waitFor()
       assert.equal(await ipad.locator('.outfit-card .spot').count(), 3)
@@ -295,7 +294,6 @@ const checks = [
     await home(page, 3)
     await rename(page, 'Top', 'Changed here')
     await page.getByRole('link', { name: 'Shoes', exact: true }).click()
-    await button(page, 'Edit').click()
     await button(page, 'Delete').click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await page.getByText('2 items', { exact: true }).waitFor()
@@ -365,6 +363,7 @@ const checks = [
     assert.equal(await page.getByRole('button', { name: /new sample/ }).count(), 0, 'one the owner deleted is not offered again')
     assert((await stored()).garments.some((g) => g.name === 'Changed Tee'))
     await home(page, 205)
+    await button(page, 'Search').click()
     await page.getByRole('searchbox').fill('batik')
     await page.getByText('2 items', { exact: true }).waitFor()
     await page.getByRole('searchbox').fill('')

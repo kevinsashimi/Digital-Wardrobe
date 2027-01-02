@@ -1,6 +1,6 @@
 // The first page: what to wear today, large. Everything about it can be changed from here.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react'
-import { Board, Piece, ground, groundOf } from './Board'
+import { Board, Laid, Piece, ground, groundOf } from './Board'
 import { deleteWorn, liveGarments, liveOutfits, liveTrips } from './db'
 import { hasAi, useDevice } from './device'
 import { askAi, choose, inShort, stop, useDress, type Dress } from './dressing'
@@ -358,9 +358,7 @@ function OnceMore({ items, days }: { items: Garment[]; days: number }) {
       <div className="side-row">
         {items.map((g) => (
           <button key={g.id} onClick={() => go(`garment/${g.id}`)}>
-            <span className="part" style={ground(groundOf([g]))}>
-              <Piece g={g} />
-            </span>
+            <Laid g={g} />
             <b>{title(g)}</b>
           </button>
         ))}

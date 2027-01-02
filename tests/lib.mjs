@@ -68,6 +68,34 @@ export async function createAll(page) {
   await page.locator('.match-foot').waitFor({ state: 'detached' })
 }
 
+// --- The details of an item. Each has a row on its page, and a window in which a tap saves. ---
+export const rowOf = (page, name) => page.locator('.details-of .rows').getByRole('button', { name: new RegExp(`^${name}`) })
+/** What the row says */
+export const fact = async (page, name) => (await rowOf(page, name).locator('em').innerText()).replace(/\s*\n\s*/g, ', ').trim()
+/** Waits until it says this */
+export const says = (page, name, text) => rowOf(page, name).filter({ hasText: text }).waitFor({ timeout: 15000 })
+export const openRow = async (page, name) => {
+  await rowOf(page, name).click()
+  const sheet = page.locator('dialog.change')
+  await sheet.waitFor()
+  return sheet
+}
+export const closeRow = async (page) => {
+  await page.waitForTimeout(150)
+  await page.locator('dialog.change').getByRole('button', { name: 'Done' }).click()
+  await page.locator('dialog.change').waitFor({ state: 'detached' })
+}
+export const change = async (page, name, ...taps) => {
+  const sheet = await openRow(page, name)
+  for (const t of taps) await sheet.getByRole('button', { name: t, exact: true }).click()
+  await closeRow(page)
+}
+/** Types into the one field of a detail: the name or the brand */
+export const write = async (page, name, text) => {
+  await (await openRow(page, name)).locator('input').fill(text)
+  await closeRow(page)
+}
+
 export function finish() {
   server.close()
   if (!process.exitCode) console.log('ALL OK')

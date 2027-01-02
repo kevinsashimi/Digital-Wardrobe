@@ -4,7 +4,7 @@ import { hasAi, useDevice } from './device'
 import { anew, mainPhoto, needsDetails, willRetry, type Garment } from './model'
 import { inPlainWords } from './pc'
 import { cancelFlatlay, usePcProblem } from './queue'
-import { useOnline } from './ui'
+import { Spark, useOnline } from './ui'
 
 /** Whether work can go on right now. If not, it waits, and nothing should look busy. */
 export function useAtWork(): boolean {
@@ -14,8 +14,8 @@ export function useAtWork(): boolean {
   return online && !pcProblem && !(device?.paused.details || device?.paused.flatlay)
 }
 
-/** What is being done for an item, and what went wrong. Shown on its page and while editing it. */
-export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editing?: boolean; onReplace?: () => void }) {
+/** What is being done for an item, and what went wrong. */
+export function ItemWork({ g }: { g: Garment }) {
   const device = useDevice()
   const online = useOnline()
   const pcProblem = usePcProblem()
@@ -30,19 +30,6 @@ export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editin
   const what = looking ? 'check of the new photo' : filling && drawing ? 'details and flat-lay' : filling ? 'details' : 'flat-lay'
   const missing = needsDetails(g)
   const source = mainPhoto(g)
-
-  async function fillIn() {
-    // Only choices of the owner's are worth a question.
-    const own = g.edited.some((d) => d !== 'name')
-    const what = !own
-      ? 'rest'
-      : await choose('What should the AI fill in?', [
-          { value: 'everything', label: 'Everything', text: 'It replaces your own choices too. A name you typed, the brand and tags stay.' },
-          { value: 'rest', label: 'Only what I have not set', text: 'Your own choices stay as they are.' },
-        ])
-    if (what === 'everything') onReplace?.()
-    if (what && source) await askAi(g.id, source.full, what === 'everything', editing)
-  }
 
   return (
     <>
@@ -105,19 +92,36 @@ export function ItemWork({ g, editing = false, onReplace }: { g: Garment; editin
           </div>
         )
       })}
-      {hasAi(device) && source && !source.job && (editing ? (
-        <button className="btn ai" onClick={fillIn}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M10 4l1.900 5.100L17 11l-5.100 1.900L10 18l-1.900-5.100L3 11l5.100-1.900ZM18.500 14.500l.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9Z" />
-          </svg>
-          Fill in details with AI
-        </button>
-      ) : (missing || !g.name.trim()) && (
+      {hasAi(device) && source && !source.job && (missing || !g.name.trim()) && (
         // A name can be missing on its own, on an item that was filled in by hand.
         <button className="btn" onClick={() => setJob(g.id, source.full, { kind: 'details', fill: true, state: 'queued' })}>
           {missing ? 'Fill in the missing details' : 'Suggest a name'}
         </button>
-      ))}
+      )}
     </>
+  )
+}
+
+/** Below the details: has the AI look at them once more */
+export function AskAi({ g }: { g: Garment }) {
+  const device = useDevice()
+  const source = mainPhoto(g)
+  if (!hasAi(device) || !source || source.job) return null
+  async function fillIn() {
+    // Only choices of the owner's are worth a question.
+    const own = g.edited.some((d) => d !== 'name')
+    const what = !own
+      ? 'rest'
+      : await choose('What should the AI fill in?', [
+          { value: 'everything', label: 'Everything', text: 'It replaces your own choices too. A name you typed, the brand and tags stay.' },
+          { value: 'rest', label: 'Only what I have not set', text: 'Your own choices stay as they are.' },
+        ])
+    if (what) await askAi(g.id, source!.full, what === 'everything', true)
+  }
+  return (
+    <button className="btn ai" onClick={fillIn}>
+      <Spark />
+      Fill in details with AI
+    </button>
   )
 }

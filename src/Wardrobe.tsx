@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { backupDue } from './backup'
 import { addPhotos, useAdding } from './adding'
+import { Laid, best } from './Board'
 import { liveGarments, liveWishes } from './db'
 import {
   CATEGORIES, COLOURS, CONDITIONS, MATERIALS, OCCASIONS, TYPES, cover, nameSoFar, needsDetails, needsSorting, brandKey, brandsOf, tagKey,
@@ -11,7 +12,7 @@ import { go } from './router'
 import { hasAi, useDevice } from './device'
 import { usePcProblem } from './queue'
 import { AddPhotos } from './AddButton'
-import { canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
+import { canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { removeUpload } from './Match'
@@ -24,6 +25,7 @@ import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 import { useHistory } from './Wearing'
 import { ListsBar } from './Lists'
+import { Sheet } from './Sheet'
 import { addedAt, notWornLately, type History, whileFor } from './worn'
 
 interface View {
@@ -97,6 +99,7 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
   }
   const [open, setOpen] = useState(false)
   const [allTags, setAllTags] = useState(false)
+  const [finding, setFinding] = useState(!!lastView.find)
   const { progress, problem } = useAdding()
   const added = useAdded()
 
@@ -153,7 +156,16 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
   // The category or the filters are why nothing was found.
   const elsewhere = !shown.length && !!view.find.trim() && all.some((g) => finds(view.find, wordsOf(g)))
 
+  const seeking = { open: finding, toggle: () => (change({ find: '' }), setFinding(!finding)) }
   const few = mostUsed(tags ?? [])
+  // Each category with a picture of something in it, best one the owner loves
+  const face = (some: Garment[]) => some.find((g) => g.favourite && best(g).flat) ?? some.find((g) => best(g).flat) ?? some[0]
+  const each = (Object.entries(CATEGORIES) as [Category, string][]).flatMap(([k, text]): [Category | null, string, Garment][] => {
+    const g = face(all.filter((g) => g.category === k))
+    return g ? [[k, text, g]] : []
+  })
+  const other = all.filter((g) => !each.some(([, , x]) => x === g))
+  const kinds: typeof each = all.length ? [[null, 'All', face(other.length ? other : all)], ...each] : []
 
   // New photos that are not items yet
   const waiting = batches?.map((b) => <Upload key={b.id} b={b} />)
@@ -174,9 +186,9 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
   return (
     <>
       {selecting ? (
-        <SelectBar s={s} shown={shown.map((g) => g.id)} />
+        <SelectBar s={s} shown={shown.map((g) => g.id)} find={seeking} />
       ) : (
-        <ListsBar on="items" counts={{ items: all.length, wishlist: wishes?.length }} />
+        <ListsBar on="items" counts={{ items: all.length, wishlist: wishes?.length }} find={all.length ? seeking : undefined} />
       )}
       {!all.length ? (
         <main className="empty">
@@ -191,15 +203,12 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
         </main>
       ) : (
         <main className="wardrobe">
-          {!selecting && (
-            <>
-              <AddPhotos label="Add items" busy={progress} onPick={addPhotos} />
-            </>
-          )}
-          <Find label="Search your wardrobe" value={view.find} onChange={(find) => change({ find })} />
-          <nav className="tabs" aria-label="Category">
-            {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (
+          {!selecting && <AddPhotos label="Add items" busy={progress} onPick={addPhotos} />}
+          {(finding || view.find) && <Find focus label="Search items" value={view.find} onChange={(find) => change({ find })} />}
+          <nav className="cats" aria-label="Category">
+            {kinds.map(([k, text, g]) => (
               <button key={text} aria-pressed={view.category === k} onClick={() => change({ category: k, types: [] })}>
+                <Laid g={g} />
                 {text}
               </button>
             ))}
@@ -212,88 +221,10 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
               </button>
             )}
             {!selecting && <SelectLink s={s} />}
-            <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <button className="link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
               {filters ? `Filter (${filters})` : 'Filter'}
             </button>
           </div>
-          {open && (
-            <section className="filters">
-              {types.length > 0 && (
-                <Chips
-                  label="Type"
-                  options={types}
-                  chosen={view.types}
-                  onToggle={(t) => change({ types: toggle(view.types, t) })}
-                />
-              )}
-              {colours.length > 0 && (
-                <Chips
-                  swatches
-                  label="Colour"
-                  options={colours.map((c) => [c, COLOURS[c][0]])}
-                  chosen={view.colours}
-                  onToggle={(c) => change({ colours: toggle(view.colours, c) })}
-                />
-              )}
-              {materials.length > 0 && (
-                <Chips
-                  label="Material"
-                  options={materials.map((m) => [m, MATERIALS[m]])}
-                  chosen={view.materials}
-                  onToggle={(m) => change({ materials: toggle(view.materials, m) })}
-                />
-              )}
-              <Chips
-                label="Occasion"
-                options={Object.entries(OCCASIONS) as [Occasion, string][]}
-                chosen={view.occasions}
-                onToggle={(o) => change({ occasions: toggle(view.occasions, o) })}
-              />
-              {brands.length > 0 && (
-                <Chips
-                  label="Brand"
-                  options={[...brands.map((b): [string, string] => [b.key, b.name]), ['', 'No brand']]}
-                  chosen={view.brands}
-                  onToggle={(b) => change({ brands: toggle(view.brands, b) })}
-                />
-              )}
-              {conditions.length > 0 && (
-                <Chips
-                  label="Condition"
-                  options={conditions.map((c) => [c, CONDITIONS[c]])}
-                  chosen={view.conditions}
-                  onToggle={(c) => change({ conditions: toggle(view.conditions, c) })}
-                />
-              )}
-              {!!tags?.length && (
-                <Chips
-                  label="Tags"
-                  options={tags.filter((t) => allTags || few.includes(t) || view.tags.includes(t.key)).map((t) => [t.key, t.name])}
-                  chosen={view.tags}
-                  onToggle={(t) => change({ tags: toggle(view.tags, t) })}
-                  more={
-                    tags.length > few.length && (
-                      <button type="button" className="tag-all" aria-expanded={allTags} onClick={() => setAllTags(!allTags)}>
-                        {allTags ? 'Show fewer' : `Show all (${tags.length})`}
-                      </button>
-                    )
-                  }
-                />
-              )}
-              <Chips
-                label="Show only"
-                options={[
-                  ['favourites', `Favourites (${favourites})`],
-                  ['details', `Missing details (${incomplete})`],
-                  ['review', `Flat-lay to check (${review.length})`],
-                  ...(odd.length || view.only === 'misfiled' ? [['misfiled', `Category to check (${odd.length})`] as ['misfiled', string]] : []),
-                  ...(unworn || view.only === 'unworn' ? [['unworn', `Not worn lately (${unworn})`] as ['unworn', string]] : []),
-                ]}
-                chosen={[view.only as Exclude<View['only'], 'all'>]}
-                onToggle={(o) => change({ only: view.only === o ? 'all' : o })}
-              />
-            </section>
-          )}
           {!selecting && (
             <>
           <DeletedNote from="items" />
@@ -380,6 +311,96 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
           )}
         </main>
       )}
+      {open && (
+        <Sheet label="Filter" className="filter-sheet" onClose={() => setOpen(false)}>
+          <h2>Filter</h2>
+          {types.length > 0 && (
+            <Chips
+              label="Type"
+              options={types}
+              chosen={view.types}
+              onToggle={(t) => change({ types: toggle(view.types, t) })}
+            />
+          )}
+          {colours.length > 0 && (
+            <Chips
+              swatches
+              label="Colour"
+              options={colours.map((c) => [c, COLOURS[c][0]])}
+              chosen={view.colours}
+              onToggle={(c) => change({ colours: toggle(view.colours, c) })}
+            />
+          )}
+          {materials.length > 0 && (
+            <Chips
+              label="Material"
+              options={materials.map((m) => [m, MATERIALS[m]])}
+              chosen={view.materials}
+              onToggle={(m) => change({ materials: toggle(view.materials, m) })}
+            />
+          )}
+          <Chips
+            label="Occasion"
+            options={Object.entries(OCCASIONS) as [Occasion, string][]}
+            chosen={view.occasions}
+            onToggle={(o) => change({ occasions: toggle(view.occasions, o) })}
+          />
+          {brands.length > 0 && (
+            <Chips
+              label="Brand"
+              options={[...brands.map((b): [string, string] => [b.key, b.name]), ['', 'No brand']]}
+              chosen={view.brands}
+              onToggle={(b) => change({ brands: toggle(view.brands, b) })}
+            />
+          )}
+          {conditions.length > 0 && (
+            <Chips
+              label="Condition"
+              options={conditions.map((c) => [c, CONDITIONS[c]])}
+              chosen={view.conditions}
+              onToggle={(c) => change({ conditions: toggle(view.conditions, c) })}
+            />
+          )}
+          {!!tags?.length && (
+            <Chips
+              label="Tags"
+              options={tags.filter((t) => allTags || few.includes(t) || view.tags.includes(t.key)).map((t) => [t.key, t.name])}
+              chosen={view.tags}
+              onToggle={(t) => change({ tags: toggle(view.tags, t) })}
+              more={
+                tags.length > few.length && (
+                  <button type="button" className="tag-all" aria-expanded={allTags} onClick={() => setAllTags(!allTags)}>
+                    {allTags ? 'Show fewer' : `Show all (${tags.length})`}
+                  </button>
+                )
+              }
+            />
+          )}
+          <Chips
+            label="Show only"
+            options={[
+              ['favourites', `Favourites (${favourites})`],
+              ['details', `Missing details (${incomplete})`],
+              ['review', `Flat-lay to check (${review.length})`],
+              ...(odd.length || view.only === 'misfiled' ? [['misfiled', `Category to check (${odd.length})`] as ['misfiled', string]] : []),
+              ...(unworn || view.only === 'unworn' ? [['unworn', `Not worn lately (${unworn})`] as ['unworn', string]] : []),
+            ]}
+            chosen={[view.only as Exclude<View['only'], 'all'>]}
+            onToggle={(o) => change({ only: view.only === o ? 'all' : o })}
+          />
+            
+          <div className="filter-foot">
+            {filters > 0 && (
+              <button className="btn" onClick={() => change({ ...everything, category: view.category, find: view.find })}>
+                Clear
+              </button>
+            )}
+            <button className="btn main" onClick={() => setOpen(false)}>
+              {`Show ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}
+            </button>
+          </div>
+        </Sheet>
+      )}
       {selecting && <DeleteFoot s={s} from="items" nameOf={(id) => all.filter((g) => g.id === id && !g.found).map(nameSoFar)[0]} />}
     </>
   )
@@ -451,8 +472,7 @@ function Tile({ g, progress, s }: { g: Garment; progress: string | null; s: Sele
   const look = g.pictures[0]?.flat ? 'tile flat' : 'tile'
   const about = (
     <>
-        <span className="pic">
-          <Photo thumb id={cover(g).thumb} alt="" />
+        <Laid g={g} picture={cover(g)} flat={g.pictures[0]?.flat} className="pic">
           {s.on && <Mark on={s.has(g.id)} />}
           {progress && <em className={g.pending.length || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
           {g.favourite && (
@@ -460,13 +480,8 @@ function Tile({ g, progress, s }: { g: Garment; progress: string | null; s: Sele
               <Heart full />
             </i>
           )}
-        </span>
+        </Laid>
         <span className="name">{name}</span>
-        <span className="dots">
-          {g.colours.map((c) => (
-            <Swatch key={c} colour={c} />
-          ))}
-        </span>
     </>
   )
   return (

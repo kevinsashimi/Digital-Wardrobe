@@ -1,4 +1,5 @@
 // Choosing several things in a list, the same way everywhere: with "Select", or by pressing and holding one of them.
+import { Seek, type Seeking } from './Lists'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { askDelete, counted, hushDeleted, undoDeleted, useLastDeleted, type From } from './bin'
 import { back, go } from './router'
@@ -92,7 +93,7 @@ export const SelectLink = ({ s }: { s: Selection }) => (
 )
 
 /** In place of the title. `shown` is what the search and the filter leave. */
-export function SelectBar({ s, shown }: { s: Selection; shown: string[] }) {
+export function SelectBar({ s, shown, find }: { s: Selection; shown: string[]; find?: Seeking }) {
   const all = shown.length > 0 && shown.every(s.has)
   return (
     <header className="bar selecting">
@@ -103,6 +104,7 @@ export function SelectBar({ s, shown }: { s: Selection; shown: string[] }) {
       </button>
       <h1 aria-live="polite">{s.ids.length ? `${s.ids.length} selected` : 'Select'}</h1>
       <span className="space" />
+      <Seek find={find} />
       <button className="link" disabled={!shown.length} onClick={() => s.setIds(all ? s.ids.filter((id) => !shown.includes(id)) : [...new Set([...s.ids, ...shown])])}>
         {all ? 'Select none' : 'Select all'}
       </button>

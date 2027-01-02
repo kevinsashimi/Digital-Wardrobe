@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { cut, kindOf } from './cuts'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { cut, cutLarge, kindOf } from './cuts'
 import { isOver, slotOf, type Slot } from './match'
 import { COLOURS, cover, title, type Colour, type Garment, type Picture } from './model'
 import { Photo } from './ui'
@@ -11,21 +11,54 @@ export const best = (g: Garment): { picture: Picture; flat: boolean } => {
   return flat ? { picture: flat, flat: true } : { picture: cover(g), flat: false }
 }
 
-/** One item, as large as its place allows */
-export function Piece({ g }: { g: Garment }) {
+/** A flat-lay without its ground */
+export function Cutout({ g, picture, alt = '', large = false }: { g: Garment; picture: Picture; alt?: string; /** For the page of an item. The small one is there until then. */ large?: boolean }) {
   const kind = kindOf(g)
-  const { picture, flat } = best(g)
   const [url, setUrl] = useState<string | null>(null)
+  /** It is cut out for the first time, which takes a moment. */
+  const [late, setLate] = useState(false)
   useEffect(() => {
-    if (!flat) return
     let gone = false
-    cut(picture.thumb, kind).then((u) => gone || setUrl(u))
+    let big = false
+    const wait = setTimeout(() => setLate(true), 300)
+    cut(picture.thumb, kind).then((u) => gone || big || setUrl(u))
+    if (large) cutLarge(picture.full, kind).then((u) => !gone && u && ((big = true), setUrl(u)))
     return () => {
       gone = true
+      clearTimeout(wait)
     }
-  }, [picture.thumb, flat, kind])
+  }, [picture.thumb, picture.full, kind, large])
+  return <span className={!url && late ? 'piece uncut' : 'piece'}>{url ? <img src={url} alt={alt} draggable={false} /> : late && <Photo thumb id={picture.thumb} alt={alt} />}</span>
+}
+/** One item, as large as its place allows */
+export function Piece({ g }: { g: Garment }) {
+  const { picture, flat } = best(g)
   if (!flat) return <span className="piece photo-piece">{picture && <Photo thumb id={picture.thumb} alt="" />}</span>
-  return <span className="piece">{url && <img src={url} alt="" draggable={false} />}</span>
+  return <Cutout g={g} picture={picture} />
+}
+
+/** Only what is in sight or close to it is drawn, so that a big wardrobe stays quick. */
+function useNear() {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    if (near || !ref.current) return
+    const look = new IntersectionObserver((all) => all.some((e) => e.isIntersecting) && setNear(true), { rootMargin: '900px', scrollMargin: '900px' } as IntersectionObserverInit)
+    look.observe(ref.current)
+    return () => look.disconnect()
+  }, [near])
+  return [ref, near] as const
+}
+/** One item in a list, on its colour. A photo fills its place. */
+export function Laid({ g, picture, flat, className = 'laid', children }: { g: Garment; /** Another than its best */ picture?: Picture; flat?: boolean; className?: string; children?: ReactNode }) {
+  const [ref, near] = useNear()
+  const shown = picture ? { picture, flat: !!flat } : best(g)
+  return (
+    <span ref={ref} className={shown.flat ? `${className} on-ground` : className} style={grounded(g)}>
+      {near && shown.picture && (shown.flat ? <Cutout g={g} picture={shown.picture} /> : <Photo thumb id={shown.picture.thumb} alt="" />)}
+      {children}
+    </span>
+  )
 }
 
 // --- A board: items laid out together -----------------------------------------------------------
@@ -83,8 +116,8 @@ function share([l, t, w, h]: Spot, n: number, layered: boolean): Spot[] {
 }
 const LAYERS: Slot[] = ['bottom', 'piece', 'outer', 'top', 'bag', 'shoes', 'extra']
 
-export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]; fixed?: string | string[]; onSwap?: (g: Garment) => void; onSee?: (g: Garment) => void; fresh?: string }) {
-  const tap = onSwap ?? onSee
+export function Board({ items, fixed, onSwap, onSee, onDrop, fresh }: { items: Garment[]; fixed?: string | string[]; onSwap?: (g: Garment) => void; onSee?: (g: Garment) => void; /** Takes it off */ onDrop?: (g: Garment) => void; fresh?: string }) {
+  const tap = onSwap ?? onSee ?? onDrop
   const at = regions(items.map((g) => slotOf(g)!))
   return (
     <span className="board" style={tint(items)}>
@@ -100,7 +133,7 @@ export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]
           const over = layered && kind.length === 2 && i === 1
           const look = `spot${over ? ' over' : ''}${g.id === fresh ? ' pop' : ''}`
           return tap && !(Array.isArray(fixed) ? fixed.includes(g.id) : g.id === fixed) ? (
-            <button key={g.id} type="button" className={look} data-slot={s} style={style} aria-label={`${onSwap ? 'Swap' : 'See'} ${title(g)}`} onClick={() => tap(g)}>
+            <button key={g.id} type="button" className={look} data-slot={s} style={style} aria-label={`${onSwap ? 'Swap' : onSee ? 'See' : 'Remove'} ${title(g)}`} onClick={() => tap(g)}>
               <Piece g={g} />
               {onSwap && (
                 <i>
@@ -139,6 +172,13 @@ export function groundOf(items: Garment[]): Ground {
   for (const ch of items.map((g) => g.id).sort().join()) n = (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0
   return good.length ? good[((n ^ (n >>> 11)) >>> 0) % good.length] : 'stone'
 }
+/** What a single item lies on: what flatters its colour, so that the same colours meet again */
+const FLATTERS: Partial<Record<Colour, Ground>> = {
+  white: 'sky', cream: 'clay', beige: 'sky', navy: 'butter', blue: 'clay', lightblue: 'clay', black: 'rose', grey: 'lilac', brown: 'sky', green: 'rose', olive: 'lilac', burgundy: 'stone', red: 'stone', yellow: 'lilac', metallic: 'sage', orange: 'sky', pink: 'sage', purple: 'butter',
+}
+const colourOf = (g: Garment) => GROUNDS[FLATTERS[g.colours[0]] ?? 'stone']
+/** As a custom property, for a lighter shade of it in lists */
+export const grounded = (g: Garment) => ({ '--s': `light-dark(${colourOf(g)[0]}, ${colourOf(g)[1]})` }) as CSSProperties
 export const ground = (g: Ground) => ({ background: `light-dark(${GROUNDS[g][0]}, ${GROUNDS[g][1]})` })
 export const tint = (items: Garment[]) => ground(groundOf(items))
 

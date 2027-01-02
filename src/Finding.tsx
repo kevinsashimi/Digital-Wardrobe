@@ -1,7 +1,7 @@
 // Choosing items from a grid with a search: everything worn on a day, or one item for a row of an outfit.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ask } from './ask'
-import { Board, best } from './Board'
+import { Board, Laid, best } from './Board'
 import { addLooks, addWorn, db, liveGarments, liveOutfits } from './db'
 import { openTripOn, showDay } from './chosenday'
 import { inOrder, judge, key, slotOf, type Slot } from './match'
@@ -34,7 +34,7 @@ function Grid({ items, on, onTake }: { items: Garment[]; on: string[]; onTake: (
     <div className="take">
       {items.map((g) => (
         <button key={g.id} aria-pressed={on.includes(g.id)} onClick={() => onTake(g.id)}>
-          <Shot g={g} />
+          <Laid g={g} />
           <i>
             <Tick />
           </i>

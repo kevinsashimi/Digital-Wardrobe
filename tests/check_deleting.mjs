@@ -86,7 +86,7 @@ const checks = [
     await page.setViewportSize({ width: 360, height: 740 })
     await button(page, 'Filter').click()
     for (const n of ['Casual', 'Smart']) await button(page, n).click()
-    await button(page, 'Filter (2)').click()
+    await button(page, 'Show 5 items').or(page.getByRole('button', { name: /^Show \d+ items?$/ })).first().click()
     await shot(page, 'select-narrow')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
     assert((await page.locator('.tools').boundingBox()).height < 60, 'on one line')
@@ -99,7 +99,8 @@ const checks = [
     for (const n of ['Batik Shirt', 'Navy Tee', 'Blue Jeans', 'Navy Tee']) await page.locator('.grid').getByRole('button', { name: n }).click()
     await title(page, '2 selected')
     // The search stays, and "all" is what it shows. What was chosen before is still chosen.
-    await page.getByLabel('Search your wardrobe').fill('loafers')
+    await button(page, 'Search').click()
+    await page.getByLabel('Search items').fill('loafers')
     await button(page, 'Select all').click()
     await title(page, '3 selected')
     await button(page, 'Select none').click()
@@ -154,7 +155,7 @@ const checks = [
     await page.mouse.up()
     await page.goto(`${url}#/`)
     await tile.click()
-    await button(page, 'Edit').waitFor()
+    await button(page, 'Photos').waitFor()
   }],
   ['the list stays where it was when choosing begins and ends', async (box) => {
     const page = await start(box)
@@ -189,7 +190,7 @@ const checks = [
     await page.getByText('2 outfits deleted').waitFor()
     assert.deepEqual(await page.locator('.outfit-card b').allInnerTexts(), ['Coffee'])
     await page.goto(`${url}#/wishlist`)
-    await page.getByText('2 items', { exact: true }).waitFor()
+    await page.getByText('2 things you are thinking of').waitFor()
     assert.equal(await page.getByText('outfits deleted').count(), 0, 'each list speaks for itself')
     await button(page, 'Select').click()
     await page.locator('.wishes').getByRole('button', { name: 'Pink Polo' }).click()
@@ -212,7 +213,7 @@ const checks = [
   }],
   ['lists what was deleted, restores it with all its places, or deletes it for good', async (box) => {
     const page = await start(box)
-    await page.goto(`${url}#/garment/c0/edit`)
+    await page.goto(`${url}#/garment/c0`)
     await button(page, 'Delete').click()
     await question(page).getByText('It is in 1 outfit and 1 trip, and would be missing there. Your diary still shows it. You can restore it for 30 days.').waitFor()
     await question(page).getByRole('button', { name: 'Delete' }).click()

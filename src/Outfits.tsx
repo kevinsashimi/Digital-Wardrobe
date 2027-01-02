@@ -1,21 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AddButton } from './AddButton'
 import { ask } from './ask'
-import { Board, Dots, Piece, tint } from './Board'
+import { Board, Laid, ground, tint } from './Board'
 import { askDelete } from './bin'
 import { addOutfit, db, editOutfit, liveGarments, liveOutfits, liveWishes } from './db'
 import { FindWindow } from './Finding'
 import { ids } from './Idea'
 import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
-import { MOST, ORDER, SLOTS, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Slot } from './match'
+import { MOST, inOrder, isOver, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Slot } from './match'
 import { leaning, useProfile } from './mine'
 import { tasteOf } from './taste'
-import { title, type Garment, type Outfit } from './model'
-import { back, cameFrom, go, goInstead } from './router'
+import { CATEGORIES, title, type Category, type Garment, type Outfit } from './model'
+import { back, go, goInstead } from './router'
 import { findsOutfit } from './search'
 import { ListsBar } from './Lists'
+import { Sheet } from './Sheet'
 import { useStored } from './store'
-import { useSuggestions } from './suggestions'
 import { keep, kept, useUnsaved } from './unsaved'
 import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
 import { Waiting } from './Trouble'
@@ -51,16 +51,15 @@ export function OutfitCard({ o, wardrobe, s }: { o: Outfit; wardrobe: Garment[];
 }
 
 // Kept outside the screen, so coming back from an outfit returns to the same filter.
-let last = { filter: 'all' /* or favourites, or an occasion */, more: false, find: '' }
+let last = { filter: 'all' /* or favourites, or an occasion */, find: '' }
 let lastScroll = 0
-/** So many occasions are offered at first, the most used ones */
-const FEW = 5
-
 export function OutfitsScreen({ selecting }: { selecting: boolean }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const wishes = useStored(liveWishes)
   const [view, setView] = useState(last)
+  const [finding, setFinding] = useState(!!last.find)
+  const [open, setOpen] = useState(false)
   const change = (part: Partial<typeof last>) => setView((last = { ...view, ...part }))
   const s = useSelection('outfits', selecting, outfits?.map((o) => o.id))
   const loaded = !!all && !!outfits
@@ -76,8 +75,8 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
   const used = usedLabels(outfits)
   const filter = view.filter !== 'all' && view.filter !== 'favourites' && !used.some(([l]) => l === view.filter) ? 'all' : view.filter
   const shown = outfits.filter((o) => filter === 'all' || (filter === 'favourites' ? o.favourite : o.occasions.includes(filter)))
-  const offered = used.filter(([l], i) => view.more || i < FEW || l === filter)
 
+  const seeking = { open: finding, toggle: () => (change({ find: '' }), setFinding(!finding)) }
   const typed = view.find.trim()
   const byId = new Map(all.map((g) => [g.id, g]))
   const found = typed ? outfits.filter((o) => findsOutfit(typed, o, byId)) : []
@@ -85,13 +84,13 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
   return (
     <>
       {selecting ? (
-        <SelectBar s={s} shown={(typed ? found : shown).map((o) => o.id)} />
+        <SelectBar s={s} shown={(typed ? found : shown).map((o) => o.id)} find={seeking} />
       ) : (
-        <ListsBar on="outfits" counts={{ items: all.length, outfits: outfits.length, wishlist: wishes?.length }} />
+        <ListsBar on="outfits" counts={{ items: all.length, outfits: outfits.length, wishlist: wishes?.length }} find={outfits.length ? seeking : undefined} />
       )}
       <main className="outfits">
-        {!selecting && <AddButton label="Create outfit" onClick={() => go('create')} />}
-        {(outfits.length > 0 || typed) && <Find label="Search your outfits" value={view.find} onChange={(find) => change({ find })} />}
+        {!selecting && <AddButton label="New outfit" onClick={() => go('create')} />}
+        {(finding || typed) && <Find focus label="Search your outfits" value={view.find} onChange={(find) => change({ find })} />}
         {typed ? (
           found.length ? (
             <>
@@ -119,24 +118,18 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
         {outfits.length > 0 && (
           <div className="tools">
             <span>{shown.length === 1 ? '1 outfit' : `${shown.length} outfits`}</span>
-            {!selecting && <SelectLink s={s} />}
-          </div>
-        )}
-        {outfits.length > 0 && (
-          <div className={view.more ? 'pills all' : 'pills'} role="group" aria-label="Show">
-            {[['all', 0] as const, ['favourites', 0] as const, ...offered].map(([f, n]) => (
-              <button key={f} aria-pressed={filter === f} onClick={() => change({ filter: f })}>
-                {f === 'all' ? 'All' : f === 'favourites' ? 'Favourites' : labelName(f)}
-                {view.more && n > 0 && <small> {n}</small>}
-              </button>
-            ))}
-            {used.length > FEW && (
-              <button className="more" aria-expanded={view.more} onClick={() => change({ more: !view.more })}>
-                {view.more ? 'Fewer' : 'More'}
+            {filter !== 'all' && (
+              <button className="link clear" onClick={() => change({ filter: 'all' })}>
+                Clear filter
               </button>
             )}
+            {!selecting && <SelectLink s={s} />}
+            <button className="link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+              Filter
+            </button>
           </div>
         )}
+        {filter !== 'all' && <p className="only">{filter === 'favourites' ? 'Favourites' : `For: ${labelName(filter)}`}</p>}
         <div className="outfit-grid">
           {shown.map((o) => (
             <OutfitCard key={o.id} o={o} wardrobe={all} s={s} />
@@ -148,6 +141,34 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
         )}
       </main>
       {selecting && <DeleteFoot s={s} from="outfits" nameOf={(id) => outfits.find((o) => o.id === id)?.name} />}
+      {open && (
+        <Sheet label="Filter" className="filter-sheet" onClose={() => setOpen(false)}>
+          <h2>Filter</h2>
+          {used.length > 0 && (
+            <fieldset className="chips">
+              <legend>What it is for</legend>
+              <div>
+                {used.map(([l, n]) => (
+                  <button key={l} aria-pressed={filter === l} onClick={() => change({ filter: filter === l ? 'all' : l })}>
+                    {labelName(l)} <small>{n}</small>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <fieldset className="chips">
+            <legend>Show only</legend>
+            <div>
+              <button aria-pressed={filter === 'favourites'} onClick={() => change({ filter: filter === 'favourites' ? 'all' : 'favourites' })}>
+                Favourites
+              </button>
+            </div>
+          </fieldset>
+          <button className="btn main" onClick={() => setOpen(false)}>
+            {`Show ${shown.length} ${shown.length === 1 ? 'outfit' : 'outfits'}`}
+          </button>
+        </Sheet>
+      )}
     </>
   )
 }
@@ -162,112 +183,62 @@ export const SettingsButton = () => (
   </button>
 )
 
-export function OutfitScreen({ id }: { id: string }) {
+/** One outfit, over the page it was opened from */
+export function OutfitSheet({ id, under }: { id: string; /** That page */ under: string }) {
   const o = useStored(async () => (await db.outfits.get(id)) ?? null, [id])
   const all = useStored(liveGarments)
   const history = useHistory()
-  useEffect(() => {
-    scrollTo(0, 0)
-  }, [id])
-  const leave = () => back(cameFrom(/^(outfit\/|create)/) ?? 'outfits')
-  if (o === undefined || !all) return <Waiting title="" onBack={leave} />
+  const leave = () => back(under)
+  if (o === undefined || !all) return null
   if (!o || o.deleted)
     return (
-      <>
-        <Bar title="Not found" onBack={leave} />
-        <main className="done">
-          <p>This outfit was deleted.</p>
-        </main>
-      </>
+      <Sheet label="Not found" className="peek" onClose={leave}>
+        <h2>Not found</h2>
+        <p>This outfit was deleted.</p>
+        <button className="btn main" onClick={leave}>
+          OK
+        </button>
+      </Sheet>
     )
   const items = present(o, all)
   const gone = o.items.length - items.length
   const worn = history && items.length > 0 && tale(items.length === 1 ? history.item(items[0].id) : history.outfit(ids(items)), history.today)
   const varied = items.some((g) => others(all, items, g).length)
   return (
-    <>
-      <Bar title={o.name} onBack={leave}>
+    <Sheet label={o.name} className="peek" onClose={leave}>
+      <div className="peek-look" style={tint(items)}>
+        <Board items={items} onSee={(g) => go(`garment/${g.id}`)} />
         <button className={o.favourite ? 'icon loved' : 'icon'} aria-pressed={o.favourite} aria-label="Favourite" onClick={() => editOutfit(id, { favourite: !o.favourite })}>
           <Heart full={o.favourite} />
         </button>
-      </Bar>
-      <main className="outfit">
-        <section className="idea" style={tint(items)}>
-          <Board items={items} />
-          {items.length > 1 && (
-            <p className="why">
-              <Dots items={items} />
-              <span>{judge(items).why}</span>
-            </p>
-          )}
-        </section>
-        <section className="outfit-side">
-          <p className="saved">
-            {[said(o.occasions), items.length === 1 ? '1 item' : `${items.length} items`].filter(Boolean).join(' · ')}
-            {worn && <small>{worn}</small>}
-          </p>
-          {gone > 0 && <p className="saved">{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</p>}
-          <WearButton items={items} name={o.name} />
-          <div className="duo">
-            <button className="btn" onClick={() => go(`create/${id}`)}>
-              Edit
-            </button>
-            {varied && (
-              <button className="btn" onClick={() => go(`create/${id}/vary`)}>
-                <Chance />
-                Try a variation
-              </button>
-            )}
-          </div>
-          <ul className="parts">
-            {items.map((g) => (
-              <li key={g.id}>
-                <button onClick={() => go(`garment/${g.id}`)}>
-                  <span className="part">
-                    <Piece g={g} />
-                  </span>
-                  <span>
-                    {title(g)}
-                    <small>{SLOTS[slotOf(g)!]}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button
-            className="btn danger"
-            onClick={async () => {
-              if (await askDelete('outfits', [id], o.name)) leave()
-            }}
-          >
-            Delete
+      </div>
+      <h2>{o.name}</h2>
+      {items.length > 1 && <p>{judge(items).why}</p>}
+      <p className="saved">
+        {[said(o.occasions), worn].filter(Boolean).join('. ')}
+        {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
+      </p>
+      <div className="two">
+        <button className="btn" onClick={() => go(`create/${id}`)}>
+          Edit
+        </button>
+        <WearButton items={items} name={o.name} />
+      </div>
+      <div className="ways-out">
+        {varied && (
+          <button className="link" onClick={() => go(`create/${id}/vary`)}>
+            Try a variation
           </button>
-        </section>
-      </main>
-    </>
+        )}
+        <button className="link bad" onClick={async () => (await askDelete('outfits', [id], o.name)) && leave()}>
+          Delete
+        </button>
+      </div>
+    </Sheet>
   )
 }
 
-// --- Mix and match -------------------------------------------------------------------------------
-
-/** One row of the maker. A category can have several. */
-interface Pick {
-  key: number
-  slot: Slot
-  id: string
-}
-let lastKey = 0
-const asPick = (g: Garment): Pick => ({ key: ++lastKey, slot: slotOf(g)!, id: g.id })
-const ADD: Record<Slot, [first: string, more: string]> = {
-  outer: ['Add outerwear', 'Add more outerwear'],
-  piece: ['Add one-piece', 'Add another one-piece'],
-  top: ['Add top', 'Add another top'],
-  bottom: ['Add bottom', 'Add another bottom'],
-  shoes: ['Add shoes', 'Add another pair of shoes'],
-  bag: ['Add bag', 'Add another bag'],
-  extra: ['Add accessory', 'Add another accessory'],
-}
-const small = (s: Slot) => s === 'shoes' || s === 'bag' || s === 'extra'
+// --- Making an outfit ------------------------------------------------------------------------------
 
 /** All that can be changed about an outfit */
 interface Made {
@@ -277,68 +248,75 @@ interface Made {
 }
 const written = (m: Made) => JSON.stringify([key(m.items), tidy(m.name), [...m.occasions].sort()])
 const tidy = (name: string) => name.trim().replace(/\s+/g, ' ')
+const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
+/** The row of clothes to begin with */
+const FIRST: Category[] = ['tops', 'bottoms', 'outerwear', 'onepieces', 'shoes', 'bags', 'accessories']
 
 /**
- * Makes or changes an outfit. The address says what it starts from: nothing, an outfit (and "vary" for a new one like
- * it), or "with" and an item.
+ * Makes or changes an outfit: tap clothes to lay them down, and tap them again to take them off. The address says what
+ * it starts from: nothing, an outfit (and "vary" for a new one like it), or "with" and one or more items.
  */
 export function CreateScreen({ id: from1, view }: { id?: string; view?: string }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const history = useHistory()
   const profile = useProfile()
-  const on = useSuggestions()
-  const around = from1 === 'with' ? view : undefined
+  const around = from1 === 'with' ? view?.split(',') : undefined
   const id = from1 === 'with' ? undefined : from1
   const vary = !!id && view === 'vary'
-  const [picks, setPicks] = useState<Pick[] | null>(null)
-  const [locked, setLocked] = useState<number[]>([])
-  const [name, setName] = useState('')
-  /** Looking for an item, for a row that is there or a new one */
-  const [finding, setFinding] = useState<{ slot: Slot; row?: number } | null>(null)
+  const [picks, setPicks] = useState<string[] | null>(null)
+  /** What the owner laid down. "Another" leaves that alone, and changes the rest. */
+  const [own, setOwn] = useState<string[]>([])
+  /** Null until the owner types one. A name that suits it is suggested when it is saved. */
+  const [name, setName] = useState<string | null>(null)
+  const [idea, setIdea] = useState('')
   /** Null follows the items, until the owner decides */
   const [chosen, setChosen] = useState<string[] | null>(null)
   // What it started with. Anything else is a change of the owner's.
   const [start, setStart] = useState<string | null>(null)
   const [returned, setReturned] = useState(false)
+  const [kind, setKind] = useState<Category | null>(null)
+  const [finding, setFinding] = useState(false)
+  const [naming, setNaming] = useState(false)
   const from = outfits?.find((o) => o.id === id)
   const editing = !!from && !vary
   const store = `outfit/${from1 ?? 'new'}${view ? `/${view}` : ''}`
-  const leave = () => back(around ? `garment/${around}` : id ? `outfit/${id}` : 'outfits')
-  const loaded = !!picks
-  useLayoutEffect(() => {
-    scrollTo(0, 0)
-  }, [loaded])
+  const leave = () => back(around ? `garment/${around[0]}` : id ? `outfit/${id}` : 'outfits')
   const ready = !!all && !!outfits && !!history && !!profile
   const taste = useMemo(() => tasteOf(profile), [profile])
+  const tray = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    scrollTo(0, 0)
+  }, [!!picks])
 
   useEffect(() => {
     if (!all || !outfits || !history || !profile) return
-    const last = kept<Partial<Made> & { start: string; own: boolean }>(store)
+    const there = (ids: string[]) => ids.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? [])
+    const last = kept<Partial<Made> & { start: string; own: boolean; laid?: string[] }>(store)
     if (last && typeof last.name === 'string' && Array.isArray(last.items) && Array.isArray(last.occasions)) {
-      const before = last.items.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? [])
+      const before = there(last.items)
       if ((before.length || !last.items.length) && written({ items: ids(before), name: last.name, occasions: last.occasions }) !== last.start) {
-        setPicks(inOrder(before).map(asPick))
-        setName(last.name)
+        setPicks(ids(before))
+        setOwn((last.laid ?? []).filter((id) => before.some((g) => g.id === id)))
+        setName(last.name || null)
         setChosen(last.own ? last.occasions : null)
         setStart(last.start)
         return setReturned(true)
       }
     }
-    const begin = (made: Pick[]) => {
-      const auto = sharedOccasions(made.flatMap((p) => all.find((g) => g.id === p.id) ?? []))
-      const own = from?.occasions.length || editing ? from!.occasions : null
-      const named = editing ? from.name : newName(own ?? auto, outfits.map((o) => o.name))
-      setPicks(made)
+    const begin = (items: Garment[]) => {
+      const auto = sharedOccasions(items)
+      const given = from?.occasions.length || editing ? from!.occasions : null
+      const named = editing ? from.name : null
+      setPicks(ids(items))
       setName(named)
-      setChosen(own)
-      setStart(written({ items: made.map((p) => p.id), name: named, occasions: own ?? auto }))
+      setChosen(given)
+      setStart(written({ items: ids(items), name: named ?? '', occasions: given ?? auto }))
     }
-    // Something to start from, if that is wanted. Any part of it can go.
-    const item = around && all.find((g) => g.id === around && slotOf(g))
-    let items = from ? present(from, all) : item ? [item] : !on ? [] : (suggest(all, { seed: Date.now(), ...leaning(history, taste) })[0]?.items ?? all.filter(slotOf).slice(0, 1))
+    const items = from ? present(from, all) : there(around ?? [])
+    if (around?.length === 1) setOwn(ids(items))
     if (vary) {
-      // One piece makes way for one of the best others. The rest is locked, so that shuffling goes on with that place.
+      // One piece makes way for one of the best others. "Another" goes on with that place.
       const open = items.filter((g) => others(all, items, g).length)
       const main = open.filter((g) => ['top', 'bottom', 'shoes', 'outer'].includes(slotOf(g)!))
       const out = pick(main.length ? main : open)
@@ -347,28 +325,26 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
         const list = others(all, items, out, undefined, taste)
         const suits = list.filter(taste.allow)
         const next = pick((suits.length ? suits : list).slice(0, 3))
-        const made = items.map((g) => asPick(g === out ? next : g))
-        begin(made)
-        return setLocked(made.filter((p) => p.id !== next.id).map((p) => p.key))
+        setOwn(ids(items.filter((g) => g !== out)))
+        return begin(items.map((g) => (g === out ? next : g)))
       }
     }
-    begin(items.map(asPick))
+    begin(items)
   }, [ready, from1, view])
 
-  const now: Made | null = !picks || !all ? null : {
-    items: picks.map((p) => p.id),
-    name,
-    occasions: chosen ?? sharedOccasions(picks.flatMap((p) => all.find((g) => g.id === p.id) ?? [])),
-  }
+  const garment = (id: string) => all?.find((g) => g.id === id)
+  const items = inOrder((picks ?? []).flatMap((id) => garment(id) ?? []))
+  const now: Made | null = !picks || !all ? null : { items: ids(items), name: name ?? '', occasions: chosen ?? sharedOccasions(items) }
   const changed = !!now && start !== null && written(now) !== start
   const left = useRef(false)
   const busy = useRef(false)
+  const suggestName = () => newName(now?.occasions ?? [], (outfits ?? []).map((o) => o.name))
   /** Answers with the outfit, if it was saved. */
   async function save(): Promise<string | null> {
     if (!now || items.length < FEWEST || busy.current) return null
     busy.current = true
     try {
-      const made = { name: tidy(name) || 'New Outfit', occasions: now.occasions, items: ids(items) }
+      const made = { name: tidy(name ?? (idea || suggestName())) || 'New Outfit', occasions: now.occasions, items: ids(items) }
       if (editing) await editOutfit(from.id, made)
       const saved = editing ? from.id : (await addOutfit(made)).id
       left.current = true
@@ -390,44 +366,15 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
     },
     drop: () => ((left.current = true), keep(store, null)),
   })
-  const state = now && JSON.stringify(now)
+  const state = now && JSON.stringify([now, own])
   useEffect(() => {
-    if (now && !left.current) keep(store, changed ? { ...now, start, own: !!chosen } : null)
+    if (now && !left.current) keep(store, changed ? { ...now, start, own: !!chosen, laid: own } : null)
   }, [store, changed, state])
 
-  const rows = ORDER.flatMap((s) => (picks ?? []).filter((p) => p.slot === s && all?.some((g) => g.id === p.id)))
-  const items = rows.map((p) => all!.find((g) => g.id === p.id)!)
-
   const heading = editing ? 'Edit outfit' : 'New outfit'
-  if (!all || !outfits || !picks || !now) return <Waiting title={heading} onBack={leave} />
-  const twin = outfits.find((o) => o.id !== (editing ? id : '') && items.length > 0 && key(o.items) === key(ids(items)))
-  const of = (s: Slot) => all.filter((g) => slotOf(g) === s).sort((a, b) => b.created - a.created)
-  const garment = (id: string) => all.find((g) => g.id === id)
-  const used = (s: Slot) => rows.filter((p) => p.slot === s).length
-  const more = ORDER.filter((s) => of(s).length > used(s))
-  const verdict = items.length > 1 ? judge(items) : null
-  const free = (s: Slot, chosen: string[]) => of(s).filter((g) => !chosen.includes(g.id))
-  function surprise() {
-    let best: { picks: Pick[]; rank: number } | null = null
-    for (let i = 0; i < 150; i++) {
-      const chosen = rows.filter((p) => locked.includes(p.key)).map((p) => p.id)
-      const next = rows.map((p) => {
-        if (locked.includes(p.key)) return p
-        // Something else wherever there is anything else, so that it is plain what a lock does
-        const list = free(p.slot, chosen).filter(taste.allow)
-        const g = pick(list.length > 1 ? list.filter((g) => g.id !== p.id) : list)
-        if (!g) return p
-        chosen.push(g.id)
-        return { ...p, id: g.id }
-      })
-      const set = next.map((p) => garment(p.id)!)
-      const rank = judge(set).score + taste.rate(set) + Math.random() * 24 - (key(ids(set)) === key(ids(items)) ? 99 : 0)
-      if (!best || rank > best.rank) best = { picks: next, rank }
-    }
-    if (best) setPicks(best.picks)
-  }
-
-  if (!rows.length && !more.length)
+  if (!all || !outfits || !history || !picks || !now) return <Waiting title={heading} onBack={leave} />
+  const kinds = FIRST.filter((c) => all.some((g) => g.category === c))
+  if (!kinds.length)
     return (
       <>
         <Bar title={heading} onBack={leave} />
@@ -436,184 +383,163 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
         </main>
       </>
     )
+  const on = kind && kinds.includes(kind) ? kind : kinds[0]
+  const shelf = all.filter((g) => g.category === on).sort((a, b) => b.created - a.created)
+  const twin = outfits.find((o) => o.id !== (editing ? id : '') && items.length > 0 && key(o.items) === key(ids(items)))
+
+  /** Lays an item down, in the place of one like it, or takes it off. */
+  function put(g: Garment) {
+    if (picks!.includes(g.id)) return take(g)
+    const slot = slotOf(g)!
+    const same = items.filter((x) => slotOf(x) === slot)
+    // A sweater goes over a shirt, and accessories add up. Anything else takes the place of what was there.
+    const layer = (slot === 'top' || slot === 'outer') && same.length === 1 && isOver(same[0]) !== isOver(g)
+    // A dress instead of the top and bottom that the app had chosen, and the other way round. The owner's own stay.
+    const clash: Slot[] = slot === 'piece' ? ['top', 'bottom'] : slot === 'top' || slot === 'bottom' ? ['piece'] : []
+    const out = [...(slot === 'extra' || layer ? [] : same), ...items.filter((x) => clash.includes(slotOf(x)!) && !own.includes(x.id))]
+    const rest = items.filter((x) => !out.includes(x))
+    if (rest.length >= MOST) return void ask({ title: `An outfit can have ${MOST} items`, text: 'Tap one of them to take it off first.', yes: 'OK', only: true })
+    setPicks([...ids(rest), g.id])
+    setOwn([...own.filter((id) => rest.some((x) => x.id === id)), g.id])
+  }
+  function take(g: Garment) {
+    setPicks(ids(items.filter((x) => x !== g)))
+    setOwn(own.filter((id) => id !== g.id))
+  }
+  /** Leaves what the owner laid down, and finds something else to go with it. */
+  function another() {
+    const mine = items.filter((g) => own.includes(g.id))
+    if (!mine.length || mine.length === items.length) {
+      const list = suggest(all!, { around: mine[0], seed: Math.floor(Math.random() * 1e6), count: 6, ...leaning(history!, taste) })
+      const next = list.find((o) => key(ids(o.items)) !== key(ids(items))) ?? list[0]
+      if (!next) return void ask({ title: 'Nothing to put together yet', text: 'Add at least a top, a bottom and a pair of shoes to your items first.', yes: 'OK', only: true })
+      const places = mine.map(slotOf)
+      const more = next.items.filter((g) => !places.includes(slotOf(g)))
+      if (mine.length < 2) return setPicks(ids([...mine, ...more].slice(0, MOST)))
+      // More than one is given, so the best of each place is looked for.
+      return setPicks(ids(more.reduce((set, g) => (set.length < MOST && !clashes(set, g) ? [...set, best(set, g)] : set), mine)))
+    }
+    let top: { items: Garment[]; rank: number } | null = null
+    for (let i = 0; i < 150; i++) {
+      const used = ids(mine)
+      const next = items.map((g) => {
+        if (mine.includes(g)) return g
+        // Something else wherever there is anything else
+        const list = all!.filter((x) => slotOf(x) === slotOf(g) && !used.includes(x.id) && taste.allow(x))
+        const x = pick(list.length > 1 ? list.filter((y) => y !== g) : list) ?? g
+        used.push(x.id)
+        return x
+      })
+      const rank = judge(next).score + taste.rate(next) + Math.random() * 24
+      if (!top || rank > top.rank) top = { items: next, rank }
+    }
+    if (top) setPicks(ids(top.items))
+  }
+  const clashes = (set: Garment[], g: Garment) => set.some((x) => (slotOf(x) === 'piece' && ['top', 'bottom'].includes(slotOf(g)!)) || (slotOf(g) === 'piece' && ['top', 'bottom'].includes(slotOf(x)!)))
+  const best = (set: Garment[], g: Garment) => {
+    const list = others(all!, [...set, g], g, undefined, taste).filter(taste.allow)
+    return pick([g, ...list.slice(0, 3)])
+  }
+
   return (
     <>
-      <Bar title={heading} onBack={leave} />
-      <main className="create">
-        {returned && changed && (
-          <p className="notice" role="status">
-            Your unsaved changes from last time are back.
-          </p>
-        )}
-          <div className="create-name">
-            <label className="field">
-              Name
-              <input value={name} maxLength={40} autoComplete="off" enterKeyHint="done" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-            </label>
-            {twin && <p className="saved">You already have these items together in “{twin.name}”.</p>}
-          </div>
-        <div className="create-rows">
-        {rows.map((p) => {
-          const n = rows.filter((x) => x.slot === p.slot).indexOf(p)
-          return (
-            <Row
-              key={p.key}
-              label={n ? `${SLOTS[p.slot]} ${n + 1}` : SLOTS[p.slot]}
-              low={small(p.slot)}
-              // What another row has cannot be chosen twice.
-              items={of(p.slot).filter((g) => g.id === p.id || !rows.some((x) => x.id === g.id))}
-              picked={p.id}
-              onPick={(g) => setPicks((all) => all!.map((x) => (x.key === p.key ? { ...x, id: g } : x)))}
-              locked={locked.includes(p.key)}
-              onFind={() => setFinding({ slot: p.slot, row: p.key })}
-              onLock={() => setLocked(toggle(locked, p.key))}
-              onRemove={() => setPicks(rows.filter((x) => x !== p))}
-            />
-          )
-        })}
-        {!rows.length && <p className="create-empty">Add a category to start.</p>}
-        <div className="create-more">
-          {rows.length < MOST ? (
-            more.map((s) => (
-              <button key={s} onClick={() => setFinding({ slot: s })}>
-                {ADD[s][used(s) ? 1 : 0]}
-              </button>
-            ))
+      <main className="make">
+        <h1 className="unseen">{heading}</h1>
+        <section className="make-look" style={items.length ? tint(items) : ground('stone')} aria-label="Your outfit">
+          {items.length ? (
+            <Board items={items} onDrop={take} />
           ) : (
-            <p className="saved">An outfit can have {MOST} items. Remove one to add another.</p>
+            <div className="make-hint">
+              <h2>Tap clothes to lay them here</h2>
+              <p>Or let the app surprise you.</p>
+            </div>
           )}
-        </div>
-        </div>
-        <ForWhat chosen={now.occasions} used={usedLabels(outfits).map(([l]) => l)} onChange={setChosen} />
-      </main>
-      <div className="create-foot">
-        <div>
-          <p role="status">
-            {verdict ? (
-              <>
-                <span className="meter" aria-hidden="true">
-                  <i style={{ width: `${verdict.score}%` }} />
-                </span>
-                <span>{verdict.why}</span>
-              </>
-            ) : items.length ? (
-              'Add at least one more item to make an outfit.'
-            ) : (
-              'Nothing chosen yet.'
-            )}
-          </p>
-          <div className="duo">
-            {/* With something locked, it says what it will do. */}
-            <button className="btn" disabled={rows.every((p) => locked.includes(p.key))} onClick={surprise}>
-              <Chance />
-              {rows.some((p) => locked.includes(p.key)) ? 'Change the rest' : 'Surprise me'}
+          <div className="make-top">
+            <button className="round" onClick={leave} aria-label="Back">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m14.5 5-7 7 7 7" />
+              </svg>
             </button>
-            <button
-              className="btn main"
-              disabled={items.length < FEWEST}
-              onClick={async () => {
-                const saved = await save()
-                if (!saved) return
-                release()
-                if (editing) leave()
-                else goInstead(`outfit/${saved}`)
-              }}
-            >
+            <button className="btn glass" disabled={items.length >= MOST && items.every((g) => own.includes(g.id))} onClick={another}>
+              <Chance />
+              Another
+            </button>
+          </div>
+        </section>
+        <section className="closet" aria-label="Your clothes">
+          {returned && changed && (
+            <p className="notice" role="status">
+              Your unsaved changes from last time are back.
+            </p>
+          )}
+          <div className="pills" role="group" aria-label="Category">
+            <button className="seek" aria-label={`Search ${CATEGORIES[on].toLowerCase()}`} onClick={() => setFinding(true)}>
+              <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.500" />
+                <path d="m16 16 4.500 4.500" />
+              </svg>
+            </button>
+            {kinds.map((c) => (
+              <button key={c} aria-pressed={c === on} onClick={() => (setKind(c), tray.current?.scrollTo(0, 0))}>
+                {CATEGORIES[c]}
+              </button>
+            ))}
+          </div>
+          <div ref={tray} className="closet-row" role="group" aria-label={CATEGORIES[on]}>
+            {shelf.map((g) => (
+              <button key={g.id} aria-pressed={picks.includes(g.id)} aria-label={title(g)} onClick={() => put(g)}>
+                <Laid g={g} />
+              </button>
+            ))}
+          </div>
+          <div className="closet-acts">
+            <button className="btn" disabled={!items.length} onClick={() => (setPicks([]), setOwn([]))}>
+              Clear
+            </button>
+            <button className="btn main" disabled={items.length < FEWEST} onClick={() => (setIdea(suggestName()), setNaming(true))}>
               Save outfit
             </button>
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
+      {naming && (
+        <Sheet label="Save outfit" className="naming" onClose={() => setNaming(false)}>
+          <h2>{editing ? 'Save changes' : 'Save outfit'}</h2>
+          <p>{judge(items).why}</p>
+          <label className="field">
+            Name
+            <input value={name ?? idea} maxLength={40} autoComplete="off" enterKeyHint="done" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+          </label>
+          {twin && <p className="saved">You already have these items together in “{twin.name}”.</p>}
+          <ForWhat chosen={now.occasions} used={usedLabels(outfits).map(([l]) => l)} onChange={setChosen} />
+          <button
+            className="btn main"
+            onClick={async () => {
+              const saved = await save()
+              if (!saved) return
+              release()
+              if (editing) leave()
+              else goInstead(`outfit/${saved}`)
+            }}
+          >
+            Save
+          </button>
+        </Sheet>
+      )}
       {finding && (
         <FindWindow
-          slot={finding.slot}
-          picked={rows.find((p) => p.key === finding.row)?.id}
-          // What another row has cannot be chosen twice.
-          items={of(finding.slot).filter((g) => !rows.some((p) => p.id === g.id && p.key !== finding.row))}
+          slot={slotOf(shelf[0])!}
+          items={shelf}
           taste={taste}
-          rest={rows.filter((p) => p.key !== finding.row).map((p) => garment(p.id)!)}
-          onClose={() => setFinding(null)}
+          rest={items.filter((g) => g.category !== on)}
+          onClose={() => setFinding(false)}
           onPick={(g) => {
-            setPicks(finding.row === undefined ? [...rows, asPick(g)] : rows.map((p) => (p.key === finding.row ? { ...p, id: g.id } : p)))
-            setFinding(null)
+            if (!picks.includes(g.id)) put(g)
+            setFinding(false)
           }}
         />
       )}
     </>
-  )
-}
-const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
-
-const WIDE = 148
-/** All items for one place, side by side. The one in the middle is chosen. */
-function Row({ label, low, items, picked, onPick, onFind, locked, onLock, onRemove }: { label: string; low: boolean; items: Garment[]; picked?: string; onPick: (id: string) => void; onFind: () => void; locked: boolean; onLock: () => void; onRemove: () => void }) {
-  const track = useRef<HTMLDivElement>(null)
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const first = useRef(true)
-  const count = useRef(items.length)
-  const at = Math.max(0, items.findIndex((g) => g.id === picked))
-  const [near, setNear] = useState(at)
-  useEffect(() => {
-    const t = track.current
-    if (!t) return
-    // When another row takes or returns an item, this one shifts without a show.
-    const still = first.current || count.current !== items.length || Math.abs(t.scrollLeft / WIDE - at) > 8
-    if (Math.round(t.scrollLeft / WIDE) !== at || still) t.scrollTo({ left: at * WIDE, behavior: still ? 'instant' : 'smooth' })
-    first.current = false
-    count.current = items.length
-  }, [at, items.length])
-  useEffect(() => () => clearTimeout(settle.current), [])
-  // Locked in the middle of a swipe, it stays with the item that was chosen.
-  useEffect(() => {
-    if (!locked) return
-    clearTimeout(settle.current)
-    setNear(at)
-    track.current?.scrollTo({ left: at * WIDE, behavior: 'instant' })
-  }, [locked])
-  return (
-    <section className={`mix${low ? ' small' : ''}${locked ? ' held' : ''}`} aria-label={label}>
-      <span className="mix-label">
-        {label}
-      </span>
-      <button className="mix-find" aria-label={`Find ${label.toLowerCase()}`} onClick={onFind}>
-        <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.500" />
-          <path d="m16 16 4.500 4.500" />
-        </svg>
-        Find
-      </button>
-      <div
-        ref={track}
-        className="mix-track"
-        onScroll={(e) => {
-          const i = Math.max(0, Math.min(items.length - 1, Math.round(e.currentTarget.scrollLeft / WIDE)))
-          setNear(i)
-          clearTimeout(settle.current)
-          if (locked) return
-          settle.current = setTimeout(() => items[i].id !== picked && onPick(items[i].id), 110)
-        }}
-      >
-        {items.map((g, i) => (
-          <button key={g.id} className={i === near ? 'on' : ''} aria-label={title(g)} aria-pressed={g.id === picked} disabled={locked} onClick={() => onPick(g.id)}>
-            {/* Only what is close by is drawn, so that a big wardrobe stays quick. */}
-            {Math.abs(i - near) < 6 || Math.abs(i - at) < 6 ? <Piece g={g} /> : null}
-          </button>
-        ))}
-      </div>
-      <div className="mix-tools">
-        <button aria-label={`Remove ${label.toLowerCase()}`} onClick={onRemove}>
-          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-            <path d="m7 7 10 10M17 7 7 17" />
-          </svg>
-        </button>
-        <button className="mix-lock" aria-pressed={locked} aria-label={`Lock ${label.toLowerCase()}`} onClick={onLock}>
-          <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-            <rect x="5" y="11" width="14" height="9" rx="2" />
-            <path d={locked ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.500-2'} />
-          </svg>
-        </button>
-      </div>
-    </section>
   )
 }
 
@@ -631,7 +557,7 @@ function ForWhat({ chosen, used, onChange }: { chosen: string[]; used: string[];
   }
   return (
     <section className="for-what" aria-label="What is it for?">
-      <h2>What is it for?</h2>
+      <h3>What is it for?</h3>
       <div className="chips">
         <div>
           {shown.map((l) => (

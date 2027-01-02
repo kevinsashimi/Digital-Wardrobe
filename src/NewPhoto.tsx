@@ -4,7 +4,7 @@ import { deleteGarment, itIsOne } from './db'
 import { useDevice } from './device'
 import { useAtWork } from './ItemWork'
 import { cover, lookingAt, type Garment } from './model'
-import { go, leaveItem } from './router'
+import { leaveItem } from './router'
 import { Bar, Photo, useOnline } from './ui'
 
 /** For whoever does not want to wait until the AI can look at it */
@@ -13,10 +13,8 @@ export function FillInMyself({ g, label }: { g: Garment; label: string }) {
     <div className="by-myself">
       <button
         className="btn"
-        onClick={async () => {
-          await itIsOne(g.id)
-          go(`garment/${g.id}/edit`)
-        }}
+        // The page then shows its details, to be filled in there.
+        onClick={() => itIsOne(g.id)}
       >
         {label}
       </button>

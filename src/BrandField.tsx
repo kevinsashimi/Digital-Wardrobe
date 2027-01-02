@@ -68,7 +68,10 @@ export function BrandField({ g, save }: { g: Garment; save: (brand: string) => v
           } else if (e.key === 'Enter') {
             if (shown && marked >= 0) choose(offers[marked].name)
             else e.currentTarget.blur()
-          } else if (e.key === 'Escape') setOpen(false)
+          } else if (e.key === 'Escape' && shown) {
+            e.preventDefault() // only the list, not the window it is in
+            setOpen(false)
+          }
         }}
       />
       {shown && (

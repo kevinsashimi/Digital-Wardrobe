@@ -97,6 +97,7 @@ function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => 
             if (offers[marked]) take(offers[marked])
             else addAll(text.split(','))
           } else if (e.key === 'Escape') {
+            e.preventDefault() // only the field, not the window it is in
             write('')
             onClose()
           }
@@ -135,7 +136,7 @@ export function TagSettings() {
           <p>Rename or delete your tags.</p>
         </>
       ) : (
-        <p>You have no tags yet. Add them while editing an item, and filter by them in your wardrobe.</p>
+        <p>You have no tags yet. Add them on the page of an item, and filter by them in your wardrobe.</p>
       )}
     </section>
   )
@@ -199,7 +200,7 @@ export function TagsScreen() {
     <>
       <Bar title="Tags" onBack={leave} />
       <main className="tags-page">
-        {!tags.length && <p>You have no tags yet. Add them while editing an item, and filter by them in your wardrobe.</p>}
+        {!tags.length && <p>You have no tags yet. Add them on the page of an item, and filter by them in your wardrobe.</p>}
         {tags.length > 10 && (
           <input type="search" aria-label="Search tags" placeholder="Search tags" value={search} autoComplete="off" onChange={(e) => setSearch(e.target.value)} />
         )}

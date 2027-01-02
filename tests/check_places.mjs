@@ -17,7 +17,7 @@ await Promise.all([['f-phone', 390, 844, true], ['f-pad', 820, 1180, true], ['f-
   await p.goto(`${url}#/trip/new`); await p.getByLabel('Name of your trip').waitFor(); await snap('4trip')
   await p.goto(`${url}#/settings`); await p.getByRole('button', { name: 'Add sample items' }).click(); await p.getByRole('button', { name: /^Remove sample items/ }).waitFor({ timeout: 25000 })
   await p.goto(`${url}#/`); await p.getByRole('button', { name: 'Select', exact: true }).click(); await p.locator('.grid button, .grid a').first().click(); await snap('5select')
-  await p.goto(`${url}#/create`); await p.locator('.mix').first().waitFor(); await snap('6create')
+  await p.goto(`${url}#/create`); await p.getByRole('button', { name: 'Another' }).click(); await p.locator('.make-look .spot').first().waitFor(); await snap('6create')
   await p.goto(`${url}#/diary`); await p.getByRole('button', { name: /Choose items/ }).first().click(); await p.waitForTimeout(400); await snap('7choose')
   console.log(`OK    buttons at the bottom, ${n}`)
 }).map((x) => x.catch((e) => (console.log('FAIL ', e.message), (process.exitCode = 1)))))

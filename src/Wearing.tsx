@@ -10,7 +10,7 @@ import { useStored } from './store'
 import { useToday } from './today'
 import { Arrow, Tick } from './ui'
 import { forgetWorn } from './wornphoto'
-import { dateOf, dayName, dayOf, historyOf, tale, type History } from './worn'
+import { dateOf, dayName, dayOf, historyOf, type History } from './worn'
 
 /** What was worn when, or null while it is being read */
 export function useHistory(): (History & { worn: Worn[] }) | null {
@@ -54,29 +54,26 @@ export function WearButton({ items, name }: { items: Garment[]; name: string }) 
 }
 
 /** On the page of an item */
-export function ItemWorn({ g }: { g: Garment }) {
+export function WearToday({ g }: { g: Garment }) {
   const h = useHistory()
   const busy = useRef(false)
-  if (!h) return null
-  const now = h.worn.filter((w) => w.day === h.today && w.items.includes(g.id)).sort((a, b) => a.items.length - b.items.length)[0]
+  const now = h?.worn.filter((w) => w.day === h.today && w.items.includes(g.id)).sort((a, b) => a.items.length - b.items.length)[0]
   return (
-    <div className="item-worn">
-      <p>{tale(h.item(g.id), h.today)}</p>
-      <button
-        className={now ? 'btn wearing' : 'btn'}
-        aria-pressed={!!now}
-        onClick={async () => {
-          // Taking it back here would take away the whole outfit, so that is left to the diary.
-          if (now && (now.items.length > 1 || now.photo)) return showToday(), go('diary')
-          if (busy.current) return
-          busy.current = true
-          await (now ? deleteWorn(now.id) : record([g.id], '')).finally(() => (busy.current = false))
-        }}
-      >
-        {now && <Tick />}
-        Worn today
-      </button>
-    </div>
+    <button
+      className={now ? 'btn wearing' : 'btn main'}
+      disabled={!h}
+      aria-pressed={!!now}
+      onClick={async () => {
+        // Taking it back here would take away the whole outfit, so that is left to the diary.
+        if (now && (now.items.length > 1 || now.photo)) return showToday(), go('diary')
+        if (busy.current) return
+        busy.current = true
+        await (now ? deleteWorn(now.id) : record([g.id], '')).finally(() => (busy.current = false))
+      }}
+    >
+      {now && <Tick />}
+      {now ? 'Wearing today' : 'Wear today'}
+    </button>
   )
 }
 
