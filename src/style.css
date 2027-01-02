@@ -184,15 +184,15 @@ figcaption { margin-top: 6px; color: var(--mute); }
 .sort .big { height: 46vh; }
 .sort .big img { max-height: 46vh; }
 @media (max-width: 759px) {
-  .chosen .big, .chosen .big img { height: 26vh; min-height: 0; }
+  .described .big, .described .big img { height: 26vh; min-height: 0; }
 }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-block: 14px 8px; }
 .choices button { min-height: 56px; border-radius: 8px; background: var(--tile); font-weight: 600; }
 .choices button:last-child:nth-child(odd) { grid-column: span 2; }
 .choices button:active { background: var(--denim); color: var(--on-denim); }
 .sort .row { justify-content: space-between; }
-.chosen { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
-.chosen .add .btn { max-width: 420px; }
+.described { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.described .add .btn { max-width: 420px; }
 .done { display: grid; gap: 16px; justify-items: start; max-width: 560px; margin-inline: var(--left) auto; }
 .shared { display: grid; gap: 18px; }
 .incoming { display: flex; gap: 10px; overflow-x: auto; }
@@ -224,7 +224,7 @@ figcaption { margin-top: 6px; color: var(--mute); }
   .edit, .sort { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
   .sort .big { height: 70vh; }
   .sort .big img { max-height: 70vh; }
-  .chosen .big { position: sticky; top: 80px; }
+  .described .big { position: sticky; top: 80px; }
 }
 
 /* Brand suggestions */

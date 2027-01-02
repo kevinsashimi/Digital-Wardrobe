@@ -262,7 +262,7 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
           </button>
         )}
       </main>
-      <div className="dress-foot">
+      <div className="match-foot">
         <button
           className="btn main"
           disabled={!ready}

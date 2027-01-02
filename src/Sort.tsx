@@ -46,7 +46,7 @@ export function SortScreen() {
       <Bar title="New item" onBack={home}>
         {waiting.length > 0 && <span className="count">{waiting.length} more</span>}
       </Bar>
-      <main className={g.category ? 'sort chosen' : 'sort'}>
+      <main className={g.category ? 'sort described' : 'sort'}>
         <div className="big">
           <Photo key={g.id} id={cover(g).full} alt="The new item" />
         </div>
