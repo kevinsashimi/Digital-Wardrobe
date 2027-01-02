@@ -155,7 +155,7 @@ export type JobKind = 'details' | 'flatlay'
 
 /** Work the AI is to do with one photo */
 export interface Job {
-  /** photo: recognise it, and make a flat-lay if it shows the front or back. The next two do one of these. items: find everything a photo shows, when it is more than one item. */
+  /** photo: recognise it, and make a flat-lay if it shows the front or back, or if it is the only one and the item is worn there. The next two do one of these. items: find everything a photo shows, when it is more than one item. */
   kind: 'photo' | JobKind | 'items'
   state: 'queued' | 'working' | 'failed'
   /** Fill in the item from this photo, and not only find out what the photo shows */

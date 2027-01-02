@@ -229,7 +229,7 @@ async function withKey(box, { auto = true } = {}) {
   await page.getByLabel('OpenAI key').fill('sk-good-1234')
   await page.getByRole('button', { name: 'Check and save key' }).click()
   await page.getByText('ends in 1234').waitFor()
-  if (!auto) await page.getByLabel('Make flat-lays of new front and back views').uncheck()
+  if (!auto) await page.getByLabel('Make flat-lays automatically').uncheck()
   await page.goto(`${url}#/`)
   await page.getByText('Start with a few clothes').waitFor()
   return page
@@ -1724,6 +1724,48 @@ const checks = [
     pc.finish = true
     await flatFirst(page)
     assert.deepEqual(pc.kinds.slice(2), ['details', 'flatlay'])
+  }],
+  ['AI by PC: an item that is only seen worn gets one flat-lay as well, without being asked', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    pc.seen = { items: 1 }
+    pc.views = ['worn']
+    pc.finish = true
+    await add(page)
+    await flats(page, 1)
+    assert.deepEqual(pc.kinds, ['photo', 'flatlay'])
+    const [[g]] = await stored(page, 'garments')
+    assert.deepEqual(g.pictures.map((p) => [p.flat, p.view, p.only ?? null]), [[true, 'front', null], [false, 'worn', 'Navy Striped Tee']])
+    // Another photo of it being worn changes nothing.
+    pc.views = ['worn', 'front', 'worn']
+    await page.locator('.grid a').click()
+    await button(page, 'Photos').click()
+    await button(page, 'Add photos').click()
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
+    await chooser.setFiles([{ name: 'more.png', mimeType: 'image/png', buffer: png }])
+    await page.waitForFunction(() => document.querySelectorAll('[data-picture]').length === 3)
+    for (let i = 0; i < 100 && (pc.sent.length < 3 || pc.jobs.size); i++) await wait(100)
+    await wait(500)
+    assert.deepEqual(pc.kinds, ['photo', 'flatlay', 'details'])
+  }],
+  ['AI: an item that is only seen worn gets a flat-lay with OpenAI too, unless that is switched off', async (box) => {
+    const say = (x) => [200, { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(x) }] }], usage: {} }]
+    const ai = await standIn(box, { details: () => say({ ...tee, view: 'worn', items: 1 }) })
+    const page = await withKey(box)
+    await add(page)
+    await flats(page, 1)
+    assert.deepEqual([ai.calls.details, ai.calls.flatlay], [1, 1])
+    // With items there already, the app first looks at what is in a new photo.
+    await choose(page, 'Items', sample('fitting-room'))
+    await flats(page, 2)
+    assert.deepEqual([ai.calls.details, ai.calls.flatlay], [3, 2])
+    await page.goto(`${url}#/settings`)
+    await page.getByLabel('Make flat-lays automatically').uncheck()
+    await page.goto(`${url}#/`)
+    await choose(page, 'Items', sample('clothes-on-bed'))
+    for (let i = 0; i < 100 && ai.calls.details < 5; i++) await wait(100)
+    await wait(800)
+    assert.deepEqual([ai.calls.details, ai.calls.flatlay], [5, 2])
   }],
   ['AI by PC: the wishlist is sorted by what is newest or best, with what is being looked at on top', async (box) => {
     const pc = await standInPc(box)

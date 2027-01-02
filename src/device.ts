@@ -16,7 +16,7 @@ export interface Device {
   /** The PC that does the AI work. Used in place of OpenAI when there is one. */
   pc: Pc | null
   key: string | null
-  /** Make a flat-lay of every new front and back view */
+  /** Make a flat-lay of every new front and back view, and of what is only seen worn */
   autoFlatlay: boolean
   /** Why each kind of work is on hold, until the owner says to go on */
   paused: Record<JobKind, string | null>
