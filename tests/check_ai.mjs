@@ -115,12 +115,21 @@ const stored = (page, ...tables) =>
     db.close()
     return all
   }, tables)
-/** Adds photos through the + menu, as one of the owner's items or to the wishlist. */
-async function choose(page, half, ...files) {
-  await button(page, 'Add').click()
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: half }).getByRole('button', { name: 'Choose from gallery' }).click()])
-  await chooser.setFiles(files)
+/** Opens the gallery with the button of a page: "My items" or "Wishlist". */
+async function gallery(page, half) {
+  const side = page.locator('.halves').getByRole('button', { name: half })
+  if ((await side.getAttribute('aria-pressed')) !== 'true') await side.click()
+  // An empty wardrobe has larger buttons of its own.
+  const first = button(page, 'Add photos')
+  const add = button(page, half === 'Wishlist' ? 'Add to Wishlist' : 'Add items')
+  await add.or(first).waitFor()
+  if (await first.count()) return (await Promise.all([page.waitForEvent('filechooser'), first.click()]))[0]
+  await add.click()
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
+  return chooser
 }
+/** Adds photos as the owner's items or to the wishlist. */
+const choose = async (page, half, ...files) => (await gallery(page, half)).setFiles(files)
 
 /** Answers in place of the helper on the PC. */
 async function standInPc(box) {
@@ -350,9 +359,7 @@ const checks = [
     await page.getByText('Batik Shirt').waitFor()
     const check = async () => {
       await page.goto(`${url}#/wishlist`)
-      const start = button(page, 'Add')
-      await start.click()
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'Wishlist' }).getByRole('button', { name: 'Choose from gallery' }).click()])
+      const chooser = await gallery(page, 'Wishlist')
       await chooser.setFiles([{ name: 'shop.png', mimeType: 'image/png', buffer: png }])
     }
     await check()
@@ -376,8 +383,7 @@ const checks = [
     pc.finish = false
     pc.each = { [n]: { name: 'White shirt', type: 'shirt', colours: [{ colour: 'white', share: 100 }], pattern: 'plain' }, [n + 1]: { name: 'Lilac polo', type: 'polo', colours: [{ colour: 'purple', share: 100 }], pattern: 'plain' } }
     await page.goto(`${url}#/wishlist`)
-    await button(page, 'Add').click()
-    const [many] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'Wishlist' }).getByRole('button', { name: 'Choose from gallery' }).click()])
+    const many = await gallery(page, 'Wishlist')
     await many.setFiles([1, 2].map((i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
     const list = page.locator('.wishes')
     await list.locator('.spin').nth(1).waitFor()
@@ -437,8 +443,7 @@ const checks = [
     await button(page, 'Check connection').click()
     await page.getByText('The Host PC did not answer. Check that it is on').first().waitFor()
     await page.goto(`${url}#/`)
-    await button(page, 'Add').click()
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'My items' }).getByRole('button', { name: 'Choose from gallery' }).click()])
+    const chooser = await gallery(page, 'My items')
     await chooser.setFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }])
     await page.getByText('Details and flat-lays are taking a break').waitFor()
     await page.locator('.pic em').getByText('Waiting', { exact: true }).waitFor()
@@ -1743,8 +1748,7 @@ const checks = [
     await page.goto(`${url}#/`)
     const several = async (n) => {
       const first = await button(page, 'Add photos').count()
-      if (!first) await button(page, 'Add').click()
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), (first ? button(page, 'Add photos') : button(page.getByRole('region', { name: 'My items' }), 'Choose from gallery')).click()])
+      const chooser = first ? (await Promise.all([page.waitForEvent('filechooser'), button(page, 'Add photos').click()]))[0] : await gallery(page, 'My items')
       await chooser.setFiles(Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
     }
     const stored = () => page.evaluate(async () => {

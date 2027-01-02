@@ -179,7 +179,7 @@ queued, working or failed.
 
 ## Outfits as built
 
-Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and new outfits. It is the one place to add anything (`src/AddMenu.tsx`). The bar is at the bottom of a phone and at the top of anything wider.
+Four main screens, Wardrobe, Outfits, Diary and Trips. Each page has one button at the top that adds what it holds (`src/AddButton.tsx`), and the diary its card for the day. The bar is at the bottom of a phone and at the top of anything wider.
 
 - **On an item**: whole outfits around it. Swipe for the next, tap a piece to swap
   only that one, save the good ones. Outfits it is in already are listed below.
@@ -293,7 +293,7 @@ Three main screens, Wardrobe, Outfits and Diary, and a + for photos, wishes and 
   count, nor do warm clothes where it is hot all year. "Not for me" removes one, and "I
   bought it" makes it an item, which then gets its flat-lay. Left alone, it stays. It is stored
   like an item but marked as a wish, so nothing that works with the owner's items ever sees it.
-  The app never guesses whether something is owned: the + says so first, and a shared picture
+  The app never guesses whether something is owned: the page it is added on says so, and a shared picture
   asks.
 - **Outfit suggestions** can be turned off for a device. Then ideas are shown only when
   asked for.

@@ -580,8 +580,8 @@ try {
     await context.setOffline(true)
     await page.goto(`${site}/test/`)
     await page.getByText('3 items').waitFor()
-    await button('Add').click()
-    await choose(page.getByRole('region', { name: 'My items' }).getByRole('button', { name: 'Choose from gallery' }), await picture('coat.png', '#444', '#ddd'))
+    await button('Add items').click()
+    await choose(page.getByRole('dialog', { name: 'Add items' }).getByRole('button', { name: 'Choose from gallery' }), await picture('coat.png', '#444', '#ddd'))
     await page.getByText('What is this?').waitFor()
     await button('Outerwear').click()
     await button('Done').click()
@@ -820,7 +820,7 @@ try {
     await page.waitForTimeout(100)
     const was = await page.evaluate(() => scrollY)
     assert(was > 100)
-    await button('Create your own outfit').click()
+    await button('Create outfit').click()
     await page.locator('.mix').first().waitFor()
     assert.equal(await page.evaluate(() => scrollY), 0, 'starts at the top')
     await button('Back').click()
@@ -828,8 +828,7 @@ try {
     await page.waitForFunction((y) => Math.abs(scrollY - y) < 3, was)
 
     // Make one: lock the shoes, let chance do the rest, and save it under a name
-    await button('Add').click()
-    await page.getByRole('dialog', { name: 'Add' }).getByRole('button', { name: /^Create your own outfit/ }).click()
+    await button('Create outfit').click()
     const picked = (slot) => page.getByRole('region', { name: slot, exact: true }).locator('.mix-track [aria-pressed=true]').getAttribute('aria-label')
     await page.getByRole('region', { name: 'Shoes' }).getByRole('button', { name: 'White Trainers' }).click()
     await page.waitForFunction(() => document.querySelector('[aria-label=Shoes] .mix-track [aria-pressed=true]').getAttribute('aria-label') === 'White Trainers')
@@ -1075,11 +1074,11 @@ try {
     await page.getByRole('heading', { name: 'Something Else' }).waitFor()
     await button('Back').click()
     // A new one: nothing to ask until something was changed, and it survives a closed app
-    await button('Create your own outfit').click()
+    await button('Create outfit').click()
     await page.locator('.mix').first().waitFor()
     await button('Back').click()
     await page.locator('.outfit-grid').waitFor()
-    await button('Create your own outfit').click()
+    await button('Create outfit').click()
     await page.locator('.mix').first().waitFor()
     const rows = await page.locator('.mix').count()
     await remove()
@@ -1949,7 +1948,7 @@ try {
     await filters.getByRole('button', { name: 'All', exact: true }).click()
 
     // While creating: ticked by itself, until the owner decides
-    await button('Create your own outfit').click()
+    await button('Create outfit').click()
     await page.locator('.mix').first().waitFor()
     // Find: straight to one item among many, which then stands in the row
     const row = page.locator('.mix').filter({ has: page.locator('.mix-label', { hasText: /^Shoes$/ }) })
@@ -2024,9 +2023,9 @@ try {
     await page.goto(`${site}/test/#/outfits`)
     await page.reload()
     await page.locator('.dress-for').waitFor()
-    await button('Create your own outfit').waitFor()
+    await button('Create outfit').waitFor()
     assert.equal(await page.getByText('An idea for today').count(), 0)
-    await button('Create your own outfit').click()
+    await button('Create outfit').click()
     await page.getByText('Add a category to start.').waitFor()
     await page.goto(`${site}/test/#/garment/sample-03-03`)
     await page.locator('h1').waitFor()
@@ -2126,7 +2125,7 @@ try {
       await button('Another').click()
     }
     // What suits comes first, but everything can still be chosen.
-    await button('Create your own outfit').click()
+    await button('Create outfit').click()
     await page.locator('.mix').first().waitFor()
     for (let i = 0; i < 3; i++) await button('Surprise me').click()
     const chosen = await page.locator('.mix-track [aria-pressed=true]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
@@ -2180,7 +2179,7 @@ try {
     const photo = await picture('pink.png', '#eca3b8', '#b9a88f')
     const gallery = async (trigger) => {
       await trigger
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'Wishlist' }).getByRole('button', { name: 'Choose from gallery' }).click()])
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
       await chooser.setFiles([photo])
     }
     const describe = async (...chips) => {
@@ -2194,31 +2193,36 @@ try {
     await button('Remove sample items (204)').waitFor({ timeout: 20_000 })
     await page.goto(`${site}/test/#/`)
     assert.equal(await halves(), 'My items 204 Wishlist')
-    // --- the + says first what it is, and then how. The photo is on the list at once.
-    await button('Add').click()
-    const menu = page.getByRole('dialog', { name: 'Add' })
-    assert.deepEqual((await menu.locator('button').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')), ['', 'Take photo', 'Choose from gallery', 'Take photo', 'Choose from gallery', 'Create your own outfit From the items you have'])
-    await snap('buy-0')
-    const row = await menu.getByRole('button', { name: /^Create your own outfit/ }).boundingBox()
-    assert(row.height < 80, `one row: ${row.height}`)
-    // It sits at the bottom, all of it in sight. Each way out leaves everything as it was.
-    await menu.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)))
-    const at = await menu.evaluate((d) => (({ left, right, bottom, top }) => [left, right, bottom, top > 60])(d.getBoundingClientRect()))
-    assert.deepEqual(at, [0, 390, 844, true])
-    await menu.getByRole('button', { name: 'Close' }).click()
-    await button('Add').click()
-    await page.mouse.click(200, 40)
+    // --- each page adds what it holds, after one choice. The bar has the four tabs and nothing else.
+    assert.deepEqual((await page.locator('.nav button').allInnerTexts()).map((t) => t.trim()), ['Wardrobe', 'Outfits', 'Diary', 'Trips'])
+    const menu = page.locator('dialog.menu')
+    await snap('add-items')
+    await button('Add items').click()
+    await page.getByRole('dialog', { name: 'Add items' }).waitFor()
+    await snap('add-choice')
+    await menu.getByRole('button', { name: 'Cancel' }).click()
     await menu.waitFor({ state: 'detached' })
-    await button('Add').click()
+    await button('Add items').click()
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'detached' })
-    for (const [way, many, camera] of [['Take photo', false, 'environment'], ['Choose from gallery', true, null]])
-      for (const where of ['My items', 'Wishlist']) {
-        await button('Add').click()
-        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: where }).getByRole('button', { name: way }).click()])
-        assert.deepEqual([chooser.isMultiple(), await chooser.element().getAttribute('capture')], [many, camera], `${way}, ${where}`)
+    for (const [where, label] of [['', 'Add items'], ['wishlist', 'Add to Wishlist']]) {
+      await page.goto(`${site}/test/#/${where}`)
+      for (const [way, many, camera] of [['Take photo', false, 'environment'], ['Choose from gallery', true, null]]) {
+        await button(label).click()
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), menu.getByRole('button', { name: way }).click()])
+        assert.deepEqual([chooser.isMultiple(), await chooser.element().getAttribute('capture')], [many, camera], `${way}, ${label}`)
       }
-    await gallery(button('Add').click())
+    }
+    // In the same place on both halves, so nothing jumps
+    const top = async (label) => Math.round((await button(label).boundingBox()).y)
+    const there = await top('Add to Wishlist')
+    await page.locator('.halves').getByRole('button', { name: /My items/ }).click()
+    await button('Add items').waitFor()
+    assert.equal(await top('Add items'), there)
+    await page.locator('.halves').getByRole('button', { name: /Wishlist/ }).click()
+    await button('Add to Wishlist').waitFor()
+    await snap('add-wish')
+    await gallery(button('Add to Wishlist').click())
     await page.locator('.wishes').getByText('Details are missing').waitFor()
     assert.equal(await halves(), 'My items 204 Wishlist 1')
     await page.locator('.wishes button').click()
@@ -2255,8 +2259,8 @@ try {
       await page.getByRole('alertdialog').getByRole('button', { name: answer }).click()
       if (answer === 'Cancel') await button('Back').click()
     }
-    await page.getByText('Tap + to add the first one.').waitFor()
-    assert.equal(await button('Add to Wishlist').count(), 0)
+    await page.getByText('Nothing here yet.').waitFor()
+    await button('Add to Wishlist').waitFor()
     assert.equal((await stored()).filter((g) => g.wish && !g.deleted).length, 0)
     // --- something new. The profile has a say in it.
     await page.goto(`${site}/test/#/profile`)
@@ -2264,7 +2268,7 @@ try {
     await page.locator('.pots.avoided').getByRole('button', { name: 'Yellow', exact: true }).click()
     await page.goto(`${site}/test/#/wishlist`)
     const added = async (...chips) => {
-      await gallery(button('Add').click())
+      await gallery(button('Add to Wishlist').click())
       await page.locator('.wishes button', { hasText: 'Details are missing' }).click()
       await button('Fill in the details').click()
       await describe(...chips)
@@ -2290,8 +2294,8 @@ try {
     await page.locator('.wishes li').nth(1).getByText('Maybe not').waitFor()
     await button('Newest').click()
     // --- several at once: each is one thing. One cannot be read.
-    await button('Add').click()
-    const [several] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('region', { name: 'Wishlist' }).getByRole('button', { name: 'Choose from gallery' }).click()])
+    await button('Add to Wishlist').click()
+    const [several] = await Promise.all([page.waitForEvent('filechooser'), menu.getByRole('button', { name: 'Choose from gallery' }).click()])
     assert(several.isMultiple())
     await several.setFiles([...(await Promise.all(['navy-t-shirt', 'lavender-polo', 'rust-corduroy-jacket'].map(async (f) => ({ name: `${f}.jpg`, mimeType: 'image/jpeg', buffer: await readFile(`samples/shop-photos/${f}.jpg`) })))), { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no') }])
     await page.getByText('broken.jpg: This picture could not be read').waitFor()
@@ -2368,12 +2372,6 @@ try {
     await snap('buy-5')
     await page.setViewportSize({ width: 1100, height: 800 })
     await snap('buy-wide-0')
-    await button('Add').click()
-    await snap('add-wide')
-    await menu.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)))
-    const [plus, right] = [await page.locator('.nav .plus').boundingBox(), await menu.boundingBox()]
-    assert(Math.abs(plus.x + plus.width - right.x - right.width) < 2 && right.y > plus.y + plus.height && right.y < 100, 'right below the +')
-    await page.keyboard.press('Escape')
     await page.locator('.wishes button').first().click()
     await page.locator('.with .board').first().waitFor()
     await snap('buy-wide-1')
@@ -2732,11 +2730,11 @@ try {
     await page.locator('.grid').waitFor()
     const box = async (s) => page.locator(s).first().boundingBox()
     assert.equal(Math.round((await box('.bar h1')).x), Math.round((await box('.grid')).x), 'the title lines up with the clothes')
-    // Without a camera there is one way in each group.
-    await button('Add').click()
-    assert.deepEqual(await page.locator('.add-ways').allInnerTexts(), ['Choose photos', 'Choose photos'])
-    if (process.env.SHOTS) await (await page.waitForTimeout(400), page.screenshot({ path: `${process.env.SHOTS}/add-desk.png` }))
-    await button('Close').click()
+    // Without a camera there is nothing to choose: the window for files opens at once.
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/add-desk.png` })
+    const [files] = await Promise.all([page.waitForEvent('filechooser'), button('Add items').click()])
+    assert(files.isMultiple())
+    assert.equal(await page.locator('dialog[open]').count(), 0)
     await page.locator('.grid a').first().click()
     await button('Edit').click()
     const [more] = await Promise.all([page.waitForEvent('filechooser'), button('Add photos').click()])

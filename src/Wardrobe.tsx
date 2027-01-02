@@ -11,6 +11,7 @@ import { go } from './router'
 import { hasAi, useDevice } from './device'
 import { SettingsButton } from './Outfits'
 import { usePcProblem } from './queue'
+import { AddPhotos } from './AddButton'
 import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
@@ -187,7 +188,7 @@ export function WardrobeScreen() {
       </Bar>
       {!all.length ? (
         <main className="empty">
-          {!!wishes?.length && <Halves on="items" items={0} all={wishes} />}
+          <Halves on="items" items={0} all={wishes} />
           <Rail />
           {waiting}
           <h2>Start with a few clothes</h2>
@@ -199,6 +200,7 @@ export function WardrobeScreen() {
       ) : (
         <main className="wardrobe">
           <Halves on="items" items={all.length} all={wishes} />
+          <AddPhotos label="Add items" busy={progress} onPick={addPhotos} />
           <Find label="Search your wardrobe" value={view.find} onChange={(find) => change({ find })} />
           <nav className="tabs" aria-label="Category">
             {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (

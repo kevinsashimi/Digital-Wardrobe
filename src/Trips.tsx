@@ -1,5 +1,6 @@
 // Planning what to wear and to pack for a trip. A day is filled in like one in the diary, with the same pages and cards.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AddButton } from './AddButton'
 import { ask } from './ask'
 import { Board, Dots, tint } from './Board'
 import { openTripOn, placeInTrip, scrolledInTrip } from './chosenday'
@@ -66,10 +67,7 @@ export function TripsScreen() {
         <SettingsButton />
       </Bar>
       <main className="trips">
-        <button className="btn main" onClick={() => go('trip/new')}>
-          <Plus />
-          Plan a trip
-        </button>
+        <AddButton label="Plan a trip" onClick={() => go('trip/new')} />
         {!trips.length && <p className="saved">Say when you go and what the weather is like. The app suggests an outfit for each day and makes your packing list.</p>}
         {next.length > 0 && (
           <section aria-label="Next">

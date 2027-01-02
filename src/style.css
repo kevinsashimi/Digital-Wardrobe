@@ -378,11 +378,10 @@ figcaption { margin-top: 6px; color: var(--mute); }
 /* The main screens */
 :root:has(.nav) { --nav-low: 74px; }
 main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom)); }
-.nav { position: fixed; inset: auto 0 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr) 70px; align-items: center; padding: 6px max(14px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
+.nav { position: fixed; inset: auto 0 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 6px max(14px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -1px var(--line); }
 .nav button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 52px; font-size: 13px; font-weight: 600; color: var(--mute); }
 .nav [aria-current] { color: var(--denim); }
 .nav svg, svg.line { width: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.nav .plus { width: 56px; height: 56px; margin: -22px auto 0; border-radius: 50%; background: var(--denim); color: var(--on-denim); box-shadow: 0 0 0 5px var(--bg), 0 8px 18px -6px #14213a88; }
 .btn { gap: 9px; }
 .btn .line, .btn .heart { width: 22px; flex: none; }
 .btn.kept, .btn.kept:disabled { opacity: 1; background: var(--tile); border-color: transparent; }
@@ -465,8 +464,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .card-love svg { width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px #14213a33; }
 .card-love.on, .icon.loved { color: #d42a45; }
 .icon .heart.full { fill: currentColor; }
-.make { display: grid; place-content: center; justify-items: center; gap: 10px; width: 100%; aspect-ratio: 1 / 1.12; padding: 14px; border: 2px dashed var(--mute); border-radius: 16px; font-weight: 600; line-height: 1.3; }
-.make svg { width: 34px; }
 .outfit { display: grid; gap: 20px; }
 .outfit-side { display: grid; gap: 16px; align-content: start; }
 .outfit-side > .danger { justify-self: start; }
@@ -789,7 +786,9 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 
 /* Trips */
 .trips, .trip-plan, .packing { display: grid; gap: 22px; align-content: start; }
-.trips > .btn { justify-self: stretch; }
+.page-add { display: flex; width: 100%; }
+.wardrobe > .page-add { margin: 14px 0; }
+.wardrobe > .halves { margin-bottom: 0; }
 .trips h2, .packing h2 { margin-bottom: 10px; font-size: 19px; }
 .packing h2 small { margin-left: 4px; font-size: 14px; font-weight: 400; color: var(--mute); }
 .trip-cards { display: grid; gap: 14px; }
@@ -876,34 +875,6 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .folds .chips { padding-bottom: 15px; }
 .folds .chips legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .folds .chips div { margin-top: 2px; }
-
-/* The menu behind the +. On a phone it comes up from the bottom, close to the thumb. */
-.add-menu { width: 100%; max-width: none; max-height: calc(100dvh - 20px); margin: auto 0 0; border-radius: 22px 22px 0 0; animation: come-up .22s ease-out; }
-.add-menu:focus-visible { outline: 0; }
-@keyframes come-up { from { translate: 0 60px; opacity: 0; } }
-.add-menu > div { gap: 11px; padding: 12px 14px calc(18px + env(safe-area-inset-bottom)); }
-.add-head { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; }
-.add-head h2 { font-size: 23px; font-weight: 650; }
-.add-head .icon { margin-right: 0; }
-.add-group { display: block; width: 100%; padding: 13px; border-radius: 20px; text-align: left; }
-.add-group header, .to-outfits { display: flex; align-items: center; gap: 12px; }
-.add-group i { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; }
-.add-group i svg { width: 24px; }
-.add-group b { display: block; font-size: 18px; font-weight: 650; line-height: 1.2; }
-.add-group small { display: block; font-size: 14px; line-height: 1.35; opacity: .85; }
-.to-items { background: light-dark(#dfe9fa, #1c2c49); color: light-dark(#1b3766, #d3e2fc); }
-.to-items i { background: var(--denim); color: var(--on-denim); }
-.to-wishes { background: light-dark(#fde8d6, #40280f); color: light-dark(#7a3006, #ffdcbd); }
-.to-wishes i { background: var(--stitch); color: light-dark(#fff, #2a1200); }
-.to-outfits { background: var(--tile); }
-.to-outfits i { background: var(--mute); color: var(--bg); }
-.to-outfits > span { flex: 1; }
-.to-outfits > svg { flex: none; width: 22px; opacity: .7; }
-.add-ways { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; margin-top: 12px; }
-.add-ways button { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 92px; padding: 10px 6px; border-radius: 14px; background: light-dark(#fff, #0f141cb8); font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center; }
-.add-ways svg { width: 30px; }
-@media (hover: hover) { .add-ways button:hover, .to-outfits:hover { filter: brightness(.96); } }
-@media (prefers-reduced-motion: reduce) { .add-menu { animation: none; } }
 
 /* What the owner has, and what they might buy */
 .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: 520px; margin: 4px 0 10px; padding: 4px; border-radius: 13px; background: var(--tile); }
@@ -1056,9 +1027,6 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .match-grid.ones { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
   .looking-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .diary-find, .results, .diary > .none { grid-column: 1 / -1; }
-  /* Right below the +, which ends 301px from the middle */
-  .add-menu { width: 460px; max-height: calc(100dvh - 90px); margin: calc(76px + env(safe-area-inset-top)) 0 0 calc(50% + 301px - 460px); border-radius: 22px; }
-  .add-menu > div { padding-bottom: 18px; }
   .checking { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 34px; align-items: start; max-width: 1200px; margin-inline: var(--left) auto; }
   .checking .with { position: sticky; top: 88px; margin-inline: 0; padding-bottom: 26px; }
   .candidate > button { width: 150px; }
@@ -1076,10 +1044,9 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .day-list h3 { grid-column: 1 / -1; }
   :root:has(.nav) { --nav-low: 0px; --nav-top: calc(62px + env(safe-area-inset-top)); --clock: 0px; }
   #root { padding-top: var(--nav-top); }
-  .nav { inset: 0 0 auto; grid-template-columns: repeat(4, 132px) 50px; gap: 8px; justify-content: center; padding: calc(8px + env(safe-area-inset-top)) 28px 8px; box-shadow: 0 1px var(--line); }
+  .nav { inset: 0 0 auto; grid-template-columns: repeat(4, 140px); gap: 8px; justify-content: center; padding: calc(8px + env(safe-area-inset-top)) 28px 8px; box-shadow: 0 1px var(--line); }
   .nav button { display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 46px; border-radius: 10px; font-size: 16px; }
   .nav [aria-current] { background: var(--tile); }
-  .nav .plus { width: 46px; height: 46px; margin: 0; box-shadow: none; }
   .with { border-radius: 20px; }
   .with > h2, .with > p { text-align: center; }
   .with > .pills { justify-content: safe center; }
@@ -1111,7 +1078,7 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .empty-day { margin-inline: 0; border-radius: 20px; }
   .trip > .saved, .trip > .halves { grid-column: 1 / -1; }
   .trips, .trip-plan, .packing { max-width: 760px; margin-inline: var(--left) auto; }
-  .trips > .btn { justify-self: start; }
+  .page-add { justify-self: start; width: auto; min-width: 240px; }
   .trip-cards { grid-template-columns: 1fr 1fr; align-items: start; }
   .picks button { width: 140px; }
   .looking-back { grid-column: 1 / -1; }

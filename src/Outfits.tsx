@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AddButton } from './AddButton'
 import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
 import { DressFor } from './Dress'
@@ -113,6 +114,7 @@ export function OutfitsScreen() {
         <SettingsButton />
       </Bar>
       <main className="outfits">
+        <AddButton label="Create outfit" onClick={() => go('create')} />
         {(outfits.length > 0 || typed) && <Find label="Search your outfits" value={view.find} onChange={(find) => change({ find })} />}
         {typed ? (
           found.length ? (
@@ -197,12 +199,6 @@ export function OutfitsScreen() {
           </div>
         )}
         <div className="outfit-grid">
-          <button className="make" onClick={() => go('create')}>
-            <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Create your own outfit
-          </button>
           {shown.map((o) => (
             <OutfitCard key={o.id} o={o} wardrobe={all} />
           ))}

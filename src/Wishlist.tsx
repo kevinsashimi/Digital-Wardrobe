@@ -1,7 +1,9 @@
 // The other half of the wardrobe: things the owner is thinking of buying. They never mix with what they have.
 import { useEffect, useMemo } from 'react'
+import { AddPhotos } from './AddButton'
 import { BADGE, isKnown } from './Check'
 import { advise, basicName, helpful, makes, MANY, type Advice } from './buying'
+import { useAddWishes } from './checking'
 import { liveGarments, liveWishes } from './db'
 import { useAtWork } from './ItemWork'
 import { useProfile } from './mine'
@@ -40,6 +42,7 @@ export function WishlistScreen() {
   const profile = useProfile()
   const history = useHistory()
   const by = useSorting()
+  const adding = useAddWishes()
   const ready = !!all && !!wishes && !!profile && !!history
   useEffect(() => {
     scrollTo(0, 0)
@@ -60,6 +63,7 @@ export function WishlistScreen() {
       </Bar>
       <main className="wishlist">
         <Halves on="wishes" items={all.length} all={wishes} />
+        <AddPhotos label="Add to Wishlist" busy={adding.busy ? 'Adding' : null} onPick={adding.add} />
         {rows.length > 1 && (
           <div className="sort-by" role="group" aria-label="Sort by">
             <span>Sort by</span>
@@ -70,7 +74,7 @@ export function WishlistScreen() {
             ))}
           </div>
         )}
-        {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items. Tap + to add the first one.</p>}
+        {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
         {basics.length > 0 && (
           <section aria-label="What would help most">
             <h2>What would help most</h2>
