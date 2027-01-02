@@ -4,10 +4,11 @@ import { addPhotos } from './adding'
 import { addWish } from './checking'
 import { newPhotoJob } from './device'
 import { readInbox, removeFromInbox } from './inbox'
+import { Laid } from './Board'
 import { cover, mainPhoto, title } from './model'
 import { goInstead } from './router'
 import { Waiting } from './Trouble'
-import { Bar, Photo, explain } from './ui'
+import { Bar, explain } from './ui'
 import { useStored } from './store'
 
 /** Where a picture lands when it is shared into the app from ChatGPT or the gallery. */
@@ -145,9 +146,7 @@ export function SharedScreen() {
                       })
                     }
                   >
-                    <span className="pic">
-                      <Photo thumb id={cover(g).thumb} alt="" />
-                    </span>
+                    <Laid g={g} picture={cover(g)} flat={g.pictures[0].flat} className="pic" />
                     <span className="name">{title(g)}</span>
                   </button>
                 </li>

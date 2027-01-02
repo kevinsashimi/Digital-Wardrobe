@@ -1,36 +1,18 @@
 import { Fragment, useState, type ReactNode } from 'react'
+import { Laid } from './Board'
 import { ask } from './ask'
-import { KEPT_DAYS, liveGarments, lookAgain, pairsApart, separate, setApart } from './db'
-import { hasAi, useDevice, type Device } from './device'
+import { liveGarments, lookAgain, pairsApart, separate, setApart } from './db'
+import type { Device } from './device'
 import { findDuplicates, type Group } from './duplicates'
 import { cover, title, toRenew } from './model'
 import { hello } from './pc'
 import { back, go } from './router'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Photo, explain, toggle } from './ui'
-
-/** Settings: things to do with all items at once */
-export function ItemsSettings() {
-  const device = useDevice()
-  return (
-    <section>
-      <h2>Items</h2>
-      {device && hasAi(device) && <LookAgain device={device} />}
-      <button className="btn" onClick={() => go('duplicates')}>
-        Find duplicates
-      </button>
-      <p>Shows items that look the same, so you can compare them. Nothing is deleted.</p>
-      <button className="btn" onClick={() => go('deleted')}>
-        Recently deleted
-      </button>
-      <p>Items and outfits that you deleted in the last {KEPT_DAYS} days. You can restore them there.</p>
-    </section>
-  )
-}
+import { Bar, explain, toggle } from './ui'
 
 /** For when the lists have grown: items that were filled in earlier only know the old choices. */
-function LookAgain({ device }: { device: Device }) {
+export function LookAgain({ device }: { device: Device }) {
   const all = useStored(liveGarments)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -51,27 +33,28 @@ function LookAgain({ device }: { device: Device }) {
     })
     if (sure) await lookAgain()
   }
-  if (under > 0)
-    return (
-      <p role="status">
-        {under === 1 ? '1 item is' : `${under} items are`} being updated. {device.pc ? 'You can close the app.' : 'Keep the app open.'}
-      </p>
-    )
   return (
-    <>
-      <button className="btn" disabled={busy || !count} onClick={start}>
-        {busy ? 'Checking' : 'Update details with AI'}
-      </button>
+    <section>
+      <h2>Update details with AI</h2>
+      <p>
+        Updates the category, type, colours, pattern, material and occasions of the items you already have. Anything you set
+        yourself is kept. No items are added or removed.
+      </p>
+      {under > 0 ? (
+        <p role="status">
+          <b>{under === 1 ? '1 item is' : `${under} items are`} being updated.</b> {device.pc ? 'You can close the app.' : 'Keep the app open.'}
+        </p>
+      ) : (
+        <button className="btn main" disabled={busy || !count} onClick={start}>
+          {busy ? 'Checking' : count ? `Update ${count === 1 ? '1 item' : `${count} items`}` : 'Nothing to update'}
+        </button>
+      )}
       {problem && (
         <p className="problem" role="status">
           {problem}
         </p>
       )}
-      <p>
-        Updates the category, type, colours, pattern, material and occasions of the items you already have. Anything you set
-        yourself is kept. No items are added or removed.
-      </p>
-    </>
+    </section>
   )
 }
 
@@ -149,8 +132,7 @@ function Alike({ group: { items, title: heading, text, marks, odd }, open = fals
               aria-pressed={chosen ? some.includes(i) : undefined}
               onClick={() => (chosen ? setChosen(toggle(chosen, i.id)) : go(`garment/${i.id}`))}
             >
-              <span className="pic">
-                <Photo thumb id={cover(i).thumb} alt="" />
+              <Laid g={i} picture={cover(i)} flat={i.pictures[0]?.flat} className="pic">
                 {chosen && (
                   <i className="tick" aria-hidden="true">
                     <svg viewBox="0 0 24 24" className="line">
@@ -158,7 +140,7 @@ function Alike({ group: { items, title: heading, text, marks, odd }, open = fals
                     </svg>
                   </i>
                 )}
-              </span>
+              </Laid>
               <span className="name">{title(i)}</span>
               {marks.get(i.id)!.map((m) => (
                 <small key={m}>{m}</small>

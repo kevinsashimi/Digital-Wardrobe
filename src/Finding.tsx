@@ -1,7 +1,7 @@
 // Choosing items from a grid with a search: everything worn on a day, or one item for a row of an outfit.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ask } from './ask'
-import { Board, Laid, best } from './Board'
+import { Board, Laid } from './Board'
 import { addLooks, addWorn, db, liveGarments, liveOutfits } from './db'
 import { openTripOn, showDay } from './chosenday'
 import { inOrder, judge, key, slotOf, type Slot } from './match'
@@ -12,7 +12,7 @@ import { finds, findsOutfit, wordsOf } from './search'
 import { useStored } from './store'
 import type { Taste } from './taste'
 import { Waiting } from './Trouble'
-import { Bar, Find, Photo, Tick, explain, toggle } from './ui'
+import { Bar, Find, Tick, explain, toggle } from './ui'
 import { keep, kept, useUnsaved } from './unsaved'
 import { useHistory } from './Wearing'
 import { dayName, isDay } from './worn'
@@ -24,10 +24,7 @@ const Cross = () => (
 )
 
 /** The small stored pictures, so that a large wardrobe stays quick */
-export function Shot({ g }: { g: Garment }) {
-  const { picture, flat } = best(g)
-  return <span className={flat ? 'shot flat' : 'shot'}>{picture && <Photo thumb id={picture.thumb} alt="" />}</span>
-}
+export const Shot = ({ g }: { g: Garment }) => <Laid g={g} className="shot" />
 
 function Grid({ items, on, onTake }: { items: Garment[]; on: string[]; onTake: (id: string) => void }) {
   return (

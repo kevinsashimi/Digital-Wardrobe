@@ -9,9 +9,11 @@ export function Sheet({ label, onClose, className = '', children }: { label: str
     // The browser would choose the first thing in it, and a phone would bring up its keyboard.
     ;(box.current.querySelector<HTMLElement>('[data-focus]') ?? box.current).focus()
   }, [])
+  /** Something in it is at work that should not be cut off */
+  const busy = () => !!box.current?.querySelector('[data-busy]')
   return (
     // A tap beside it, Escape and the phone's Back button all close it.
-    <dialog ref={box} tabIndex={-1} className={`ask sheet ${className}`} aria-label={label} onClose={(e) => e.target === e.currentTarget && onClose()} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <dialog ref={box} tabIndex={-1} className={`ask sheet ${className}`} aria-label={label} onCancel={(e) => e.target === e.currentTarget && busy() && e.preventDefault()} onClose={(e) => e.target === e.currentTarget && onClose()} onClick={(e) => e.target === e.currentTarget && !busy() && onClose()}>
       <div>{children}</div>
     </dialog>
   )

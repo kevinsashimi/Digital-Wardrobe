@@ -33,7 +33,7 @@ const MAIN: Record<string, Tab> = { today: 'today', '': 'wardrobe', diary: 'diar
 const isMain = (path: string) => Object.hasOwn(MAIN, path)
 /** These belong to the wardrobe, wherever they are opened from. */
 const inWardrobe = (path: string) => /^(wishlist$|outfits$|match\/)/.test(path)
-const KIN: Record<string, Tab> = { worn: 'diary', trip: 'trips', look: 'trips' }
+const KIN: Record<string, Tab> = { worn: 'diary', trip: 'trips', look: 'trips', settings: 'today' }
 const tabOf = (path: string): Tab => MAIN[path] ?? MAIN[path.split('/')[0]] ?? KIN[path.split('/')[0]] ?? 'wardrobe'
 /** The tab the owner is in. An item that was opened from the diary belongs to the diary. */
 export const currentTab = (): Tab => tabOf(trail()[0] ?? shown)

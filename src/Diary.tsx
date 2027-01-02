@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Board, Piece, tint } from './Board'
+import { Board, Laid, ground, tint } from './Board'
 import { liveGarments, liveOutfits, pastGarments } from './db'
 import { looking, place, showDay, useDiary, weekMonth } from './chosenday'
 import { Looking, LookingAgain, PhotoButton, Questions, shotsOf } from './DayPhoto'
@@ -10,9 +10,10 @@ import { isHere, title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'
 import { back, go } from './router'
 import { findsWorn } from './search'
+import { Seek } from './Lists'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Arrow, Bar, Find, Photo, useWide } from './ui'
+import { Arrow, Bar, Find, Photo, TestBadge, useWide } from './ui'
 import { Viewer } from './Viewer'
 import { Shot } from './Finding'
 import { WEEK, daysOf, monthName, monthOf, nextMonth, record, removeWorn, useHistory } from './Wearing'
@@ -41,6 +42,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
   const that = useRef<HTMLElement>(null)
   const [find, setFind] = useState(looking.find)
   const [only, setOnly] = useState(looking.only)
+  const [finding, setFinding] = useState(!!looking.find.trim())
   /** Typing goes on with the search at once, also while the way back to the list is not finished */
   const [typing, setTyping] = useState(false)
   const returning = useRef(false)
@@ -128,25 +130,60 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
 
   const large = see ? h.worn.find((w) => w.id === see && w.photo) : undefined
   const pageNow = opened ? 'diary/day' : 'diary'
+  const shownMonth = weekly ? weekMonth(week, today) : month
+  const back_to = opened && !typed && !!looking.find.trim()
 
   return (
     <>
       {large && <Viewer shots={shotsOf(large, of(large))} start={0} onClose={() => back(pageNow)} />}
-      <Bar title="Diary">
-        <SettingsButton />
-      </Bar>
-      <main className="diary">
-        <div className="diary-find">
-          <Find label="Search what you wore" value={field} onChange={search} />
-          {opened && !typed && looking.find.trim() && (
-            <button className="back-to" onClick={() => back('diary')}>
+      <header className="bar lists mon">
+        {typed ? (
+          <h1>Diary</h1>
+        ) : (
+          <h1 className={monthName(shownMonth).length > 12 ? 'long' : undefined}>
+            <button className="month-name" aria-expanded={year !== null} onClick={() => (weekly ? setWhole(true) : setYear(year === null ? +month.slice(0, 4) : null))}>
+              {year ?? monthName(shownMonth).replace(/ \d+$/, '')}
+              {year === null && <small> {shownMonth.slice(0, 4)}</small>}
               <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-                <path d="m14.500 5-7 7 7 7" />
+                <path d="m6 9.500 6 6 6-6" />
               </svg>
-              <span>Back to “{looking.find.trim()}”</span>
             </button>
-          )}
-        </div>
+          </h1>
+        )}
+        <span className="space" />
+        <TestBadge />
+        {typed ? null : weekly ? (
+          <>
+            <Arrow label="Week before" onClick={() => turnWeek(-1)} />
+            <Arrow next label="Week after" disabled={week >= weekOf(today)} onClick={() => turnWeek(1)} />
+          </>
+        ) : year !== null ? (
+          <>
+            <Arrow label="Year before" onClick={() => setYear(year - 1)} />
+            <Arrow next label="Year after" disabled={year >= +today.slice(0, 4)} onClick={() => setYear(year + 1)} />
+          </>
+        ) : (
+          <>
+            <Arrow label="Month before" onClick={() => turn(nextMonth(month, -1))} />
+            <Arrow next label="Month after" disabled={month >= monthOf(today)} onClick={() => turn(nextMonth(month, 1))} />
+          </>
+        )}
+        <Seek find={{ open: finding, toggle: () => (finding && find.trim() && search(''), setFinding(!finding)) }} />
+      </header>
+      <main className="diary" aria-label="Diary">
+        {(finding || back_to) && (
+          <div className="diary-find">
+            {finding && <Find label="Search what you wore" focus={!opened} value={field} onChange={search} />}
+            {back_to && (
+              <button className="back-to" onClick={() => back('diary')}>
+                <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+                  <path d="m14.500 5-7 7 7 7" />
+                </svg>
+                <span>Back to “{looking.find.trim()}”</span>
+              </button>
+            )}
+          </div>
+        )}
         {typed ? (
           <Results
             key={typed}
@@ -167,30 +204,6 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
         ) : (
           <>
         <section className="when" aria-label="Calendar">
-          <div className="month">
-            <button className="month-name" aria-expanded={year !== null} onClick={() => (weekly ? setWhole(true) : setYear(year === null ? +month.slice(0, 4) : null))}>
-              <h2>{weekly ? monthName(weekMonth(week, today)) : (year ?? monthName(month))}</h2>
-              <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-                <path d="m6 9.500 6 6 6-6" />
-              </svg>
-            </button>
-            {weekly ? (
-              <>
-                <Arrow label="Week before" onClick={() => turnWeek(-1)} />
-                <Arrow next label="Week after" disabled={week >= weekOf(today)} onClick={() => turnWeek(1)} />
-              </>
-            ) : year !== null ? (
-              <>
-                <Arrow label="Year before" onClick={() => setYear(year - 1)} />
-                <Arrow next label="Year after" disabled={year >= +today.slice(0, 4)} onClick={() => setYear(year + 1)} />
-              </>
-            ) : (
-              <>
-                <Arrow label="Month before" onClick={() => turn(nextMonth(month, -1))} />
-                <Arrow next label="Month after" disabled={month >= monthOf(today)} onClick={() => turn(nextMonth(month, 1))} />
-              </>
-            )}
-          </div>
           {weekly ? (
             <div className="cal">
               {WEEK}
@@ -213,7 +226,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
           ) : (
             <div className="cal">
               {WEEK}
-              {daysOf(month).map((d, i) => (d ? dayButton(d) : <i key={i} />))}
+              {weeksOf(month).map(dayButton)}
             </div>
           )}
           {!wide && (
@@ -227,7 +240,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
           <h2>{dayName(day, today)}</h2>
           {here.length ? (
             <>
-              {here.map((w) =>
+              {here.map((w, i) =>
                 isLooking(w) && !w.items.length ? (
                   <Looking key={w.id} w={w} />
                 ) : (
@@ -253,28 +266,22 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
                     }
                     asked={!!w.seen && w.seen.ask.length + w.seen.news.length > 0}
                     onEdit={() => go(`worn/${w.id}`)}
+                    onAdd={i === here.length - 1 && !adding && !here.some(isLooking) ? () => setMore(day) : undefined}
                     onDelete={() => removeWorn(w)}
                   />
                 ),
-              )}
-              {!adding && !here.some(isLooking) && (
-                <button className="btn" onClick={() => setMore(day)}>
-                  <Plus />
-                  Add another
-                </button>
               )}
             </>
           ) : null}
           {(!here.length || adding) && (
             <div className="empty-day">
-              <h3>{here.length ? 'What else did you wear?' : day === today ? 'What are you wearing today?' : 'What did you wear?'}</h3>
-              <div className={ai ? 'log-two' : 'log-two one'}>
-                {ai && <PhotoButton day={day} today={day === today} />}
-                <button onClick={() => go(`create/worn/${day}`)}>
-                  <Plus />
-                  Choose items
-                </button>
-              </div>
+              {here.length > 0 && <h3>What else did you wear?</h3>}
+              {ai && <PhotoButton day={day} today={day === today} />}
+              <button className="add-way" style={ground('rose')} onClick={() => go(`create/worn/${day}`)}>
+                <Hanger />
+                <b>{day === today ? 'Choose what you wear' : 'Choose what you wore'}</b>
+                <small>Items from your wardrobe</small>
+              </button>
               {picks.length > 0 && (
                 <>
                   <OrOutfit onAll={() => go(`create/outfits/${day}`)} />
@@ -294,14 +301,10 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
 
         {h.worn.length > 0 && (
           <section className="looking-back">
-            <div className="share">
-              <span aria-hidden="true">
-                <i style={{ width: `${(inMonth(all, h) / Math.max(1, all.length)) * 100}%` }} />
-              </span>
-              <p>
-                In the last 30 days you wore {inMonth(all, h)} of your {all.length === 1 ? '1 item' : `${all.length} items`}.
-              </p>
-            </div>
+            <p className="fact">
+              <b>{inMonth(all, h)}</b>
+              of your {all.length === 1 ? '1 item' : `${all.length} items`} {inMonth(all, h) === 1 ? 'was' : 'were'} worn in the last 30 days.
+            </p>
             {most.length > 0 && <Shelf name="Worn most" items={most} say={(g) => `${h.item(g.id).count} times`} />}
             {long.length > 0 && (
               <Shelf
@@ -330,9 +333,9 @@ export const OrOutfit = ({ onAll }: { onAll: () => void }) => (
   </div>
 )
 
-export const Plus = () => (
+export const Hanger = () => (
   <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-    <path d="M12 5v14M5 12h14" />
+    <path d="M12 9.500V8.300c0-.7.4-1 1-1.400a2.100 2.100 0 1 0-3-2M12 9.500 3.300 15.700c-1 .8-.5 2.300.8 2.300h15.800c1.300 0 1.800-1.500.8-2.300Z" />
   </svg>
 )
 
@@ -357,6 +360,13 @@ function toWear(outfits: Outfit[], all: Garment[], h: History) {
     .map(({ o }) => o)
 }
 
+/** Every day of the month, and those of its first week before it */
+const weeksOf = (month: string) => {
+  const days = daysOf(month)
+  const before = days.findIndex(Boolean)
+  return [...Array.from({ length: before }, (_, i) => addDays(`${month}-01`, i - before)), ...days.filter((d) => d !== null)]
+}
+
 const isLooking = (w: Worn) => !!w.photo && !!w.seen && w.seen.state !== 'ready'
 
 function Shelf({ name, items, say }: { name: string; items: Garment[]; say: (g: Garment) => string }) {
@@ -366,9 +376,7 @@ function Shelf({ name, items, say }: { name: string; items: Garment[]; say: (g: 
       <div className="side-row">
         {items.map((g) => (
           <button key={g.id} onClick={() => go(`garment/${g.id}`)}>
-            <span className="part">
-              <Piece g={g} />
-            </span>
+            <Laid g={g} />
             <b>{title(g)}</b>
             <small>{say(g)}</small>
           </button>

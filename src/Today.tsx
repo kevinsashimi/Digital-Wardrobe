@@ -1,7 +1,7 @@
 // The first page: what to wear today, large. Everything about it can be changed from here.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react'
-import { Board, Laid, Piece, ground, groundOf } from './Board'
-import { deleteWorn, liveGarments, liveOutfits, liveTrips } from './db'
+import { Board, Laid, Piece, ground, groundOf, groundOfTrip } from './Board'
+import { deleteWorn, liveGarments, liveOutfits, liveTrips, tripsMade } from './db'
 import { hasAi, useDevice } from './device'
 import { askAi, choose, inShort, stop, useDress, type Dress } from './dressing'
 import { EVENTS, PLAIN, SKIES, again, guess, planOutfits, weatherOnly, wishFor, type EventName, type PlainDay, type Plan, type Sky } from './events'
@@ -328,15 +328,16 @@ function Wearing({ w, items, onMore }: { w: Worn; items: Garment[]; onMore: () =
 }
 
 function ComingUp({ trips, today }: { trips: NonNullable<Awaited<ReturnType<typeof liveTrips>>>; today: string }) {
+  const made = useStored(tripsMade)
   const t = trips.find((x) => x.to >= today)
-  if (!t) return null
+  if (!t || !made) return null
   const away = daysBetween(today, t.from)
   const days = daysBetween(t.from, t.to) + 1
   const planned = new Set(t.looks.map((l) => l.day)).size
   return (
     <section aria-label="Coming up">
       <h2>Coming up</h2>
-      <button className="next-trip" style={ground('butter')} onClick={() => go(`trip/${t.id}`)}>
+      <button className="next-trip" style={ground(groundOfTrip(made.get(t.id) ?? 0))} onClick={() => go(`trip/${t.id}`)}>
         <span>
           <b>{nameOfTrip(t)}</b>
           {away > 1 ? `In ${away} days` : away === 1 ? 'Tomorrow' : 'Now'}, {planned} of {days} {days === 1 ? 'day' : 'days'} planned
@@ -405,7 +406,7 @@ function WhatFor({ ai, pc, all, onShow, onClose }: { ai: boolean; pc: boolean; a
         ) : (
           <p className="own-hint">
             With AI you can also describe an event in your own words.{' '}
-            <button className="link" onClick={() => go('settings')}>
+            <button className="link" onClick={() => go('settings/ai')}>
               Set up in Settings
             </button>
           </p>

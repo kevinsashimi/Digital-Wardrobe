@@ -12,10 +12,10 @@ interface View {
   month: string | null
   /** The Monday of the week that is shown. Null is that of the day. */
   week: string | null
-  /** On a phone: the whole month instead of one week */
+  /** On a phone: the whole month, or only one week */
   whole: boolean
 }
-const START: View = { day: null, month: null, week: null, whole: false }
+const START: View = { day: null, month: null, week: null, whole: true }
 let now = { ...START, visit: currentVisit() } as View & { visit: unknown }
 const listeners = new Set<() => void>()
 const set = (next: View) => {

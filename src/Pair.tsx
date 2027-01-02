@@ -22,7 +22,7 @@ export function PairScreen({ code }: { code: string }) {
       await savePc(pc)
       setMessage(null)
       if (problem) setMessage(`Connected, but: ${problem}`)
-      else goInstead('settings')
+      else goInstead('settings/ai')
     } catch (e) {
       setMessage(explain(e))
       setFailed(true)

@@ -229,7 +229,7 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
             <>
           <DeletedNote from="items" />
           {paused && (
-            <Notice name="hold" about={about.hold} act="Settings" onAct={() => go('settings')}>
+            <Notice name="hold" about={about.hold} act="Settings" onAct={() => go('settings/ai')}>
               Your new items are saved. Details and flat-lays are on hold until something is put right.
             </Notice>
           )}
@@ -262,7 +262,7 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
             </Notice>
           )}
           {due && (
-            <Notice name="backup" about={about.backup} days={7} act="Back up" onAct={() => go('settings')}>
+            <Notice name="backup" about={about.backup} days={7} act="Back up" onAct={() => go('settings/backup')}>
               {due}
             </Notice>
           )}

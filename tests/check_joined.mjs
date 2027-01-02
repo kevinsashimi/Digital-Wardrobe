@@ -46,7 +46,7 @@ await check('AI joined: from photo to flat-lay through the real helper', async (
     })
   const page = await box.restart()
   const text = Buffer.from(JSON.stringify({ url: 'https://home-pc.example.ts.net:8443', code })).toString('base64url')
-  await page.goto(`${url}#/settings`)
+  await page.goto(`${url}#/settings/ai`)
   await page.getByLabel('Connection code').fill('nonsense')
   await page.getByRole('button', { name: 'Connect Host PC' }).click()
   await page.getByText('That is not a connection code').waitFor()

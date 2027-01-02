@@ -8,7 +8,8 @@ import { explain } from './ui'
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 const items = (n: number) => (n === 1 ? '1 item' : `${n} items`)
 
-export function BackupSettings() {
+/** Making a backup, or putting one back. While it works, its window stays open. */
+export function BackupSettings({ part }: { part: 'backup' | 'restore' }) {
   const now = useStored(countForBackup)
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -68,12 +69,16 @@ export function BackupSettings() {
 
   if (!now) return null
   return (
-    <section>
-      <h2>Backup</h2>
+    <section data-busy={busy ? '' : undefined}>
+      <h2>{part === 'backup' ? 'Back up' : 'Restore a backup'}</h2>
+      {part === 'backup' ? (
       <p>
         {now.last ? `Last backup: ${day(now.last)}.` : 'No backup yet.'}{' '}
         {now.last && now.added > 0 ? `${items(now.added)} added since.` : ''}
       </p>
+      ) : (
+        !opened && <p>Choose the file of a backup. You see what is in it before anything changes.</p>
+      )}
       {opened ? (
         <div className="working">
           <p>
@@ -101,14 +106,15 @@ export function BackupSettings() {
           </button>
         </div>
       ) : (
-        <div className="row">
+        part === 'backup' ? (
           <button className="btn main" disabled={!!busy || !now.items} onClick={save}>
             {busy ?? 'Export backup'}
           </button>
-          <button className="btn" disabled={!!busy} onClick={() => input.current?.click()}>
-            Import backup
+        ) : (
+          <button className="btn main" disabled={!!busy} onClick={() => input.current?.click()}>
+            {busy ?? 'Import backup'}
           </button>
-        </div>
+        )
       )}
       <input
         ref={input}
@@ -127,10 +133,12 @@ export function BackupSettings() {
           {note.text}
         </p>
       )}
-      <p>
-        One file with every item and picture, your outfits, diary, trips, wishlist and profile. A backup kept only on this device is lost with it, so keep a copy somewhere
-        else. The connection to the Host PC and any key are not included.
-      </p>
+      {part === 'backup' && (
+        <p>
+          One file with every item and picture, your outfits, diary, trips, wishlist and profile. A backup kept only on this device is lost with it, so keep a copy somewhere
+          else. The connection to the Host PC and any key are not included.
+        </p>
+      )}
     </section>
   )
 }

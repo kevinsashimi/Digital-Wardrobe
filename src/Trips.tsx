@@ -2,29 +2,29 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AddButton } from './AddButton'
 import { ask } from './ask'
-import { Board, Dots, tint } from './Board'
+import { Board, Dots, Piece, ground, groundOfTrip, tint } from './Board'
 import { openTripOn, placeInTrip, scrolledInTrip } from './chosenday'
 import { ItemList, listed } from './DayEdit'
 import { shotsOf } from './DayPhoto'
-import { addLooks, addTrip, changeTrip, db, deleteTrip, lastOthers, liveGarments, liveOutfits, liveTrips, type TripPlan } from './db'
-import { OrOutfit, Plus } from './Diary'
+import { addLooks, addTrip, changeTrip, db, deleteTrip, lastOthers, liveGarments, liveOutfits, liveTrips, tripsMade, type TripPlan } from './db'
+import { Hanger, OrOutfit } from './Diary'
 import { EVENT_ICON, Line, RAIN, SKY_ICON } from './icons'
-import { Entry } from './Entry'
+import { Bin, NotHere, Plus, useAsOutfit } from './Entry'
 import { SKIES, type EventName, type Sky } from './events'
-import { Shot } from './Finding'
 import { Keep, missingText, swap } from './Idea'
 import { inOrder, key, slotOf, type Idea } from './match'
 import { useProfile } from './mine'
 import { title, type Garment, type Look, type Outfit, type Trip } from './model'
-import { SettingsButton, present } from './Outfits'
+import { present } from './Outfits'
 import { TooStrict } from './Profile'
 import { back, go, goInstead } from './router'
+import { Sheet } from './Sheet'
 import { useStored } from './store'
 import { tasteOf, tooStrict, type Taste } from './taste'
 import { useToday } from './today'
 import { ACTS, ACT_NAMES, OTHERS, actOf, daysOfTrip, ideasFor, moveLooks, nameOfTrip, nextAct, packing, planAll, planOf, skyOf, spanOf, weekday, type ActName } from './trips'
 import { Waiting } from './Trouble'
-import { Arrow, Bar, Chance, Spark, Tick, explain, toggle } from './ui'
+import { Arrow, Bar, Chance, Spark, TestBadge, Tick, explain, toggle } from './ui'
 import { useUnsaved } from './unsaved'
 import { Viewer } from './Viewer'
 import { WEEK, askDay, daysOf, monthName, monthOf, nextMonth } from './Wearing'
@@ -54,30 +54,30 @@ const ActIcon = ({ act }: { act: ActName }) => <Line>{ICON[act]}</Line>
 export function TripsScreen() {
   const trips = useStored(liveTrips)
   const all = useStored(liveGarments)
+  const made = useStored(tripsMade)
   const today = useToday()
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [])
-  if (!trips || !all) return <Waiting title="Trips" />
+  if (!trips || !all || !made) return <Waiting title="Trips" />
   const next = trips.filter((t) => t.to >= today)
   const before = trips.filter((t) => t.to < today).reverse()
   return (
     <>
-      <Bar title="Trips">
-        <SettingsButton />
-      </Bar>
+      <header className="bar lists mon">
+        <h1>Trips</h1>
+        <span className="space" />
+        <TestBadge />
+      </header>
       <main className="trips">
         <AddButton label="Plan a trip" onClick={() => go('trip/new')} />
         {!trips.length && <p className="saved">Say when you go and what the weather is like. The app suggests an outfit for each day and makes your packing list.</p>}
         {next.length > 0 && (
-          <section aria-label="Next">
-            <h2>Next</h2>
-            <div className="trip-cards">
-              {next.map((t) => (
-                <TripCard key={t.id} t={t} all={all} today={today} />
-              ))}
-            </div>
-          </section>
+          <div className="tags-of-trips">
+            {next.map((t) => (
+              <TripTag key={t.id} t={t} all={all} today={today} made={made.get(t.id) ?? 0} />
+            ))}
+          </div>
         )}
         {before.length > 0 && (
           <section aria-label="Before">
@@ -105,25 +105,30 @@ function about(t: Trip, all: Garment[], today: string) {
 const byDay = (looks: Look[]) => [...looks].sort((a, b) => a.day.localeCompare(b.day))
 const itemsOf = (l: Look, all: Garment[]) => inOrder(l.items.flatMap((id) => all.find((g) => g.id === id && slotOf(g)) ?? []))
 
-function TripCard({ t, all, today }: { t: Trip; all: Garment[]; today: string }) {
+const whenAndWeather = (t: Trip, today: string) => `${spanOf(t, today)}, ${SKIES[skyOf(t)].toLowerCase()}${t.rain ? ', may rain' : ''}`
+
+/** A trip as the label on a suitcase */
+function TripTag({ t, all, today, made }: { t: Trip; all: Garment[]; today: string; made: number }) {
   const p = packing(t, all)
-  const looks = byDay(t.looks).map((l) => itemsOf(l, all)).filter((items) => items.length).slice(0, 3)
+  const looks = byDay(t.looks).map((l) => itemsOf(l, all)).filter((items) => items.length)
+  const open = daysOfTrip(t).filter((d) => !t.looks.some((l) => l.day === d)).length
+  const name = nameOfTrip(t)
+  const longest = Math.max(...name.split(/\s+/).map((w) => w.length))
   return (
-    <button className="trip-card" onClick={() => go(`trip/${t.id}`)}>
-      {looks.length > 0 && (
-        <span className="trip-looks">
-          {looks.map((items, i) => (
-            <Board key={i} items={items} />
-          ))}
-        </span>
-      )}
-      <b>{nameOfTrip(t)}</b>
-      <small>{about(t, all, today)}</small>
-      <span className="share">
-        <span aria-hidden="true">
-          <i style={{ width: `${(p.done / Math.max(1, p.of)) * 100}%` }} />
-        </span>
+    <button className="trip-tag" style={ground(groundOfTrip(made))} onClick={() => go(`trip/${t.id}`)}>
+      <b className={longest > 14 || name.length > 26 ? 'longest' : longest > 8 || name.length > 14 ? 'long' : undefined}>{name}</b>
+      <span>{whenAndWeather(t, today)}</span>
+      <span className="trip-looks">
+        {looks.slice(0, 3).map((items, i) => (
+          <span key={i}>
+            <Board items={items} />
+          </span>
+        ))}
+        {looks.length < 3 && open > 0 && <em>{open} to plan</em>}
       </span>
+      <i className="packed" aria-hidden="true">
+        <i style={{ width: `${(p.done / Math.max(1, p.of)) * 100}%` }} />
+      </i>
       <small>{p.done ? `${p.done} of ${p.of} packed` : 'Nothing packed yet'}</small>
     </button>
   )
@@ -307,10 +312,11 @@ function Acts({ on, some = false, without = [], onTap }: { on: readonly string[]
 export function TripScreen({ id, part }: { id: string; /** "pack" for the packing list */ part?: string }) {
   const trip = useStored(async () => (await db.trips.get(id)) ?? null, [id])
   const all = useStored(liveGarments)
+  const made = useStored(tripsMade)
   const today = useToday()
   const leave = () => back('trips')
   const packs = part === 'pack'
-  const loaded = !!trip && !!all
+  const loaded = !!trip && !!all && !!made
   useLayoutEffect(() => {
     if (!loaded) return
     scrollTo(0, packs ? 0 : (placeInTrip(id)?.y ?? 0))
@@ -319,27 +325,32 @@ export function TripScreen({ id, part }: { id: string; /** "pack" for the packin
     addEventListener('scroll', keep, { passive: true })
     return () => removeEventListener('scroll', keep)
   }, [loaded, id, packs])
-  if (trip === undefined || !all) return <Waiting title="" onBack={leave} />
+  if (trip === undefined || !all || !made) return <Waiting title="" onBack={leave} />
   if (!trip || trip.deleted) return <Gone title="Trip" onBack={leave} />
   const p = packing(trip, all)
   return (
     <>
-      <Bar title={nameOfTrip(trip)} onBack={leave}>
-        <button className="link" aria-label="Edit trip" onClick={() => go(`trip/${id}/edit`)}>
-          Edit
-        </button>
-      </Bar>
-      <main className={packs ? 'trip packing' : 'trip diary'}>
-        <p className="saved">{[spanOf(trip, today), SKIES[skyOf(trip)] + (trip.rain ? ', may rain' : '')].join(' · ')}</p>
+      <header className="trip-head" style={ground(groundOfTrip(made.get(id) ?? 0))}>
+        <div>
+          <button className="round" aria-label="Back" onClick={leave}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m14.5 5-7 7 7 7" />
+            </svg>
+          </button>
+          <button className="btn glass" aria-label="Edit trip" onClick={() => go(`trip/${id}/edit`)}>
+            Edit
+          </button>
+        </div>
+        <h1 className={nameOfTrip(trip).length > 12 ? 'long' : undefined}>{nameOfTrip(trip)}</h1>
+        <p>{whenAndWeather(trip, today)}</p>
+      </header>
+      <main className={packs ? 'trip packing' : 'trip'}>
         <div className="halves" role="group" aria-label="What to show">
           <button aria-pressed={!packs} onClick={() => back(`trip/${id}`)}>
-            Days <small>{daysOfTrip(trip).length}</small>
+            Outfits
           </button>
           <button aria-pressed={packs} onClick={() => go(`trip/${id}/pack`)}>
-            Packing list{' '}
-            <small>
-              {p.done}/{p.of}
-            </small>
+            Suitcase {p.done}/{p.of}
           </button>
         </div>
         {packs ? <Packing trip={trip} list={p} /> : <Days trip={trip} all={all} today={today} />}
@@ -348,139 +359,180 @@ export function TripScreen({ id, part }: { id: string; /** "pack" for the packin
   )
 }
 
+/** What is open for a day: everything that can be done there, or an idea at once */
+interface Filling {
+  day: string
+  act: ActName | null
+  /** Something is planned already, or the owner did not ask for an idea */
+  way: 'add' | 'choose' | 'idea'
+}
+
 function Days({ trip, all, today }: { trip: Trip; all: Garment[]; today: string }) {
   const outfits = useStored(liveOutfits)
   const profile = useProfile()
   const days = daysOfTrip(trip)
+  const row = useRef<HTMLDivElement>(null)
   const was = placeInTrip(trip.id)?.day
-  const [picked, setPicked] = useState(was)
-  const day = picked && days.includes(picked) ? picked : days.includes(today) ? today : days[0]
-  /** The day that something else is added to, and the one with an idea */
-  const [more, setMore] = useState<string | null>(null)
-  const [idea, setIdea] = useState<{ day: string; act: ActName } | null>(null)
+  /** The day that comes into view, when it opens and when something was added */
+  const [to, setTo] = useState({ day: was && days.includes(was) ? was : days.includes(today) ? today : days[0], soft: false })
+  const [filling, setFilling] = useState<Filling | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => openTripOn(trip.id, day), [trip.id, day])
-  if (!outfits || !profile) return null
+  const ready = !!outfits && !!profile
+  useLayoutEffect(() => {
+    const cards = row.current?.querySelectorAll<HTMLElement>(`[data-day="${to.day}"]`)
+    const card = cards?.[to.soft ? cards.length - 1 : 0]
+    if (row.current && card) row.current.scrollTo({ left: card.offsetLeft - (row.current.firstElementChild as HTMLElement).offsetLeft, behavior: to.soft ? 'smooth' : 'auto' })
+  }, [to, ready])
+  if (!ready) return null
 
   const taste = tasteOf(profile, { event: true })
-  const here = trip.looks.filter((l) => l.day === day)
   const open = days.filter((d) => !trip.looks.some((l) => l.day === d))
-  const adding = !here.length || more === day || idea?.day === day
-  const there = here.map((l) => key(l.items))
-  const picks = outfits.filter((o) => present(o, all).length && !there.includes(key(present(o, all).map((g) => g.id)))).sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.created - a.created)
-  const done = () => (setMore(null), setIdea(null))
-  const put = (items: string[], act: ActName | null) => addLooks(trip.id, [{ day, items, act }]).then(done)
+  /** Leaves for a page of its own, and comes back to this day */
+  const leaveFor = (day: string, path: string) => (openTripOn(trip.id, day), go(path))
+  const put = (day: string, items: string[], act: ActName | null) =>
+    addLooks(trip.id, [{ day, items, act }]).then(() => {
+      setFilling(null)
+      openTripOn(trip.id, day)
+      setTo({ day, soft: true })
+    })
 
   async function suggestAll() {
     setBusy(true)
     // It takes a moment, so the button says so first.
     await new Promise((r) => setTimeout(r, 60))
     const looks = planAll(trip, all, taste, Math.floor(Math.random() * 1e6), profile!.work)
-    if (looks.length) await addLooks(trip.id, looks).then(done)
+    if (looks.length) await addLooks(trip.id, looks)
     else await ask({ title: 'There are no outfits to suggest yet', text: tooStrict(all, taste) ? 'Your profile leaves out all the items that could be used.' : 'Add at least a top, a bottom and a pair of shoes to your wardrobe.', yes: 'OK', only: true })
     setBusy(false)
   }
 
   return (
     <>
-      <section className="when" aria-label="Days">
-        <div className="cal">
-          {Array.from({ length: 7 }, (_, i) => (
-            <span key={i} aria-hidden="true">
-              {days[i] && weekday(days[i])[0]}
-            </span>
-          ))}
-          {days.map((d) => {
-            const looks = trip.looks.filter((l) => l.day === d)
-            const items = looks[0] ? itemsOf(looks[0], all) : []
+      <div ref={row} className="trip-days">
+        {days.flatMap((d) => {
+          const looks = trip.looks.filter((l) => l.day === d)
+          if (!looks.length)
             return (
-              <button
-                key={d}
-                className={`day${looks.length ? ' has' : ''}${d === today ? ' now' : ''}`}
-                aria-pressed={d === day}
-                aria-label={dayName(d, today) + (looks.length ? ', planned' : '')}
-                style={items.length ? tint(items) : undefined}
-                onClick={() => {
-                  setPicked(d)
-                  done()
-                }}
-              >
-                <em>{+d.slice(8)}</em>
-                {items.length > 0 && <Board items={items} />}
-                {looks.length > 1 && <small>+{looks.length - 1}</small>}
-              </button>
+              <section key={d} className="trip-day open" data-day={d} aria-label={dayName(d, today)}>
+                <h2>{shortDay(d)}</h2>
+                <p>Nothing planned yet</p>
+                <div>
+                  <button className="btn main" onClick={() => setFilling({ day: d, act: nextAct(trip, d) ?? 'sightseeing', way: 'idea' })}>
+                    Suggest an outfit
+                  </button>
+                  <button className="btn glass" onClick={() => setFilling({ day: d, act: null, way: 'choose' })}>
+                    Choose myself
+                  </button>
+                </div>
+              </section>
             )
-          })}
-        </div>
-        {open.length > 1 && (
-          <button className="link week-more" disabled={busy} onClick={suggestAll}>
-            {busy ? 'Choosing outfits' : open.length === days.length ? 'Suggest outfits for all days' : `Suggest outfits for the other ${open.length} days`}
-          </button>
-        )}
-      </section>
-      <section className="that" aria-label="The chosen day">
-        <h2>{dayName(day, today)}</h2>
-        {here.map((l) => {
-          const items = listed(all, l.items)
-          const act = actOf(l.act)
-          return (
-            <Entry
-              key={l.id}
-              items={items}
-              gone={l.items.length - items.length}
-              outfits={outfits}
-              all={all}
-              label={act?.saved}
-              tag={
-                act && (
-                  <em className="for-act">
-                    <ActIcon act={act.name} />
-                    {act.label}
-                  </em>
-                )
-              }
-              onEdit={() => go(`look/${trip.id}/${l.id}`)}
-              onDelete={async () => {
-                if (await ask({ title: 'Delete this from your trip?', text: 'Your items and outfits stay as they are.', yes: 'Delete', danger: true })) await changeTrip(trip.id, (t) => void (t.looks = t.looks.filter((x) => x.id !== l.id)))
-              }}
-            />
-          )
+          return looks.map((l, i) => (
+            <LookCard key={l.id} trip={trip} l={l} all={all} outfits={outfits} today={today} leaveFor={(path) => leaveFor(d, path)} onAdd={i === looks.length - 1 ? () => setFilling({ day: d, act: null, way: 'add' }) : undefined} />
+          ))
         })}
-        {!adding ? (
-          <button className="btn" onClick={() => setMore(day)}>
-            <Plus />
-            Add another
+      </div>
+      {open.length > 1 && (
+        <button className="btn trip-all" disabled={busy} onClick={suggestAll}>
+          <Spark />
+          {busy ? 'Choosing outfits' : open.length === days.length ? 'Suggest outfits for all days' : `Suggest outfits for the other ${open.length} days`}
+        </button>
+      )}
+      {filling && (
+        <Sheet label={dayName(filling.day, today)} className="fill" onClose={() => setFilling(null)}>
+          <Fill trip={trip} filling={filling} all={all} outfits={outfits} taste={taste} today={today} leaveFor={(path) => leaveFor(filling.day, path)} onWay={setFilling} onPut={(items, act) => put(filling.day, items, act)} />
+        </Sheet>
+      )}
+    </>
+  )
+}
+const shortDay = (d: string) => `${weekday(d)} ${+d.slice(8)}`
+
+/** One outfit of a day */
+function LookCard({ trip, l, all, outfits, today, leaveFor, onAdd }: { trip: Trip; l: Look; all: Garment[]; outfits: Outfit[]; today: string; leaveFor: (path: string) => void; onAdd?: () => void }) {
+  const items = listed(all, l.items)
+  const act = actOf(l.act)
+  const { shown, ids, lost, saved, to, name, save } = useAsOutfit({ items, label: act?.saved, outfits, all })
+  return (
+    <section className="trip-day" data-day={l.day} style={tint(items)} aria-label={dayName(l.day, today)}>
+      <h2>{shortDay(l.day)}</h2>
+      {act && (
+        <em className="for-act">
+          <ActIcon act={act.name} />
+          {act.label}
+        </em>
+      )}
+      {shown.length > 0 &&
+        (to ? (
+          <button className="opens" aria-label={name || title(items[0])} onClick={() => leaveFor(to)}>
+            <Board items={shown} />
           </button>
         ) : (
-          <div className="empty-day">
-            <h3>{here.length ? 'What else will you wear?' : 'What will you wear?'}</h3>
-            <div className="log-two">
-              <button aria-pressed={idea?.day === day} onClick={() => setIdea(idea?.day === day ? null : { day, act: nextAct(trip, day) ?? (here.length ? 'dinner' : 'sightseeing') })}>
-                <Spark />
-                Get an idea
-              </button>
-              <button onClick={() => go(`create/worn/${day}/${trip.id}`)}>
-                <Plus />
-                Choose items
-              </button>
-            </div>
-            {idea?.day === day && <DayIdea key={idea.act} trip={trip} day={day} act={idea.act} all={all} outfits={outfits} taste={taste} onAct={(act) => setIdea({ day, act })} onWear={(items) => put(items, idea.act)} />}
-            {picks.length > 0 && (
-              <>
-                <OrOutfit onAll={() => go(`create/outfits/${day}/${trip.id}`)} />
-                <div className="picks">
-                  {picks.slice(0, 5).map((o) => (
-                    <button key={o.id} onClick={() => put(present(o, all).map((g) => g.id), nextAct(trip, day))}>
-                      <Board items={present(o, all)} />
-                      <b>{o.name}</b>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <Board items={shown} fixed={lost} onSee={(g) => leaveFor(`garment/${g.id}`)} />
+        ))}
+      {saved ? (
+        <b>{name}</b>
+      ) : (
+        ids.length > 1 && (
+          <button className="link" onClick={save}>
+            Save outfit
+          </button>
+        )
+      )}
+      <NotHere items={items} gone={l.items.length - items.length} />
+      <div className="worn-acts">
+        <button className="btn glass" onClick={() => leaveFor(`look/${trip.id}/${l.id}`)}>
+          Change
+        </button>
+        {onAdd && (
+          <button className="btn glass" onClick={onAdd}>
+            <Plus />
+            Add
+          </button>
         )}
-      </section>
+      </div>
+      <Bin
+        onClick={async () => {
+          if (await ask({ title: 'Delete this from your trip?', text: 'Your items and outfits stay as they are.', yes: 'Delete', danger: true })) await changeTrip(trip.id, (t) => void (t.looks = t.looks.filter((x) => x.id !== l.id)))
+        }}
+      />
+    </section>
+  )
+}
+
+/** The window in which a day gets an outfit */
+function Fill({ trip, filling: { day, act, way }, all, outfits, taste, today, leaveFor, onWay, onPut }: { trip: Trip; filling: Filling; all: Garment[]; outfits: Outfit[]; taste: Taste; today: string; leaveFor: (path: string) => void; onWay: (f: Filling) => void; onPut: (items: string[], act: ActName | null) => void }) {
+  if (way === 'idea' && act) return <DayIdea key={act} trip={trip} day={day} act={act} all={all} outfits={outfits} taste={taste} onAct={(a) => onWay({ day, act: a, way })} onWear={(items) => onPut(items, act)} />
+  const there = trip.looks.filter((l) => l.day === day).map((l) => key(l.items))
+  const picks = outfits.filter((o) => present(o, all).length && !there.includes(key(present(o, all).map((g) => g.id)))).sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.created - a.created)
+  return (
+    <>
+      <h2>{way === 'add' ? 'What else will you wear?' : 'What will you wear?'}</h2>
+      <p>{dayName(day, today)}</p>
+      {way === 'add' && (
+        <button className="add-way" style={ground('sky')} onClick={() => onWay({ day, act: nextAct(trip, day) ?? 'dinner', way: 'idea' })}>
+          <Spark />
+          <b>Suggest an outfit</b>
+          <small>For what you do that day</small>
+        </button>
+      )}
+      <button className="add-way" style={ground('rose')} onClick={() => leaveFor(`create/worn/${day}/${trip.id}`)}>
+        <Hanger />
+        <b>Choose items</b>
+        <small>From your wardrobe</small>
+      </button>
+      {picks.length > 0 && (
+        <>
+          <OrOutfit onAll={() => leaveFor(`create/outfits/${day}/${trip.id}`)} />
+          <div className="picks">
+            {picks.slice(0, 5).map((o) => (
+              <button key={o.id} onClick={() => onPut(present(o, all).map((g) => g.id), nextAct(trip, day))}>
+                <Board items={present(o, all)} />
+                <b>{o.name}</b>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -582,54 +634,33 @@ function Packing({ trip, list }: { trip: Trip; list: ReturnType<typeof packing> 
   }
   return (
     <>
-      {list.clothes.length ? (
-        <section aria-label="Clothes">
-          <h2>
-            Clothes{' '}
-            <small>
-              {list.inBag} of {list.clothes.length}
-            </small>
-          </h2>
-          <ul className="pack">
-            {list.clothes.map(({ g, days }) => (
-              <li key={g.id}>
-                <button aria-pressed={trip.packed.includes(g.id)} onClick={() => changeTrip(trip.id, (t) => void (t.packed = toggle(t.packed, g.id)))}>
-                  <Shot g={g} />
-                  <span>
-                    <b>{title(g)}</b>
-                    <small>{days.map(short).join(', ')}</small>
-                  </span>
-                  <i className="chosen-mark">
-                    <Tick />
-                  </i>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <p className="saved">What you plan to wear appears here by itself.</p>
-      )}
-      <section aria-label="Other things">
+      <section className="case" aria-label="Your suitcase">
         <h2>
-          Other things <small>Kept for your next trip</small>
+          Your suitcase{' '}
+          <span>
+            {list.done} of {list.of}
+          </span>
         </h2>
-        <ul className="pack">
-          {trip.others.map((o) => (
-            <li key={o.name} className={o.packed ? 'own in' : 'own'}>
-              <button aria-pressed={o.packed} onClick={() => tick(o.name)}>
-                <b>{o.name}</b>
+        {!list.clothes.length && <p>What you plan to wear appears here by itself.</p>}
+        <ul>
+          {list.clothes.map(({ g, days }) => (
+            <li key={g.id}>
+              <button aria-pressed={trip.packed.includes(g.id)} aria-label={`${title(g)}, ${days.map(short).join(', ')}`} onClick={() => changeTrip(trip.id, (t) => void (t.packed = toggle(t.packed, g.id)))}>
+                <Piece g={g} />
+                <Tick />
               </button>
-              <button className="icon" aria-label={`Remove ${o.name}`} onClick={() => changeTrip(trip.id, (t) => void (t.others = t.others.filter((x) => x.name !== o.name)))}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
+            </li>
+          ))}
+          {trip.others.map((o) => (
+            <li key={`other ${o.name}`}>
+              <button aria-pressed={o.packed} onClick={() => tick(o.name)}>
+                {o.name}
+                <Tick />
+              </button>
+              <button className="case-x" aria-label={`Remove ${o.name}`} onClick={() => changeTrip(trip.id, (t) => void (t.others = t.others.filter((x) => x.name !== o.name)))}>
+                <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
                   <path d="m7 7 10 10M17 7 7 17" />
                 </svg>
-              </button>
-              {/* The same as a tap on the name, in line with the ticks of the clothes */}
-              <button className="own-tick" tabIndex={-1} aria-hidden="true" onClick={() => tick(o.name)}>
-                <i className="chosen-mark">
-                  <Tick />
-                </i>
               </button>
             </li>
           ))}
@@ -647,6 +678,7 @@ function Packing({ trip, list }: { trip: Trip; list: ReturnType<typeof packing> 
           </button>
         </form>
       </section>
+      <p className="saved">Things you add yourself, such as your passport, are kept for your next trip.</p>
     </>
   )
 }

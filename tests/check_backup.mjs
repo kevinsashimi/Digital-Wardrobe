@@ -40,7 +40,7 @@ async function rename(page, from, to) {
 }
 let n = 0
 async function save(page) {
-  await page.goto(`${url}#/settings`)
+  await page.goto(`${url}#/settings/backup`)
   await button(page, 'Export backup').click()
   const [download] = await Promise.all([page.waitForEvent('download'), button(page, 'Save or share the file').click()])
   const path = join(folder, `${n++}.zip`)
@@ -49,7 +49,7 @@ async function save(page) {
   return path
 }
 async function open(page, file) {
-  await page.goto(`${url}#/settings`)
+  await page.goto(`${url}#/settings/restore`)
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Import backup').click()])
   await chooser.setFiles(file)
 }
@@ -102,11 +102,12 @@ const checks = [
     await phone.locator('.span-days button').nth(9).click()
     await phone.locator('.span-days button').nth(11).click()
     await button(phone, 'Plan 3 days').click()
+    await button(phone, 'Choose myself').first().click()
     await phone.locator('.picks button').first().click()
-    await phone.getByRole('button', { name: /^Packing list/ }).click()
+    await phone.getByRole('button', { name: /^Suitcase/ }).click()
     await phone.getByRole('button', { name: /Navy tee/ }).click()
     await button(phone, 'Passport').click()
-    await phone.getByRole('button', { name: 'Packing list 2/7' }).waitFor()
+    await phone.getByRole('button', { name: 'Suitcase 2/7' }).waitFor()
     // Taking an item out of the wardrobe says where it would be missed.
     await home(phone, 3)
     await phone.getByRole('link', { name: 'Navy tee' }).click()
@@ -139,11 +140,11 @@ const checks = [
       await ipad.locator('.worn b').getByText('Weekend').waitFor()
       assert.equal(await ipad.locator('.worn .spot').count(), 3)
       await ipad.goto(`${url}#/trips`)
-      await ipad.locator('.trip-card').getByText('2 of 7 packed').waitFor()
-      await ipad.locator('.trip-card').getByText('Penang').click()
-      await ipad.locator('.worn b').getByText('Weekend').waitFor()
-      await ipad.getByRole('button', { name: /^Packing list/ }).click()
-      assert.deepEqual(await ipad.locator('.pack [aria-pressed=true] b').allInnerTexts(), ['Navy tee', 'Passport'])
+      await ipad.locator('.trip-tag').getByText('2 of 7 packed').waitFor()
+      await ipad.locator('.trip-tag').getByText('Penang').click()
+      await ipad.locator('.trip-day > b').getByText('Weekend').waitFor()
+      await ipad.getByRole('button', { name: /^Suitcase/ }).click()
+      assert.deepEqual(await ipad.locator('.case li > [aria-pressed=true]').evaluateAll((l) => l.map((b) => (b.getAttribute('aria-label') ?? b.textContent).split(',')[0])), ['Navy tee', 'Passport'])
       // Deleted here, it does not come back with the older backup.
       await button(ipad, 'Edit trip').click()
       await button(ipad, 'Delete trip').click()
@@ -262,7 +263,7 @@ const checks = [
     await dress(page, 'Shoes', 'Shoes')
     const look = async () => {
       await page.goto(`${url}#/settings`)
-      await button(page, 'Find duplicates').click()
+      await page.getByRole('button', { name: /^Find duplicates/ }).click()
     }
     const get = async (file, how) => {
       await open(page, file)
@@ -336,7 +337,7 @@ const checks = [
         return { garments, images: images.length, outfits, tags: tags.length, worn: worn.map((w) => [w.id, w.items]) }
       })
     const before = await stored()
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/samples`)
     await button(page, 'Add sample items').click()
     await page.getByRole('button', { name: 'Remove sample items (204)' }).waitFor({ timeout: 40_000 })
     await home(page, 206)
@@ -355,7 +356,7 @@ const checks = [
         db.close()
       }, work)
     await change([...Array.from({ length: 12 }, (_, i) => [`sample-17-${String(i + 1).padStart(2, '0')}`, null]), ['sample-01-01', { name: 'Changed Tee' }], ['sample-01-02', { deleted: 5, pictures: [] }]])
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/samples`)
     await page.reload()
     await page.getByRole('button', { name: 'Remove sample items (191)' }).waitFor()
     await button(page, 'Add 12 new samples').click()
@@ -392,7 +393,7 @@ const checks = [
     assert.deepEqual(kept.worn.map((w) => [w.id, w.items]), [['w-mixed', [own]]])
     assert(!kept.outfits.some((o) => o.id === 'samples-only') && !JSON.stringify(kept).includes('sample-'))
 
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/samples`)
     await page.getByRole('button', { name: 'Remove sample items (203)' }).click()
     await page.getByRole('alertdialog').getByText('made only of samples will go too').waitFor()
     await button(page.getByRole('alertdialog'), 'Remove').click()

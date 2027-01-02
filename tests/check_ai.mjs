@@ -80,7 +80,7 @@ const DAY = {
 const row = (n, is, sure = true, also = []) => ({ n, is, sure, also })
 /** Adds a photo to the day that the diary shows */
 async function wearing(page, name = 'mirror-outfit') {
-  await page.getByRole('button', { name: /^(Take|Add) a photo$/ }).click()
+  await page.getByRole('button', { name: /^(Take|Add) a photo/ }).click()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
   await chooser.setFiles(sample(name))
 }
@@ -224,7 +224,7 @@ async function paired(box) {
 
 async function withKey(box, { auto = true } = {}) {
   const page = await box.page()
-  await page.goto(`${url}#/settings`)
+  await page.goto(`${url}#/settings/ai`)
   await page.getByText('Use an OpenAI key instead').click()
   await page.getByLabel('OpenAI key').fill('sk-good-1234')
   await page.getByRole('button', { name: 'Check and save key' }).click()
@@ -333,7 +333,7 @@ const checks = [
     await page.getByText('Choose the occasion that comes closest').waitFor()
     assert.equal(await page.locator('.today .board').count(), 0)
     // An older PC still does everything it did before
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await button(page, 'Check connection').click()
     await page.getByText('Connected', { exact: true }).waitFor()
   }],
@@ -439,7 +439,7 @@ const checks = [
     await page.reload()
     await page.getByText('Batik Shirt').waitFor()
     const pretend = async (what) => {
-      await page.goto(`${url}#/settings`)
+      await page.goto(`${url}#/settings/try`)
       await page.getByRole('group', { name: 'Pretend that' }).getByRole('button', { name: what, exact: true }).click()
     }
     const badge = page.locator('.bar .test')
@@ -451,6 +451,7 @@ const checks = [
     assert.equal(await badge.innerText(), 'Host PC offline')
     await wait(1500)
     asked = 0
+    await page.goto(`${url}#/settings/ai`)
     await button(page, 'Check connection').click()
     await page.getByText('The Host PC did not answer. Check that it is on').first().waitFor()
     await page.goto(`${url}#/`)
@@ -469,6 +470,7 @@ const checks = [
     // --- no internet at all
     await pretend('No internet')
     assert.equal(await badge.innerText(), 'No internet')
+    await page.goto(`${url}#/settings/version`)
     await button(page, 'Check for updates').click()
     await button(page, 'You are offline').waitFor()
     await page.goto(`${url}#/`)
@@ -498,13 +500,13 @@ const checks = [
     const sent = JSON.parse(ai.bodies[0][1])
     assert(!sent.input.includes('The wearer:'))
     assert(sent.input.includes('Event: Garden party') && sent.input.includes('1. Batik Shirt') && sent.store === false)
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.locator('dd').getByText('US$0.00').waitFor()
   }],
   ['AI: refuses a wrong key, and keeps a right one', async (box) => {
     await standIn(box)
     const page = await box.page()
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByText('Use an OpenAI key instead').click()
     await page.getByLabel('OpenAI key').fill('sk-bad')
     await button(page, 'Check and save key').click()
@@ -532,7 +534,7 @@ const checks = [
     assert.equal(JSON.parse(ask).model, 'gpt-6-luna')
     const [, form] = ai.bodies.find(([k]) => k === 'flatlay')
     for (const part of ['gpt-image-2.6-sunburst', 'name="image[]"', 'Recreate this exact item']) assert(form.includes(part), part)
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByText('US$0.05').waitFor()
   }],
   ['AI: asks before replacing a flat-lay, and keeps the old one until then', async (box) => {
@@ -625,7 +627,7 @@ const checks = [
     await add(page)
     await page.getByText('on hold until something is put right').waitFor()
     await page.getByText('Navy Striped Tee', { exact: true }).waitFor()
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByText('OpenAI wants you to verify your organisation').waitFor()
   }],
   ['AI: never pays twice by itself when closed half-way', async (box) => {
@@ -682,7 +684,7 @@ const checks = [
     assert.equal(new Set(pc.sent).size, 4, 'nothing is sent twice')
     await wait(300)
     assert.equal(pc.jobs.size, 0, 'the PC is told to delete its copies')
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await button(page, 'Check connection').click()
     await page.getByText('Connected', { exact: true }).waitFor()
     await shot(page, 'pc-settings')
@@ -726,12 +728,12 @@ const checks = [
     pc.old = true
     await add(page)
     await page.getByText('taking a break').waitFor()
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByText('needs an update').waitFor()
-    await page.getByText('Needs attention', { exact: true }).waitFor()
-    const lines = await page.locator('.settings dl').first().locator('dt').evaluateAll((all) => all.map((e) => e.getClientRects().length && e.offsetHeight / parseFloat(getComputedStyle(e).lineHeight)))
+    await page.locator('dd').getByText('Needs attention', { exact: true }).waitFor()
+    const lines = await page.locator('.setting dl').first().locator('dt').evaluateAll((all) => all.map((e) => e.getClientRects().length && e.offsetHeight / parseFloat(getComputedStyle(e).lineHeight)))
     assert(lines.every((n) => n < 1.5), 'labels stay on one line')
-    await page.locator('.settings dl').first().scrollIntoViewIfNeeded()
+    await page.locator('.setting dl').first().scrollIntoViewIfNeeded()
     await shot(page, 'pc-old')
     pc.old = false
     await page.goto(`${url}#/`)
@@ -1091,8 +1093,8 @@ const checks = [
     await dye(page)
     await page.goto(`${url}#/diary`)
     await page.reload()
-    await page.getByText('What are you wearing today?').waitFor()
-    assert.equal(await page.locator('.cal .day').count(), 7)
+    await page.getByRole('button', { name: /^Choose what you wear/ }).waitFor()
+    assert((await page.locator('.cal .day').count()) >= 28, 'the whole month')
     await shot(page, 'wear-empty')
     await wearing(page)
     await page.getByText('Finding what you are wearing').waitFor()
@@ -1146,7 +1148,7 @@ const checks = [
     assert.equal(images, 10 + 2 + 2 * 4, 'the photo of the day, and two pictures for each new item')
 
     // In Edit: what was left out, and the photo
-    await button(page, 'Edit').click()
+    await button(page, 'Change').click()
     const also = page.getByRole('region', { name: 'Also in this photo' })
     await also.waitFor()
     assert.deepEqual(await also.locator('b').allInnerTexts(), ['Navy Jacket', 'Gold Hoop Earrings'])
@@ -1188,7 +1190,7 @@ const checks = [
     assert(page.url().endsWith('#/diary'), page.url())
 
     // Something changed and not saved yet, and then another photo
-    await button(page, 'Edit').click()
+    await button(page, 'Change').click()
     await page.getByText('Only removes the photo. Your items stay in this day.').waitFor()
     await page.waitForFunction(() => { const all = [...document.querySelectorAll('.newly li img')]; return all.length === 5 && all.every((i) => i.naturalWidth > 20) }, null, { timeout: 4000 })
     await shot(page, 'retake-edit')
@@ -1218,7 +1220,7 @@ const checks = [
 
     // In the diary too, it says that it is at work, and what is there can be seen.
     pc.finish = false
-    await button(page, 'Edit').click()
+    await button(page, 'Change').click()
     const [again] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Retake photo').click().then(() => page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click())])
     await again.setFiles(sample('mirror-outfit'))
     await page.getByText('The items below stay as they are.').waitFor()
@@ -1228,7 +1230,7 @@ const checks = [
     await shot(page, 'retake-diary')
     pc.finish = 'no'
     await button(page, 'Try again').waitFor({ timeout: 15000 })
-    await button(page, 'Edit').click()
+    await button(page, 'Change').click()
     await button(page, 'Delete photo').click()
     await page.getByRole('alertdialog').getByText('Your items stay in this day.').waitFor()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
@@ -1246,7 +1248,7 @@ const checks = [
     await page.getByText('Finding what you are wearing').waitFor()
     for (let i = 0; i < 50 && !pc.jobs.size; i++) await wait(100)
     await button(page, 'Cancel').click()
-    await page.getByText('What are you wearing today?').waitFor()
+    await page.getByRole('button', { name: /^Choose what you wear/ }).waitFor()
     for (let i = 0; i < 50 && pc.jobs.size; i++) await wait(100)
     assert.equal(pc.jobs.size, 0, 'the PC forgets it too')
     assert.equal((await stored(page, 'images'))[0], 0)
@@ -1280,8 +1282,8 @@ const checks = [
     pc.found = { worn: false, occasions: [], items: [] }
     await wearing(page)
     await page.getByText('No clothes were recognised in this photo.').waitFor({ timeout: 15000 })
-    assert.equal(await button(page, 'Add another').count(), 0)
-    await button(page, 'Edit').click()
+    assert.equal(await button(page, 'Add').count(), 0)
+    await button(page, 'Change').click()
     await button(page, 'Add items').click()
     await page.getByRole('dialog', { name: 'Add Items' }).locator('.take').getByRole('button', { name: 'Linen Shirt' }).click()
     await page.getByRole('dialog', { name: 'Add Items' }).getByRole('button', { name: 'Add 1 item' }).click()
@@ -1759,7 +1761,7 @@ const checks = [
     await choose(page, 'Items', sample('fitting-room'))
     await flats(page, 2)
     assert.deepEqual([ai.calls.details, ai.calls.flatlay], [3, 2])
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByLabel('Make flat-lays automatically').uncheck()
     await page.goto(`${url}#/`)
     await choose(page, 'Items', sample('clothes-on-bed'))
@@ -1817,7 +1819,7 @@ const checks = [
     await page.getByText('Waiting', { exact: true }).waitFor()
     assert(!/PC|Tailscale|Hermes/.test(await page.evaluate(() => document.body.innerText)), 'no technical words in the wardrobe')
     await shot(page, 'break')
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByText('The Host PC did not answer').waitFor()
     await page.goto(`${url}#/`)
     await page.getByText('taking a break').waitFor()
@@ -2414,17 +2416,17 @@ const checks = [
     await write(page, 'Name', 'my best tee')
     pc.seen = { name: 'Something else', category: 'Tops', type: 'Tank Top', colours: [{ colour: 'Light blue', share: 90 }], pattern: 'textured', material: 'Linen', warmth: 3, occasions: ['home', 'Outdoor'] }
     pc.lists = 3
-    await page.goto(`${url}#/settings`)
-    await button(page, 'Update details with AI').click()
+    await page.goto(`${url}#/settings/again`)
+    await button(page, 'Update 2 items').click()
     await page.getByText('needs an update').waitFor()
     assert.equal(await page.getByRole('alertdialog').count(), 0)
     pc.lists = 4
-    await button(page, 'Update details with AI').click()
+    await button(page, 'Update 2 items').click()
     await page.getByText('Update details of 2 items?').waitFor()
     await shot(page, 'again')
     await button(page, 'Update').click()
     await page.getByText('being updated').waitFor()
-    await button(page, 'Update details with AI').waitFor()
+    await page.getByRole('dialog', { name: 'Update details with AI' }).getByRole('button', { name: /^(Update \d+ items?|Nothing to update)$/ }).waitFor()
     const saved = await page.evaluate(async () => {
       const open = indexedDB.open('digital-wardrobe-test')
       const db = await new Promise((r) => (open.onsuccess = () => r(open.result)))
@@ -2482,7 +2484,7 @@ const checks = [
     await add(page)
     await page.getByText('What is this?').waitFor()
     for (const b of ['Bottoms', 'Grey', 'Work', 'Light', 'Done']) await button(page, b).click()
-    await page.goto(`${url}#/settings`)
+    await page.goto(`${url}#/settings/ai`)
     await page.getByText('Use an OpenAI key instead').click()
     await page.getByLabel('OpenAI key').fill('sk-good-1234')
     await button(page, 'Check and save key').click()

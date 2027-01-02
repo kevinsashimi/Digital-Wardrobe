@@ -174,6 +174,9 @@ export function groundOf(items: Garment[], /** What lies beside it */ beside?: G
 }
 /** For outfits in a row: no two next to each other on the same colour */
 export const groundsOf = (row: Garment[][]) => row.reduce<Ground[]>((done, items) => [...done, groundOf(items, done.at(-1))], [])
+/** Each trip has a colour of its own, in the order in which they were made. */
+const ROUTE: Ground[] = ['butter', 'lilac', 'sky', 'clay', 'sage', 'rose']
+export const groundOfTrip = (made: number) => ROUTE[made % ROUTE.length]
 /** What a single item lies on: what flatters its colour, so that the same colours meet again */
 const FLATTERS: Partial<Record<Colour, Ground>> = {
   white: 'sky', cream: 'clay', beige: 'sky', navy: 'butter', blue: 'clay', lightblue: 'clay', black: 'rose', grey: 'lilac', brown: 'sky', green: 'rose', olive: 'lilac', burgundy: 'stone', red: 'stone', yellow: 'lilac', metallic: 'sage', orange: 'sky', pink: 'sage', purple: 'butter',

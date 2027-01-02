@@ -122,26 +122,6 @@ function NewTag({ known, add, onClose }: { known: Tag[]; add: (name: string) => 
 
 const items = (n: number) => (n === 1 ? '1 item' : `${n} items`)
 
-export function TagSettings() {
-  const tags = useTags()
-  if (!tags) return null
-  return (
-    <section>
-      <h2>Tags</h2>
-      {tags.length ? (
-        <>
-          <button className="btn" onClick={() => go('tags')}>
-            Manage tags ({tags.length})
-          </button>
-          <p>Rename or delete your tags.</p>
-        </>
-      ) : (
-        <p>You have no tags yet. Add them on the page of an item, and filter by them in your wardrobe.</p>
-      )}
-    </section>
-  )
-}
-
 type Order = 'name' | 'used'
 let lastOrder: Order = 'name'
 

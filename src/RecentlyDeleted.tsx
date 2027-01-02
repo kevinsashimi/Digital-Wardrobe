@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ask } from './ask'
 import { counted } from './bin'
-import { Board, best, tint } from './Board'
+import { Board, Laid, best, tint } from './Board'
 import { KEPT_DAYS, daysLeft, deleteForGood, ifDeleted, liveBin, pastGarments, takeFromBin } from './db'
 import { title } from './model'
 import { present } from './Outfits'
@@ -10,7 +10,7 @@ import { back } from './router'
 import { Mark, SelectBar, SelectFoot, SelectLink, useSelection } from './Select'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Photo, explain } from './ui'
+import { Bar, explain } from './ui'
 
 const TITLE = 'Recently Deleted'
 const left = (deleted: number) => {
@@ -67,10 +67,9 @@ export function RecentlyDeletedScreen({ selecting }: { selecting: boolean }) {
             {garments.map((g) => (
               <li key={g.id} {...s.hold(g.id)}>
                 <button className={best(g).flat ? 'tile flat' : 'tile'} aria-pressed={selecting ? s.has(g.id) : undefined} onClick={() => press(g.id)}>
-                  <span className="pic">
-                    <Photo thumb id={best(g).picture.thumb} alt="" />
+                  <Laid g={g} picture={best(g).picture} flat={best(g).flat} className="pic">
                     {selecting && <Mark on={s.has(g.id)} />}
-                  </span>
+                  </Laid>
                   <span className="name">{g.found ? 'New Photo' : title(g)}</span>
                   <small>{left(g.deleted!)}</small>
                 </button>

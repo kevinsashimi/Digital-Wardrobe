@@ -448,6 +448,8 @@ export async function addFromDay(id: string, chosen: (Chosen & { n: number })[],
 /** The one that comes first is first. */
 export const liveTrips = async () => (await db.trips.filter((t) => !t.deleted).toArray()).sort((a, b) => a.from.localeCompare(b.from) || a.created - b.created)
 
+/** How many trips were made before each. Also counts those that are deleted by now, so that it never changes. */
+export const tripsMade = async () => new Map((await db.trips.toArray()).sort((a, b) => a.created - b.created || a.id.localeCompare(b.id)).map((t, i) => [t.id, i]))
 export type TripPlan = Pick<Trip, 'name' | 'from' | 'to' | 'sky' | 'rain' | 'acts'>
 export async function addTrip(plan: TripPlan, others: string[]): Promise<string> {
   const now = Date.now()

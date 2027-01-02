@@ -28,7 +28,33 @@ export function NotHere({ items, gone }: { items: Garment[]; gone: number }) {
   )
 }
 
-export function Entry({ items, gone, name: called = '', outfits, all, tag, label, photo, more, asked = false, onEdit, onDelete }: {
+export const Plus = () => (
+  <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+)
+
+/** Items that were or will be worn together: the saved outfit that they are, or how they become one */
+export function useAsOutfit({ items, called = '', label, outfits, all }: { items: Garment[]; called?: string; label?: string | null; outfits: Outfit[]; all: Garment[] }) {
+  const busy = useRef(false)
+  const shown = items.filter(slotOf)
+  // What was deleted since is still shown, but there is no page for it, and it does not become part of an outfit.
+  const ids = shown.filter(isHere).map((g) => g.id)
+  const lost = shown.filter((g) => !isHere(g)).map((g) => g.id)
+  const saved = ids.length > 1 ? outfits.find((o) => key(present(o, all).map((g) => g.id)) === key(ids)) : undefined
+  const one = items.length === 1 ? items[0] : undefined
+  const to = one ? (isHere(one) ? `garment/${one.id}` : undefined) : saved && `outfit/${saved.id}`
+  async function save() {
+    if (busy.current) return
+    busy.current = true
+    const taken = outfits.map((o) => o.name)
+    const occasions = label ? [label] : sharedOccasions(shown.filter(isHere))
+    await addOutfit({ name: called && !taken.includes(called) ? called : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
+  }
+  return { shown, ids, lost, saved, one, to, name: saved?.name ?? called, save }
+}
+
+export function Entry({ items, gone, name: called = '', outfits, all, tag, label, photo, more, asked = false, onEdit, onAdd, onDelete }: {
   items: Garment[]
   /** How many were worn, or planned, that cannot be shown any more */
   gone: number
@@ -46,24 +72,11 @@ export function Entry({ items, gone, name: called = '', outfits, all, tag, label
   /** Something has to be answered first */
   asked?: boolean
   onEdit: () => void
+  /** Something else for the same day. Only its last card has this. */
+  onAdd?: () => void
   onDelete: () => void
 }) {
-  const busy = useRef(false)
-  const shown = items.filter(slotOf)
-  // What was deleted since is still shown, but there is no page for it, and it does not become part of an outfit.
-  const ids = shown.filter(isHere).map((g) => g.id)
-  const lost = shown.filter((g) => !isHere(g)).map((g) => g.id)
-  const saved = ids.length > 1 ? outfits.find((o) => key(present(o, all).map((g) => g.id)) === key(ids)) : undefined
-  const one = items.length === 1 ? items[0] : undefined
-  const to = one ? (isHere(one) ? `garment/${one.id}` : undefined) : saved && `outfit/${saved.id}`
-  const name = saved?.name ?? called
-  async function save() {
-    if (busy.current) return
-    busy.current = true
-    const taken = outfits.map((o) => o.name)
-    const occasions = label ? [label] : sharedOccasions(shown.filter(isHere))
-    await addOutfit({ name: called && !taken.includes(called) ? called : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
-  }
+  const { shown, ids, lost, saved, one, to, name, save } = useAsOutfit({ items, called, label, outfits, all })
   const names = items.map(title).join(', ')
   const about = (
     <span className="worn-about">
@@ -115,9 +128,15 @@ export function Entry({ items, gone, name: called = '', outfits, all, tag, label
             Save outfit
           </button>
         )}
-        <button className="btn" onClick={onEdit}>
-          Edit
+        <button className="btn glass" onClick={onEdit}>
+          Change
         </button>
+        {onAdd && (
+          <button className="btn glass" onClick={onAdd}>
+            <Plus />
+            Add
+          </button>
+        )}
       </div>
       <Bin onClick={onDelete} />
     </div>

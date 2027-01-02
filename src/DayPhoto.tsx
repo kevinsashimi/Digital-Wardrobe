@@ -1,7 +1,7 @@
 // A day in the diary that began with a photo: taking it, waiting for the AI, and what the owner is asked about it.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ask, choose } from './ask'
-import { best } from './Board'
+import { best, ground } from './Board'
 import { addFromDay, addWornPhoto, db, leaveOut, settleWorn } from './db'
 import { hasAi, newPhotoJob, useDevice } from './device'
 import { Bin } from './Entry'
@@ -61,12 +61,13 @@ export function PhotoButton({ day, today }: { day: string; today: boolean }) {
   const { pick, busy, field } = usePick(label, (file) => addWornPhoto(day, file))
   return (
     <>
-      <button disabled={busy} onClick={pick}>
+      <button className="add-way" style={ground('sky')} disabled={busy} onClick={pick}>
         <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
           <path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4Z" />
           <circle cx="12" cy="13" r="3.500" />
         </svg>
-        {busy ? 'Adding' : label}
+        <b>{busy ? 'Adding' : label}</b>
+        <small>The app finds what you {today ? 'are wearing' : 'wore'}</small>
       </button>
       {field}
     </>
@@ -163,7 +164,7 @@ export function Looking({ w }: { w: Worn }) {
             {held ? 'Your photo is saved.' : 'Finding what you are wearing'}
           </b>
         )}
-        <p>{note ? 'You can also choose the items yourself, in Edit.' : (held ?? `It compares your photo with your wardrobe. ${pc ? 'You can close the app.' : 'Keep the app open.'}`)}</p>
+        <p>{note ? 'You can also choose the items yourself, with Change.' : (held ?? `It compares your photo with your wardrobe. ${pc ? 'You can close the app.' : 'Keep the app open.'}`)}</p>
         <div>
           {note ? (
             <>
@@ -171,7 +172,7 @@ export function Looking({ w }: { w: Worn }) {
                 Try again
               </button>
               <button className="btn" onClick={() => go(`worn/${w.id}`)}>
-                Edit
+                Change
               </button>
             </>
           ) : (

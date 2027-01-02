@@ -83,7 +83,7 @@ function Screen() {
   const selecting = first === 'select'
   const screen = selecting ? { wishes: 'wishlist', outfits: 'outfits', bin: 'deleted' }[second ?? ''] : first
   const id = selecting ? undefined : second
-  const main = !selecting && (!screen || ['today', 'wishlist', 'outfits', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'trip' && id !== 'new' && view !== 'edit'))
+  const main = !selecting && (!screen || ['today', 'wishlist', 'outfits', 'diary', 'trips', 'settings'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'trip' && id !== 'new' && view !== 'edit'))
   return (
     <>
       {main && <Nav on={currentTab()} />}
@@ -134,7 +134,7 @@ function Screen() {
       ) : screen === 'profile' ? (
         <ProfileScreen />
       ) : screen === 'settings' ? (
-        <SettingsScreen />
+        <SettingsScreen part={id} />
       ) : (
         <WardrobeScreen selecting={selecting} />
       )}
