@@ -18,7 +18,7 @@ import { Arrow, Bar, Find, Photo, TestBadge, useWide } from './ui'
 import { Viewer } from './Viewer'
 import { Shot } from './Finding'
 import { WEEK, daysOf, monthName, monthOf, nextMonth, record, removeWorn, useHistory } from './Wearing'
-import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, weekOf, wornMost, type History } from './worn'
+import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay, wornMost, type History } from './worn'
 
 /**
  * What was worn when: a week with one day below it, or the whole month, with the day beside it where there is room. A search lists days instead. A day that is
@@ -138,37 +138,41 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
     <>
       {large && <Viewer shots={shotsOf(large, of(large))} start={0} onClose={() => back(pageNow)} />}
       <header className="bar lists mon">
-        {typed ? (
-          <h1>Diary</h1>
-        ) : (
-          <h1 className={monthName(shownMonth).length > 12 ? 'long' : undefined}>
-            <button className="month-name" aria-expanded={year !== null} onClick={() => (weekly ? setWhole(true) : setYear(year === null ? +month.slice(0, 4) : null))}>
-              {year ?? monthName(shownMonth).replace(/ \d+$/, '')}
-              {year === null && <small> {shownMonth.slice(0, 4)}</small>}
-              <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
-                <path d="m6 9.500 6 6 6-6" />
-              </svg>
-            </button>
-          </h1>
-        )}
+        {/* The arrows stand over the calendar that they turn. */}
+        <div className="mon-when">
+          {typed ? (
+            <h1>Diary</h1>
+          ) : (
+            <h1 className={monthName(shownMonth).length > 12 ? 'long' : undefined}>
+              <button className="month-name" aria-expanded={year !== null} onClick={() => (weekly ? setWhole(true) : setYear(year === null ? +month.slice(0, 4) : null))}>
+                {year ?? monthName(shownMonth).replace(/ \d+$/, '')}
+                {year === null && <small> {shownMonth.slice(0, 4)}</small>}
+                <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+                  <path d="m6 9.500 6 6 6-6" />
+                </svg>
+              </button>
+            </h1>
+          )}
+          <span className="space" />
+          {typed ? null : weekly ? (
+            <>
+              <Arrow label="Week before" onClick={() => turnWeek(-1)} />
+              <Arrow next label="Week after" onClick={() => turnWeek(1)} />
+            </>
+          ) : year !== null ? (
+            <>
+              <Arrow label="Year before" onClick={() => setYear(year - 1)} />
+              <Arrow next label="Year after" onClick={() => setYear(year + 1)} />
+            </>
+          ) : (
+            <>
+              <Arrow label="Month before" onClick={() => turn(nextMonth(month, -1))} />
+              <Arrow next label="Month after" onClick={() => turn(nextMonth(month, 1))} />
+            </>
+          )}
+        </div>
         <span className="space" />
         <TestBadge />
-        {typed ? null : weekly ? (
-          <>
-            <Arrow label="Week before" onClick={() => turnWeek(-1)} />
-            <Arrow next label="Week after" disabled={week >= weekOf(today)} onClick={() => turnWeek(1)} />
-          </>
-        ) : year !== null ? (
-          <>
-            <Arrow label="Year before" onClick={() => setYear(year - 1)} />
-            <Arrow next label="Year after" disabled={year >= +today.slice(0, 4)} onClick={() => setYear(year + 1)} />
-          </>
-        ) : (
-          <>
-            <Arrow label="Month before" onClick={() => turn(nextMonth(month, -1))} />
-            <Arrow next label="Month after" disabled={month >= monthOf(today)} onClick={() => turn(nextMonth(month, 1))} />
-          </>
-        )}
         <Seek find={{ open: finding, toggle: () => (finding && find.trim() && search(''), setFinding(!finding)) }} />
       </header>
       <main className="diary" aria-label="Diary">
@@ -209,7 +213,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
             <Turning
               name={(by) => addDays(week, by * 7)}
               before
-              after={week < weekOf(today)}
+              after
               onTurn={turnWeek}
               page={(by) => (
                 <div className="cal">
@@ -225,7 +229,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
                 const n = [...days.keys()].filter((d) => monthOf(d) === m).length
                 const later = m > monthOf(today)
                 return (
-                  <button key={m} disabled={later} aria-pressed={m === month} aria-label={`${monthName(m)}${n ? `, ${n === 1 ? '1 day' : `${n} days`}` : ''}`} onClick={() => (turn(m), setYear(null))}>
+                  <button key={m} aria-pressed={m === month} aria-label={`${monthName(m)}${n ? `, ${n === 1 ? '1 day' : `${n} days`}` : ''}`} onClick={() => (turn(m), setYear(null))}>
                     {monthName(m).slice(0, 3)}
                     <small>{later ? '' : n ? (n === 1 ? '1 day' : `${n} days`) : '–'}</small>
                   </button>
@@ -236,7 +240,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
             <Turning
               name={(by) => nextMonth(month, by)}
               before
-              after={month < monthOf(today)}
+              after
               onTurn={(by) => turn(nextMonth(month, by))}
               page={(by) => (
                 <div className="cal">

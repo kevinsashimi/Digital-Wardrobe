@@ -513,6 +513,8 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .mon h1.long { font-size: 35px; }
 .mon { gap: 0; }
 .mon .test { margin-right: 10px; }
+.mon-when { flex: 1 1 auto; display: flex; align-items: center; }
+.mon-when + .space { flex: 0; }
 .mon .icon { width: 42px; margin: 0; }
 .mon .icon:last-child { margin-right: -10px; }
 .month-name { display: flex; align-items: baseline; min-height: 48px; font: inherit; letter-spacing: inherit; }
@@ -1030,6 +1032,8 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .with .trio { padding-inline: calc(50% - min(50% - 28px, 185px)); }
   .mine h2, .side-row { padding-inline: 4px; }
   .mon { min-height: 88px; }
+  .mon-when { --share: .5556; flex: none; width: calc((min(1200px, 100vw - var(--rail)) - 90px) * var(--share)); }
+  .mon-when + .space { flex: 1; }
   .diary { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 34px; align-items: start; max-width: 1200px; margin-inline: var(--left) auto; }
   .when { grid-column: 1; }
   .turning { --bleed: 10px; }
@@ -1414,6 +1418,7 @@ main.edit { grid-template-columns: minmax(0, 1fr); max-width: 700px; }
   .trip-tag > b.long { font-size: 40px; }
   .case ul { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .diary { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .mon-when { --share: .5349; }
   .cal .day { aspect-ratio: 1 / 1.02; }
   .cal .day .board { inset: 16px 12px 4px; }
 }
