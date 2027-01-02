@@ -39,9 +39,10 @@ export function MatchScreen({ id, view }: { id: string; view?: string }) {
   return b.state === 'ready' ? <Check b={b} view={view} leave={leave} /> : <Looking b={b} leave={leave} />
 }
 
-async function remove(b: Batch, leave: () => void) {
-  if (!(await ask({ title: countOf(b) === 1 ? 'Delete this photo?' : `Delete these ${photos(countOf(b))}?`, text: 'They have not been added to your wardrobe yet. The photos on your device stay.', yes: 'Delete', danger: true }))) return
-  leave()
+/** Asks first. */
+export async function removeUpload(b: Batch, before?: () => void) {
+  if (!(await ask({ title: countOf(b) === 1 ? 'Delete this photo?' : `Delete these ${photos(countOf(b))}?`, text: countOf(b) === 1 ? 'It has not been added to your wardrobe yet. The photo on your device stays.' : 'They have not been added to your wardrobe yet. The photos on your device stay.', yes: 'Delete', danger: true }))) return
+  before?.()
   await deleteBatch(b.id)
 }
 
@@ -114,7 +115,7 @@ function Looking({ b, leave }: { b: Batch; leave: () => void }) {
           ))}
         </div>
         {!adding && (
-          <button className="btn danger" onClick={() => remove(b, leave)}>
+          <button className="btn danger" onClick={() => removeUpload(b, leave)}>
             {one ? 'Delete photo' : 'Delete photos'}
           </button>
         )}
@@ -243,7 +244,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
             </div>
           </section>
         )}
-        <button className="btn danger" onClick={() => remove(b, leave)}>
+        <button className="btn danger" onClick={() => removeUpload(b, leave)}>
           {countOf(b) === 1 ? 'Delete photo' : 'Delete photos'}
         </button>
       </main>

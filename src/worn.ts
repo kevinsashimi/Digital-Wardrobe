@@ -16,6 +16,12 @@ export function dayName(day: string, today: string): string {
   const ago = daysBetween(day, today)
   return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : written(day, today, { weekday: 'long', day: 'numeric', month: 'long' })
 }
+/** When something was added: "Today, 10:53", "Yesterday, 18:20", "27 September, 9:05" */
+export function addedAt(time: number, now = Date.now()): string {
+  const d = new Date(time)
+  const [day, today] = [dayOf(d), dayOf(new Date(now))]
+  return `${daysBetween(day, today) < 2 ? dayName(day, today) : written(day, today, { day: 'numeric', month: 'long' })}, ${d.getHours()}:${two(d.getMinutes())}`
+}
 export const addDays = (day: string, by: number) => {
   const d = dateOf(day)
   return dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + by, 12))

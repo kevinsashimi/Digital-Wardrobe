@@ -35,7 +35,7 @@ export async function addPhotos(files: Blob[]) {
       const made = await inTime(makePicture(files[0]), 40_000, 'preparing the picture')
       const id = await beginBatch(1, true)
       try {
-        await addToBatch(id, made)
+        await addToBatch(id, files[0], made)
       } finally {
         await endBatch(id)
       }
@@ -60,7 +60,7 @@ async function addMany(files: Blob[], failed: string[]) {
     for (const [i, f] of (await inOrderTaken(files)).entries()) {
       set({ progress: `Adding ${i + 1} of ${files.length}` })
       try {
-        await addToBatch(id, await inTime(makePicture(f), 40_000, 'preparing the picture'))
+        await addToBatch(id, f, await inTime(makePicture(f), 40_000, 'preparing the picture'))
       } catch (e) {
         failed.push(problemWith(f, e))
       }

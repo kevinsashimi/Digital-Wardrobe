@@ -29,7 +29,7 @@ export interface NewPhoto extends Picture {
   found?: Omit<Found, 'then'>
 }
 /** The stored pictures of a batch */
-export const picturesOf = (b: Batch) => [...b.photos, ...(b.whole ? [b.whole] : [])].flatMap((p) => [p, ...(p.things ?? [])]).flatMap((p) => [p.full, p.thumb])
+export const picturesOf = (b: Batch) => [...[...b.photos, ...(b.whole ? [b.whole] : [])].flatMap((p) => [p, ...(p.things ?? [])]).flatMap((p) => [p.full, p.thumb]), ...(b.spare ?? [])]
 
 /** New photos that are not items yet, because several may show the same one */
 export interface Batch {
@@ -43,6 +43,11 @@ export interface Batch {
   photos: NewPhoto[]
   /** How many photos the owner has added, if some of them showed several things */
   count?: number
+  /** What the files were, to know them again. From before this was kept, there is none. */
+  marks?: string[]
+  /** Small pictures of the first photos, as they were taken, and those of them that nothing else needs */
+  faces?: string[]
+  spare?: string[]
   /** What is asked of the AI */
   parts: Part[]
   matches: Match[]

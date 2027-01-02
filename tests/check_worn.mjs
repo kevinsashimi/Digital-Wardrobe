@@ -5,6 +5,7 @@ import { labelName, labelOfEvent, readLabels, toLabel, usedLabels } from '../src
 import { freshIdeas, key, newName, slotOf } from '../src/match.ts'
 import { findsWorn } from '../src/search.ts'
 import { byWear, dateOf, dayName, dayOf, daysBetween, historyOf, inMonth, isDay, likely, longAgo, notWornLately, onDay, reminder, tale, wornMost } from '../src/worn.ts'
+import { addedAt } from '../src/worn.ts'
 
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
 const T = '2026-12-31'
@@ -102,4 +103,10 @@ check('knows occasions, whatever the capitals', () => {
   assert.deepEqual(usedLabels([{ occasions: ['work', 'Church'] }, { occasions: ['work'] }, { occasions: ['casual'] }]), [['work', 2], ['casual', 1], ['Church', 1]])
   assert(newName(['party'], [], () => 0) === 'Party People' && /^Outfit 1$/.test(newName(['Church'], [])))
 })
+{
+  const at = (...d) => new Date(...d).getTime()
+  const now = at(2027, 0, 2, 11, 57)
+  assert.deepEqual([at(2027, 0, 2, 10, 53), at(2027, 0, 1, 18, 5), at(2026, 11, 28, 9, 5)].map((t) => addedAt(t, now)), ['Today, 10:53', 'Yesterday, 18:05', '28 December 2026, 9:05'])
+  console.log('OK    says when photos were added')
+}
 console.log('ALL OK')

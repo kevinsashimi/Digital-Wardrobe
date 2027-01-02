@@ -24,6 +24,8 @@ const everyBatch = () => db.batches.orderBy('created').toArray()
 export const liveBatches = async () => (await everyBatch()).filter((b) => !b.also)
 /** How many photos the owner has added, whatever was found in them */
 export const countOf = (b: Batch) => b.count ?? b.photos.length
+/** Small pictures of the first photos that were added */
+export const facesOf = (b: Batch) => b.faces ?? b.photos.slice(0, 2).map((p) => p.thumb)
 const change = (id: string, work: (b: Batch) => void) => db.batches.where('id').equals(id).modify((b) => void work(b))
 
 // --- Adding ----------------------------------------------------------------------------------------
@@ -40,7 +42,11 @@ export async function beginBatch(count: number, single = false): Promise<string>
   await db.batches.add({ id, created: Date.now(), state: 'adding', expected: count, photos: [], parts: [], matches: [], note: null, ...(single && { single }) })
   return id
 }
-export async function addToBatch(id: string, made: Rendered) {
+/** The same file always has the same one. */
+const markOf = async (file: Blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((n) => n.toString(16).padStart(2, '0')).join('')
+/** `file` is what the owner chose, and `made` what is kept of it. */
+export async function addToBatch(id: string, file: Blob, made: Rendered) {
+  const mark = await markOf(file)
   const ids = { full: crypto.randomUUID(), thumb: crypto.randomUUID() }
   await inTime(
     db.transaction('rw', db.batches, db.images, async () => {
@@ -48,6 +54,7 @@ export async function addToBatch(id: string, made: Rendered) {
       await db.images.bulkAdd([{ id: ids.full, blob: made.full }, { id: ids.thumb, blob: made.thumb }])
       await change(id, (b) => {
         b.photos.push({ ...ids, view: null, category: null, name: '' })
+        ;(b.marks ??= []).push(mark)
       })
     }),
     20_000,
@@ -58,7 +65,10 @@ export async function addToBatch(id: string, made: Rendered) {
 export async function endBatch(id: string): Promise<number> {
   if (filling === id) filling = null
   const ai = hasAi(await readDevice())
-  const count = (await db.batches.get(id))?.photos.length ?? 0
+  const now = await db.batches.get(id)
+  const count = now?.photos.length ?? 0
+  // An older upload that was never finished is of no use any more if all of its photos are here again.
+  for (const b of count ? await liveBatches() : []) if (b.id !== id && b.state !== 'adding' && b.marks?.length && b.marks.every((m) => now!.marks?.includes(m))) await deleteBatch(b.id)
   if (!count) await db.batches.delete(id)
   else if (ai) await change(id, (b) => void (b.state = 'finding'))
   else await change(id, (b) => Object.assign(b, { state: 'ready', matches: alone(b.photos.length) }))
@@ -144,6 +154,7 @@ export async function createItems(id: string): Promise<boolean> {
       const fresh = kept.filter((m) => !there(m)).map((m, i) => itemFrom(photos(m), job, now + i))
       ids.push(...fresh.map((g) => g.id))
       await db.garments.bulkAdd(fresh)
+      await db.images.bulkDelete(b.spare ?? [])
       await db.batches.delete(id)
     }),
     20_000,
@@ -179,8 +190,11 @@ const apart = (id: string, work: (b: Batch) => void) =>
   db.transaction('rw', db.batches, db.images, async () => {
     const b = await db.batches.get(id)
     if (!b) return
-    if (!b.single) await db.images.bulkDelete(b.photos.filter((p) => p.things).flatMap((p) => [p.full, p.thumb]))
+    const faces = facesOf(b)
+    const gone = b.single ? [] : b.photos.filter((p) => p.things).flatMap((p) => [p.full, p.thumb])
+    await db.images.bulkDelete(gone.filter((i) => !faces.includes(i)))
     await change(id, (x) => {
+      Object.assign(x, { faces, spare: [...(x.spare ?? []), ...gone.filter((i) => faces.includes(i))] })
       if (x.single) x.whole = { ...x.photos[0], things: undefined }
       const count = x.count ?? x.photos.length
       const photos = x.photos.flatMap((p, from) => (p.things ?? [p]).map(({ remote: _, seen: __, things: ___, found: ____, ...rest }): NewPhoto => ({ ...rest, from: rest.from ?? from })))
@@ -400,10 +414,11 @@ async function settle(id: string) {
   const matches = b.matches.map((m): Match => (known.has(m.id) ? { ...m, own: { id: known.get(m.id)!, add: true } } : m))
   if (!b.also) {
     await db.transaction('rw', db.batches, db.images, async () => {
-      const unused = b.whole && !b.photos.some((p) => p.full === b.whole!.full) ? [b.whole.full, b.whole.thumb] : []
-      await db.images.bulkDelete(unused)
+      const unused = b.whole && !b.photos.some((p) => p.full === b.whole!.full) ? b.whole : null
+      if (unused) await db.images.delete(unused.full)
       await change(id, (x) => {
         Object.assign(x, { state: 'ready', matches })
+        if (unused) x.spare = [unused.thumb]
         delete x.own
         delete x.whole
       })

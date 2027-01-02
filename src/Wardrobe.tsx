@@ -15,7 +15,8 @@ import { AddPhotos } from './AddButton'
 import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
-import { countOf, liveBatches } from './matching'
+import { removeUpload } from './Match'
+import { countOf, facesOf, liveBatches, type Batch } from './matching'
 import { misfiled } from './misfiled'
 import { dismiss, forgetSettled, isDue, useDismissed } from './notices'
 import { finds, wordsOf } from './search'
@@ -23,7 +24,7 @@ import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 import { useHistory } from './Wearing'
 import { Halves } from './Wishlist'
-import { notWornLately, type History } from './worn'
+import { addedAt, notWornLately, type History } from './worn'
 
 interface View {
   category: Category | null
@@ -153,20 +154,7 @@ export function WardrobeScreen() {
   const few = mostUsed(tags ?? [])
 
   // New photos that are not items yet
-  const waiting = batches?.map((b) => (
-    <button key={b.id} className="notice" onClick={() => go(`match/${b.id}`)}>
-      <span>
-        {b.state === 'ready'
-          ? `${countOf(b)} new ${countOf(b) === 1 ? 'photo' : 'photos'} to match`
-          : b.state === 'adding'
-            ? `Adding ${b.expected} ${b.expected === 1 ? 'photo' : 'photos'}`
-            : b.note
-              ? `${countOf(b)} new photos could not be compared`
-              : `Looking at ${countOf(b)} new ${countOf(b) === 1 ? 'photo' : 'photos'}`}
-      </span>
-      <b>{b.state === 'ready' ? 'Check' : 'Show'}</b>
-    </button>
-  ))
+  const waiting = batches?.map((b) => <Upload key={b.id} b={b} />)
 
   const addButtons = (
     <div className="add">
@@ -384,6 +372,39 @@ export function WardrobeScreen() {
 }
 
 const ids = (items: Garment[]) => items.map((g) => g.id)
+
+/** Photos that were added together and are not finished: which ones, since when, and how far it is */
+function Upload({ b }: { b: Batch }) {
+  const n = countOf(b)
+  const photos = `${n} ${n === 1 ? 'photo' : 'photos'}`
+  const adding = b.state === 'adding'
+  return (
+    <div className="notice-row upload">
+      <button className="notice" onClick={() => go(`match/${b.id}`)}>
+        {!adding && (
+          <span className="faces" aria-hidden="true">
+            {facesOf(b).map((id) => (
+              <Photo key={id} thumb id={id} alt="" />
+            ))}
+            {n > 2 && <i>+{n - 2}</i>}
+          </span>
+        )}
+        <span>
+          {adding ? `Adding ${b.expected} ${b.expected === 1 ? 'photo' : 'photos'}` : b.state === 'ready' ? `${photos} to match` : b.note ? `${photos} could not be compared` : `Looking at ${photos}`}
+          <small>{addedAt(b.created)}</small>
+        </span>
+        <b>{b.state === 'ready' ? 'Check' : 'Show'}</b>
+      </button>
+      {!adding && (
+        <button className="notice-x" aria-label={n === 1 ? 'Delete this photo' : `Delete these ${photos}`} onClick={() => removeUpload(b)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 7l10 10M17 7 7 17" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** Something the owner may want to know or do. Dismissing it changes nothing else. */
 function Notice({ name, about, days, act, onAct, children }: { name: string; about: string[]; /** Comes back after so many days, even if nothing is new */ days?: number; act?: string; onAct?: () => void; children: ReactNode }) {

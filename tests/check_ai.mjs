@@ -1818,7 +1818,7 @@ const checks = [
     pc.things = (n) => [pair('White Tee', 'Black Shorts'), pair('White Graphic Tee', 'Black Shorts'), bag][n]
     await page.getByText('Comparing 5 items in your photos').waitFor()
     assert.equal(pc.sent.length, 3, 'each photo is asked about once')
-    assert.equal((await all())[1], 10, 'the whole photos are gone, their parts are there')
+    assert.equal((await all())[1], 10 + 2, 'the whole photos are gone, their parts are there, and two small pictures for the notice')
     const it = (ns, name, more) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category: 'tops', colour: 'navy', name, ...more })
     pc.match = () => ({ items: [it([[1, 'front'], [3, 'back']], 'white graphic tee'), it([[2, 'front'], [4, 'back']], 'black shorts', { category: 'bottoms' }), it([[5, 'front']], 'tan tote', { category: 'bags' })] })
     await page.getByText('3 photos, 3 items').waitFor()
@@ -1846,6 +1846,56 @@ const checks = [
     for (let i = 0; i < 60 && (await all())[0].flatMap((g) => g.pictures.filter((p) => p.flat)).length < 4; i++) await wait(200)
     assert.deepEqual((await all())[0].map((g) => g.pictures.filter((p) => p.flat).map((p) => p.view).join()), ['front,back', 'front,back'])
     assert(pc.queries.slice(asked - 4).filter((q) => q.kind !== 'items').every((q) => q.only), 'each flat-lay is told which one is meant')
+  }],
+  ['AI by PC: an upload that is not finished shows its photos, can be deleted, and is replaced by the same photos', async (box) => {
+    const pc = await standInPc(box)
+    const thing = (name, category, box) => ({ name, category, type: 'other', colour: 'navy', pattern: 'plain', box, on: null })
+    // The first two photos show two things each, so only parts of them are kept.
+    pc.things = () => ({ worn: false, occasions: [], items: [thing('White Tee', 'tops', [10, 4, 90, 56]), thing('Black Shorts', 'bottoms', [20, 60, 80, 96])] })
+    pc.match = () => ({ items: [1, 2, 3, 4].map((n) => ({ photos: [{ n, view: 'front' }], sure: true, category: 'tops', colour: 'navy', name: `thing ${n}` })) })
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const upload = page.locator('.upload')
+    const upOf = async (...names) => {
+      await choose(page, 'My items', ...names.map(sample))
+      await button(page, `Create ${names.length * 2} items`).waitFor({ timeout: 20000 })
+      await page.goto(`${url}#/`)
+      await upload.first().waitFor()
+    }
+    const left = async () => { const [g, images, b] = await stored(page, 'garments', 'images', 'batches'); return [g.length, images, b.length] }
+    await upOf('clothes-on-bed', 'fitting-room')
+    await upload.getByText('2 photos to match').waitFor()
+    assert.match(await upload.locator('small').innerText(), /^Today, \d{1,2}:\d\d$/)
+    await page.waitForFunction(() => [...document.querySelectorAll('.faces img')].filter((i) => i.naturalWidth).length === 2)
+    assert.deepEqual(await left(), [5, 10 + 8 + 2, 1], 'the parts, and the two small pictures')
+    // Another one stays beside it. The same photos in another order take its place.
+    await upOf('clothes-rail', 'accessories-table')
+    assert.equal(await upload.count(), 2)
+    await shot(page, 'uploads')
+    await upOf('fitting-room', 'clothes-on-bed')
+    assert.equal(await upload.count(), 2)
+    assert.deepEqual(await left(), [5, 10 + 20, 2], 'nothing of the old one is left')
+    // One of them and a new one: not all of the old photos are there, so that one stays.
+    await upOf('fitting-room', 'mirror-outfit')
+    assert.equal(await upload.count(), 3)
+    await upload.first().getByRole('button', { name: 'Delete these 2 photos' }).click()
+    await page.getByRole('alertdialog').getByText('Delete these 2 photos?').waitFor()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    assert.equal(await upload.count(), 3)
+    for (const n of [2, 1]) {
+      await upload.first().getByRole('button', { name: 'Delete these 2 photos' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+      await page.waitForFunction((n) => document.querySelectorAll('.upload').length === n, n)
+    }
+    assert.match(page.url(), /#\/$/, 'the owner stays in the wardrobe')
+    // What is made of the last one leaves no small pictures behind.
+    await upload.getByText('2 photos to match').click()
+    await button(page, 'Create 4 items').click()
+    await page.locator('.grid').waitFor()
+    assert.deepEqual(await left(), [9, 10 + 8, 0])
   }],
   ['AI by PC: things in the same photo are never the same item, and a photo that fails counts as one', async (box) => {
     const pc = await standInPc(box)
@@ -1878,7 +1928,7 @@ const checks = [
     const all = async () => stored(page, 'garments', 'images', 'batches')
     const before = (await all())[1]
     await choose(page, 'My items', sample('clothes-on-bed'))
-    await page.getByRole('button', { name: /1 new photo to match/ }).click()
+    await page.getByRole('button', { name: /1 photo to match/ }).click()
     await page.getByText('1 photo, 2 items').waitFor()
     const mine = page.getByRole('region', { name: 'You have these already' })
     assert.equal(await mine.getByRole('group').count(), 2)
@@ -2018,11 +2068,11 @@ const checks = [
     await page.getByText('Looking at your 7 photos').waitFor()
     await shot(page, 'match-looking')
     await button(page, 'Continue in the background').click()
-    await page.getByRole('button', { name: /Looking at 7 new photos/ }).waitFor()
+    await page.getByRole('button', { name: /Looking at 7 photos/ }).waitFor()
     assert.equal(await page.locator('.grid li').count(), 0, 'nothing is created yet')
     const it = (ns, more) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category: 'tops', name: 'navy tee', ...more })
     pc.match = () => ({ items: [it([[1, 'front'], [2, 'back']]), it([[3, 'back'], [4, 'front']], { sure: false, name: 'black tee' }), it([[5, 'front'], [6, 'back']], { name: 'grey jeans', category: 'bottoms' }), it([[7, 'front']], { name: 'black belt', category: 'accessories' })] })
-    await page.getByRole('button', { name: /7 new photos to match/ }).click()
+    await page.getByRole('button', { name: /7 photos to match/ }).click()
     await page.getByText('7 photos, 4 items').waitFor()
     assert.deepEqual([pc.overviews.length, pc.overviews[0][0], pc.jobs.size], [1, 'match', 0], 'asked once, and nothing stays on the PC')
     await shot(page, 'match-check')
@@ -2090,7 +2140,7 @@ const checks = [
     await button(page, 'Delete photos').click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await page.locator('.grid').waitFor()
-    assert.equal(await page.getByText(/new photos/).count(), 0)
+    assert.equal(await page.locator('.upload').count(), 0)
     const last = await stored()
     assert.deepEqual([last.garments.length, last.images, last.batches.length], [5, 28, 0], 'their pictures are gone too')
   }],
