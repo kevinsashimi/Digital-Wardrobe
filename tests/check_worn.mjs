@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { labelName, labelOfEvent, readLabels, toLabel, usedLabels } from '../src/labels.ts'
 import { freshIdeas, key, newName, slotOf } from '../src/match.ts'
 import { findsWorn } from '../src/search.ts'
-import { byWear, dateOf, dayName, dayOf, daysBetween, historyOf, inMonth, isDay, likely, longAgo, notWornLately, onDay, reminder, tale, wornMost } from '../src/worn.ts'
+import { byWear, dateOf, dayName, dayOf, daysBetween, historyOf, inMonth, isDay, likely, longAgo, notWornLately, onDay, reminder, tale, whileFor, wornMost } from '../src/worn.ts'
 import { addedAt } from '../src/worn.ts'
 
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
@@ -57,15 +57,27 @@ check('brings back what was left for long, once it can know', () => {
   assert.match(reminder([g], kept(70)), /^You last wore the Burgundy Cable Knit on 22 October\.$/)
   assert.equal(reminder([g], historyOf([wear(3, [g.id])], T)), null)
 })
-check('says what is worn most and not for a while, but only after three months', () => {
+check('says what is worn most and not for a while, but only once the diary goes back far enough', () => {
   const [a, b, c] = [by('Navy Tee'), by('Beige Chinos'), by('Navy Polo')]
   const list = [wear(100, [a.id, b.id]), wear(3, [a.id, b.id]), wear(1, [b.id])]
   const h = historyOf(list, T)
   assert.deepEqual(wornMost(all, h).map((g) => g.name), ['Beige Chinos', 'Navy Tee'])
-  assert(notWornLately(c, h) && !notWornLately(a, h) && !notWornLately({ ...c, created: Date.now() }, h), 'something new is not forgotten')
+  assert(notWornLately(c, h, 90) && !notWornLately(a, h, 90) && !notWornLately({ ...c, created: Date.now() }, h, 90), 'something new is not forgotten')
   assert.equal(longAgo(all, historyOf(list.slice(1), T)).length, 0)
   assert.equal(longAgo(all, h).length, 12)
   assert.equal(inMonth(all, h), 2)
+})
+check('takes fewer days for a while when there are fewer clothes', () => {
+  const clothes = all.filter((g) => g.category !== 'accessories')
+  const many = (n) => clothes.slice(0, n)
+  assert.deepEqual([0, 10, 30, 60, 100, 150].map((n) => whileFor(many(n))), [30, 30, 30, 45, 65, 90])
+  assert.equal(whileFor(all), 90)
+  assert.equal(whileFor([...many(60), ...all.filter((g) => g.category === 'accessories')]), 45, 'accessories do not count')
+  // The same diary of 50 days is enough for 60 items, but not for all of them.
+  const few = many(60)
+  const h = historyOf([wear(50, [few[0].id]), wear(46, [few[1].id]), wear(44, [few[2].id])], T)
+  assert.equal(longAgo(all, h).length, 0)
+  assert(longAgo(few, h, 99).some((g) => g.id === few[1].id) && !longAgo(few, h, 99).some((g) => g.id === few[2].id))
 })
 check('offers for a past day what was probably worn then', () => {
   const made = (id, items, ago, favourite = false) => ({ id, items, favourite, created: dateOf(back(ago)).getTime() })

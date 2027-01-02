@@ -126,17 +126,23 @@ export function likely<T extends { items: string[]; favourite: boolean; created:
 
 // --- For the page ------------------------------------------------------------------------------------
 
-/** After so many days it counts as not worn for a while */
-export const WHILE = 90
-export function notWornLately(g: Garment, h: History): boolean {
-  if (h.kept < WHILE || !slotOf(g)) return false
+/**
+ * After so many days it counts as not worn for a while. With few items each has its turn sooner: 30 days for up to 30
+ * of them, half a day more for each one above that, and never more than 90. Accessories do not count.
+ */
+export const whileFor = (all: Garment[]) => {
+  const n = all.filter((g) => slotOf(g) && slotOf(g) !== 'extra').length
+  return Math.min(90, Math.max(30, Math.round((30 + (n - 30) / 2) / 5) * 5))
+}
+export function notWornLately(g: Garment, h: History, days: number): boolean {
+  if (h.kept < days || !slotOf(g)) return false
   const { last } = h.item(g.id)
-  return last ? daysBetween(last, h.today) >= WHILE : (Date.now() - g.created) / 86_400_000 >= WHILE
+  return last ? daysBetween(last, h.today) >= days : (Date.now() - g.created) / 86_400_000 >= days
 }
 export const wornMost = (all: Garment[], h: History, count = 8) =>
   all.filter((g) => h.item(g.id).count > 1).sort((a, b) => h.item(b.id).count - h.item(a.id).count || title(a).localeCompare(title(b))).slice(0, count)
 /** Those not worn for longest first, and those never worn before them */
 export const longAgo = (all: Garment[], h: History, count = 12) =>
-  all.filter((g) => notWornLately(g, h)).sort((a, b) => (h.item(a.id).last ?? '').localeCompare(h.item(b.id).last ?? '')).slice(0, count)
+  all.filter((g) => notWornLately(g, h, whileFor(all))).sort((a, b) => (h.item(a.id).last ?? '').localeCompare(h.item(b.id).last ?? '')).slice(0, count)
 /** How many of the items were worn in the last 30 days */
 export const inMonth = (all: Garment[], h: History) => all.filter((g) => (([last]) => last && daysBetween(last, h.today) < 30)([h.item(g.id).last])).length

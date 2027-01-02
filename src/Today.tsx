@@ -25,7 +25,7 @@ import { Chance, Spark, TestBadge, Tick, explain } from './ui'
 import { ask } from './ask'
 import { record, useHistory } from './Wearing'
 import { WISH_LENGTH } from './wish'
-import { daysBetween, longAgo, reminder } from './worn'
+import { daysBetween, longAgo, reminder, whileFor } from './worn'
 
 // Kept outside the screen, so that coming back shows the same idea.
 let last = { at: 0, turn: 0, seen: [] as string[], visit: null as Visit | null, /** What it was for */ what: '', /** Asked for, where ideas do not come by themselves */ wanted: false, /** Today's outfit is known, and this is another */ more: false }
@@ -164,7 +164,7 @@ export function TodayScreen() {
       )}
       <div className="today-more">
         <ComingUp trips={trips} today={history.today} />
-        <OnceMore items={longAgo(all, history, 8)} />
+        <OnceMore items={longAgo(all, history, 8)} days={whileFor(all)} />
       </div>
       {sheet && <WhatFor ai={ai} pc={!!device.pc} all={all} onShow={show} onClose={() => setSheet(false)} />}
       {out && idea && (
@@ -349,11 +349,12 @@ function ComingUp({ trips, today }: { trips: NonNullable<Awaited<ReturnType<type
   )
 }
 
-function OnceMore({ items }: { items: Garment[] }) {
+function OnceMore({ items, days }: { items: Garment[]; days: number }) {
   if (!items.length) return null
   return (
     <section aria-label="Give these another go">
       <h2>Give these another go</h2>
+      <p className="since">Not worn in the last {days} days</p>
       <div className="side-row">
         {items.map((g) => (
           <button key={g.id} onClick={() => go(`garment/${g.id}`)}>

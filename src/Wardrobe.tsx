@@ -24,7 +24,7 @@ import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 import { useHistory } from './Wearing'
 import { ListsBar } from './Lists'
-import { addedAt, notWornLately, type History } from './worn'
+import { addedAt, notWornLately, type History, whileFor } from './worn'
 
 interface View {
   category: Category | null
@@ -54,8 +54,8 @@ export function showTag(key: string) {
   lastScroll = 0
 }
 
-function matches(g: Garment, v: View, h: History | null) {
-  if (v.only === 'unworn' && !(h && notWornLately(g, h))) return false
+function matches(g: Garment, v: View, h: History | null, days: number) {
+  if (v.only === 'unworn' && !(h && notWornLately(g, h, days))) return false
   if (v.only === 'favourites' && !g.favourite) return false
   if (v.only === 'details' && !needsDetails(g)) return false
   if (v.only === 'review' && !g.pending.length) return false
@@ -101,8 +101,9 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
   const added = useAdded()
 
   const change = (part: Partial<View>) => setView((lastView = { ...view, ...part }))
+  const days = whileFor(all ?? [])
   const shown = useMemo(
-    () => (all ?? []).filter((g) => matches(g, view, history)).sort((a, b) => b.created - a.created),
+    () => (all ?? []).filter((g) => matches(g, view, history, days)).sort((a, b) => b.created - a.created),
     [all, history, JSON.stringify(view)],
   )
 
@@ -143,7 +144,7 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
   // Added from one photo a moment ago, and still being worked on
   const fresh = added ? all.filter((g) => added.ids.includes(g.id) || added.had?.includes(g.id)) : []
   const making = fresh.flatMap((g) => g.pictures.flatMap((p) => (p.job && p.job.state !== 'failed' ? p.job.kind : [])))
-  const unworn = history ? all.filter((g) => notWornLately(g, history)).length : 0
+  const unworn = history ? all.filter((g) => notWornLately(g, history, whileFor(all ?? []))).length : 0
   const favourites = all.filter((g) => g.favourite).length
   const colours = (Object.keys(COLOURS) as Colour[]).filter((c) => all.some((g) => g.colours.includes(c)))
   const brands = brandsOf(all)
