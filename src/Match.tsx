@@ -3,7 +3,7 @@ import { useAdding } from './adding'
 import { ask } from './ask'
 import { db, type Batch } from './db'
 import { hasAi, useDevice } from './device'
-import { askAgain, canJoin, confirmMatch, createItems, deleteBatch, joinMatches, matchByHand, splitMatch, useHoldup } from './matching'
+import { askAgain, canJoin, confirmMatch, countOf, createItems, deleteBatch, joinMatches, leaveOut, matchByHand, splitMatch, takeBack, useHoldup } from './matching'
 import { likeness, type Match } from './pairs'
 import { back, go, goInstead } from './router'
 import { useStored } from './store'
@@ -38,7 +38,7 @@ export function MatchScreen({ id, view }: { id: string; view?: string }) {
 }
 
 async function remove(b: Batch, leave: () => void) {
-  if (!(await ask({ title: `Delete these ${photos(b.photos.length)}?`, text: 'They have not been added to your wardrobe yet. The photos on your device stay.', yes: 'Delete', danger: true }))) return
+  if (!(await ask({ title: countOf(b) === 1 ? 'Delete this photo?' : `Delete these ${photos(countOf(b))}?`, text: 'They have not been added to your wardrobe yet. The photos on your device stay.', yes: 'Delete', danger: true }))) return
   leave()
   await deleteBatch(b.id)
 }
@@ -50,6 +50,8 @@ function Looking({ b, leave }: { b: Batch; leave: () => void }) {
   const adding = b.state === 'adding'
   const looks = b.parts.length
   const done = b.parts.filter((p) => p.found).length
+  const finding = b.state === 'finding'
+  const known = b.photos.filter((p) => p.seen).length
   return (
     <>
       <Bar title="Match photos" onBack={leave} />
@@ -64,17 +66,25 @@ function Looking({ b, leave }: { b: Batch; leave: () => void }) {
               <b>The photos could not be compared.</b>
             ) : holdup ? (
               <b>Waiting</b>
+            ) : finding ? (
+              <>
+                Looking for items in your <b>{b.photos.length}</b> {b.photos.length === 1 ? 'photo' : 'photos'}
+              </>
+            ) : b.photos.length !== countOf(b) ? (
+              <>
+                Comparing <b>{b.photos.length}</b> items in your photos{looks > 1 && `, part ${Math.min(done + 1, looks)} of ${looks}`}
+              </>
             ) : (
               <>
                 Looking at your <b>{b.photos.length}</b> photos{looks > 1 && `, part ${Math.min(done + 1, looks)} of ${looks}`}
               </>
             )}
           </p>
-          <span className={adding || b.note || holdup ? 'along' : 'along moving'} aria-hidden="true">
-            <i style={{ width: adding ? `${(b.photos.length / b.expected) * 100}%` : undefined }} />
+          <span className={adding || known || b.note || holdup ? 'along' : 'along moving'} aria-hidden="true">
+            <i style={{ width: adding ? `${(b.photos.length / b.expected) * 100}%` : known ? `${(known / b.photos.length) * 100}%` : undefined }} />
           </span>
           <p className="saved">
-            {b.note ?? (adding ? null : holdup) ?? 'The app looks for photos that show the same item, such as its front and back. You check the result before anything is created.'}
+            {b.note ?? (adding ? null : holdup) ?? 'The app finds each item, and then the photos that show the same one, such as its front and back. You check the result before anything is created.'}
           </p>
           {problem && <p className="problem">{problem}</p>}
           {!adding && (
@@ -122,9 +132,11 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
     if (fresh !== null) main.current?.querySelector('.fresh')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [fresh, b.matches])
 
-  const unsure = b.matches.filter((m) => m.ask)
-  const pairs = b.matches.filter((m) => !m.ask && m.photos.length > 1)
-  const singles = b.matches.filter((m) => m.photos.length === 1)
+  const kept = b.matches.filter((m) => !m.out)
+  const left = b.matches.length - kept.length
+  const unsure = kept.filter((m) => m.ask)
+  const pairs = kept.filter((m) => !m.ask && m.photos.length > 1)
+  const singles = kept.filter((m) => m.photos.length === 1)
   const found = b.matches.find((m) => m.id === finding)
   const split = async (m: Match) => {
     await splitMatch(b.id, m.id)
@@ -140,8 +152,17 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
       <Bar title="Match photos" onBack={leave} />
       <main className="matching" ref={main}>
         <p className="saved">
-          {photos(b.photos.length)}, {items(b.matches.length)}
+          {photos(countOf(b))}, {items(kept.length)}
           {!ai && '. If two photos show the same item, join them with Find match.'}
+          {left > 0 && (
+            <>
+              {' · '}
+              {left} left out{' '}
+              <button className="link" onClick={() => takeBack(b.id)}>
+                Undo
+              </button>
+            </>
+          )}
         </p>
         {problem && <p className="problem">{problem}</p>}
         {unsure.length > 0 && (
@@ -177,7 +198,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
             </h2>
             <div className="match-grid">
               {pairs.map((m) => (
-                <Card key={m.id} fresh={m.id === fresh} name={nameOf(b, m)} action="Split" onAct={() => split(m)}>
+                <Card key={m.id} fresh={m.id === fresh} name={nameOf(b, m)} action="Split" onAct={() => split(m)} onOut={() => leaveOut(b.id, m.id)}>
                   {pictures(m)}
                 </Card>
               ))}
@@ -191,7 +212,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
             </h2>
             <div className="match-grid ones">
               {singles.map((m) => (
-                <Card key={m.id} fresh={m.id === fresh} name={nameOf(b, m)} action="Find match" onAct={() => setFinding(m.id)}>
+                <Card key={m.id} fresh={m.id === fresh} name={nameOf(b, m)} action="Find match" onAct={() => setFinding(m.id)} onOut={() => leaveOut(b.id, m.id)}>
                   {pictures(m)}
                 </Card>
               ))}
@@ -205,7 +226,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
       <div className="match-foot">
         <button
           className="btn main"
-          disabled={!!unsure.length || busy}
+          disabled={!!unsure.length || !kept.length || busy}
           onClick={async () => {
             setBusy(true)
             try {
@@ -217,7 +238,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
             }
           }}
         >
-          {unsure.length ? `Check ${unsure.length === 1 ? '1 more' : `${unsure.length} more`} first` : `Create ${items(b.matches.length)}`}
+          {unsure.length ? `Check ${unsure.length === 1 ? '1 more' : `${unsure.length} more`} first` : kept.length ? `Create ${items(kept.length)}` : 'Everything is left out'}
         </button>
       </div>
       {found && (
@@ -237,7 +258,7 @@ function Check({ b, view, leave }: { b: Batch; view?: string; leave: () => void 
 }
 
 const Pictures = ({ b, m, onOpen }: { b: Batch; m: Match; onOpen?: (full: string) => void }) => (
-  <span className="sides">
+  <span className={m.photos.some((p) => b.photos[p].only) ? 'sides parts' : 'sides'}>
     {sides(b, m).map((p, i) =>
       onOpen ? (
         <button key={p} aria-label={`Enlarge ${nameOf(b, m) || 'photo'}, picture ${i + 1}`} onClick={() => onOpen(b.photos[p].full)}>
@@ -252,7 +273,7 @@ const Pictures = ({ b, m, onOpen }: { b: Batch; m: Match; onOpen?: (full: string
   </span>
 )
 
-const Card = ({ fresh, name, action, onAct, children }: { fresh: boolean; name: string; action: string; onAct: () => void; children: ReactNode }) => (
+const Card = ({ fresh, name, action, onAct, onOut, children }: { fresh: boolean; name: string; action: string; onAct: () => void; onOut: () => void; children: ReactNode }) => (
   <div className={fresh ? 'match-card fresh' : 'match-card'} role="group" aria-label={name || 'Photo'}>
     {children}
     <div>
@@ -261,6 +282,11 @@ const Card = ({ fresh, name, action, onAct, children }: { fresh: boolean; name: 
         {action}
       </button>
     </div>
+    <button className="leave-out" aria-label={`Leave out ${name || 'this photo'}`} onClick={onOut}>
+      <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
+        <path d="m7 7 10 10M17 7 7 17" />
+      </svg>
+    </button>
   </div>
 )
 
@@ -271,7 +297,7 @@ function Join({ b, m, onPick, onClose }: { b: Batch; m: Match; onPick: (into: nu
     if (!box.current?.open) box.current?.showModal()
   }, [])
   const others = b.matches
-    .filter((x) => x !== m && canJoin(m, x))
+    .filter((x) => x !== m && !x.out && canJoin(m, x))
     .map((x) => ({ x, like: likeness(m, x, b.photos) }))
     .sort((p, q) => q.like - p.like)
   return (

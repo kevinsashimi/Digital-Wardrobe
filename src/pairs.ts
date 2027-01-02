@@ -4,7 +4,10 @@ import { CATEGORIES, VIEWS, nameCase, type Category, type Colour, type View } fr
 /** What the AI is asked about in one go: the places of some photos, and whether their order says something */
 export interface Part {
   photos: number[]
+  /** They are in the order in which they were taken. Without it, this is the second look. */
   ordered: boolean
+  /** Parts of photos with several things are among them, so the order says nothing */
+  mixed?: true
   /** The id of the question on the PC */
   remote?: string
   found?: Found[]
@@ -23,6 +26,8 @@ export interface Match {
   photos: number[]
   /** The owner has to say whether this is right */
   ask: boolean
+  /** The owner does not want it in the wardrobe */
+  out?: true
 }
 
 /** So many fit in one overview, still large enough to tell clothes apart */
@@ -35,14 +40,25 @@ const split = (photos: number[], ordered: boolean): Part[] => {
   return Array.from({ length: Math.ceil(photos.length / size) }, (_, i) => ({ photos: photos.slice(i * size, (i + 1) * size), ordered }))
 }
 export const firstParts = (count: number) => split(Array.from({ length: count }, (_, i) => i), true)
+const KINDS = [...Object.keys(CATEGORIES), 'null']
+/** For things that were found in photos. If they do not fit in one overview, those of a kind are kept together. */
+export function partsOf(things: Pick<Known, 'category' | 'name'>[]): Part[] {
+  const all = things.map((_, i) => i)
+  const last = (i: number) => things[i].name.toLowerCase().split(' ').at(-1)!
+  if (all.length > MOST) all.sort((a, b) => KINDS.indexOf(String(things[a].category)) - KINDS.indexOf(String(things[b].category)) || last(a).localeCompare(last(b)) || a - b)
+  return split(all, true).map((p) => ({ ...p, mixed: true }))
+}
 
 /** Colours that a photo in poor light can turn into each other */
 const NEAR: Colour[][] = [['white', 'cream', 'beige', 'lightblue', 'grey'], ['black', 'navy', 'grey', 'brown'], ['navy', 'blue', 'lightblue'], ['red', 'burgundy', 'pink'], ['green', 'olive'], ['beige', 'brown', 'olive']]
 const alikeColour = (a: string, b: string) => a === b || NEAR.some((g) => g.includes(a as Colour) && g.includes(b as Colour))
 const kindOf = (name: string) => (name.toLowerCase().split(' ').at(-1) ?? '').replace(/^(tee|t-?shirt|top)$/, 'tee')
 
-/** Takes the answer for a part. Whatever it says, every photo ends up in exactly one item. */
-export function readPairs(answer: unknown, photos: number[]): Found[] | null {
+/**
+ * Takes the answer for a part. Whatever it says, every photo ends up in exactly one item. `from` says for each place
+ * which photo it is a part of, if there were several things in some.
+ */
+export function readPairs(answer: unknown, photos: number[], from?: (number | undefined)[]): Found[] | null {
   const items = (answer as { items?: unknown })?.items
   if (!Array.isArray(items)) return null
   const left = new Set(photos)
@@ -67,6 +83,18 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
       views.push(Object.hasOwn(VIEWS, String(p?.view)) ? (p.view as View) : null)
     }
     if (!taken.length) continue
+    // Two things that lie in the same photo are not the same one. Which of them was meant, the owner can tell.
+    const source = (place: number) => from?.[place] ?? -1 - place
+    if (new Set(taken.map(source)).size < taken.length) {
+      const one = new Set(taken.map(source)).size === 1
+      for (let i = taken.length - 1; i > 0; i--)
+        if (one || taken.slice(0, i).some((p) => source(p) === source(taken[i]))) {
+          left.add(taken[i])
+          taken.splice(i, 1)
+          views.splice(i, 1)
+        }
+      twice ||= !one
+    }
     const crowded = (['front', 'back'] as const).some((v) => views.filter((x) => x === v).length > 1)
     const made: Found = {
       photos: taken,
@@ -86,7 +114,7 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
   for (const f of out) {
     const places = [...f.photos].sort((a, b) => a - b)
     if (places.length < 2) continue
-    if (places.at(-1)! - places[0] < places.length && f.views[f.photos.indexOf(places[0])] === 'front') {
+    if (!from && places.at(-1)! - places[0] < places.length && f.views[f.photos.indexOf(places[0])] === 'front') {
       f.sure ||= clean.has(f)
       continue
     }
@@ -104,9 +132,8 @@ export function readPairs(answer: unknown, photos: number[]): Found[] | null {
 export function moreParts(parts: Part[]): Part[] {
   if (parts.length < 2 || parts.some((p) => !p.ordered)) return []
   const alone = parts.flatMap((p) => p.found!.filter((f) => f.photos.length === 1))
-  const kinds = [...Object.keys(CATEGORIES), 'null']
   const last = (name: string) => name.split(' ').at(-1)!
-  alone.sort((a, b) => kinds.indexOf(String(a.category)) - kinds.indexOf(String(b.category)) || last(a.name).localeCompare(last(b.name)) || a.photos[0] - b.photos[0])
+  alone.sort((a, b) => KINDS.indexOf(String(a.category)) - KINDS.indexOf(String(b.category)) || last(a.name).localeCompare(last(b.name)) || a.photos[0] - b.photos[0])
   return alone.length < 2 ? [] : split(alone.map((f) => f.photos[0]), false)
 }
 

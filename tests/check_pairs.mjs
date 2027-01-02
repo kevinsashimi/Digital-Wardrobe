@@ -1,6 +1,6 @@
 // Checks how new photos are ordered and matched, without a browser.  node tests/check_pairs.mjs
 import assert from 'node:assert/strict'
-import { MOST, alone, firstParts, likeness, matchesOf, moreParts, readPairs, together } from '../src/pairs.ts'
+import { MOST, alone, firstParts, likeness, matchesOf, moreParts, partsOf, readPairs, together } from '../src/pairs.ts'
 import { cameraTime, inOrderTaken } from '../src/taken.ts'
 
 const check = async (name, work) => (await work(), console.log(`OK    ${name}`))
@@ -47,6 +47,21 @@ await check('asks about many photos in even parts', () => {
     assert(parts.every((p) => p.photos.length <= MOST) && parts.slice(0, -1).every((p) => p.photos.length % 2 === 0), `${n}`)
     assert(parts.at(-1).photos.length > 1 || n === 1, `${n}: nobody is left alone`)
   }
+})
+await check('keeps things of the same photo apart, and those of a kind in one overview', () => {
+  // Places 0 and 1 are parts of photo 0, and 2 and 3 of photo 1.
+  const from = [0, 0, 1, 1]
+  const read = (...items) => readPairs({ items }, [0, 1, 2, 3], from).map((f) => [f.photos, f.sure])
+  assert.deepEqual(read(item([[1, 'front'], [3, 'back']]), item([[2, 'front'], [4, 'back']], { category: 'bottoms', name: 'black shorts' })), [[[0, 2], true], [[1, 3], true]])
+  assert.deepEqual(read(item([[1, 'front'], [2, 'back']]), item([[3, 'front']]), item([[4, 'front']])).map((x) => x[0]), [[0], [2], [3], [1]], 'two in one photo are two')
+  assert.deepEqual(read(item([[1, 'front'], [3, 'back'], [4, 'back']]), item([[2, 'front']])), [[[0, 2], false], [[1], true], [[3], false]], 'which one it was, the owner is asked')
+  // Next to each other means nothing here, and two navy tees are rivals.
+  assert.equal(read(item([[2, 'front'], [3, 'back']]), item([[1, 'front']]))[0][1], false)
+  const many = Array.from({ length: 90 }, (_, i) => ({ category: ['tops', 'bottoms', 'shoes'][i % 3], name: `Thing ${i % 2 ? 'Tee' : 'Shirt'}` }))
+  const parts = partsOf(many)
+  assert.deepEqual(parts.flatMap((p) => p.photos).sort((a, b) => a - b), many.map((_, i) => i))
+  assert(parts.length > 2 && parts.every((p) => p.mixed && p.ordered && p.photos.length <= MOST))
+  assert(new Set(parts[0].photos.map((i) => many[i].category)).size <= 2)
 })
 await check('puts every photo in exactly one item, whatever the answer', () => {
   const read = (items, photos = [10, 11, 12, 13]) => readPairs({ items }, photos)

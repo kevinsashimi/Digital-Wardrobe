@@ -8,14 +8,36 @@ import type { Match, Part } from './pairs'
 import { NOBODY, type Profile } from './taste'
 import { inTime } from './time'
 
+export interface NewPhoto extends Picture {
+  view: View | null
+  category: Category | null
+  name: string
+  /** The photo that it is a part of, by its place. Two things in one photo are never the same item. */
+  from?: number
+  /** What the AI is told is meant, as the photo or the part may show more */
+  only?: string
+  /** It was looked at, and shows one item */
+  one?: true
+  // --- while the things in it are being found
+  /** The id of the question on the PC */
+  remote?: string
+  seen?: true
+  things?: NewPhoto[]
+}
+/** The stored pictures of a batch */
+export const picturesOf = (b: Batch) => b.photos.flatMap((p) => [p, ...(p.things ?? [])]).flatMap((p) => [p.full, p.thumb])
+
 /** New photos that are not items yet, because several may show the same one */
 export interface Batch {
   id: string
   created: number
-  state: 'adding' | 'asking' | 'ready'
+  state: 'adding' | 'finding' | 'asking' | 'ready'
   /** How many are being added */
   expected: number
-  photos: (Picture & { view: View | null; category: Category | null; name: string })[]
+  /** One item each, once it is known what the photos show: a photo of several things is replaced by a part of it for each. */
+  photos: NewPhoto[]
+  /** How many photos the owner has added, if some of them showed several things */
+  count?: number
   /** What is asked of the AI */
   parts: Part[]
   matches: Match[]
@@ -179,7 +201,7 @@ const empty = (id: string, now: number, pictures: ItemPicture[]): Garment => ({
 
 /** An item from photos that are stored already. It is filled in from its front, and each side gets a flat-lay. */
 export function itemFrom(photos: Batch['photos'], kind: Job['kind'] | null, now: number): Garment {
-  const pictures = inOrder(photos.map((p): ItemPicture => ({ full: p.full, thumb: p.thumb, flat: false, view: p.view, of: null, mine: false, job: null })))
+  const pictures = inOrder(photos.map((p): ItemPicture => ({ full: p.full, thumb: p.thumb, flat: false, view: p.view, of: null, mine: false, job: null, ...(p.only && { only: p.only }), ...(p.one && { one: true }) })))
   const g = empty(crypto.randomUUID(), now, pictures)
   // Recognised while it was matched. The AI may say it better once it has looked closer.
   g.name = nameCase((photos.find((p) => p.view === 'front') ?? photos[0]).name)

@@ -958,14 +958,21 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .sides { display: flex; gap: 5px; }
 .sides > * { flex: 1; min-width: 0; border-radius: 9px; overflow: hidden; }
 .sides img, .sides .blank { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+/* A part of a photo has any shape, and is shown whole. */
+.sides.parts > * { background: var(--tile); }
+.sides.parts img { object-fit: contain; }
+.match-card { position: relative; }
+.leave-out { position: absolute; z-index: 1; right: -15px; top: -17px; width: 44px; height: 44px; display: grid; place-items: center; }
+.leave-out svg { width: 27px; height: 27px; padding: 5px; border-radius: 50%; background: var(--ink); color: var(--bg); stroke-width: 2.4; box-shadow: 0 0 0 2px var(--bg); }
+.matching .saved .link { min-height: 32px; }
 .unsure { display: grid; gap: 12px; }
 .unsure > div { padding: 13px; border-radius: 18px; background: var(--tile); }
 .unsure .sides { max-width: 280px; margin: auto; }
 .unsure p { margin: 11px 2px 13px; line-height: 1.35; }
 .unsure b { display: block; font-weight: 600; }
 .unsure .btn { padding-inline: 6px; }
-.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-.match-grid.ones { grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; align-items: start; }
+.match-grid.ones { grid-template-columns: repeat(3, 1fr); gap: 14px 16px; }
 .match-card { min-width: 0; text-align: left; }
 .match-card > div { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 .match-card b { flex: 1; min-width: 0; font-size: 14px; font-weight: 550; line-height: 1.2; overflow-wrap: anywhere; }

@@ -15,7 +15,7 @@ import { AddPhotos } from './AddButton'
 import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
-import { liveBatches } from './matching'
+import { countOf, liveBatches } from './matching'
 import { misfiled } from './misfiled'
 import { dismiss, forgetSettled, isDue, useDismissed } from './notices'
 import { finds, wordsOf } from './search'
@@ -157,12 +157,12 @@ export function WardrobeScreen() {
     <button key={b.id} className="notice" onClick={() => go(`match/${b.id}`)}>
       <span>
         {b.state === 'ready'
-          ? `${b.photos.length} new photos to match`
+          ? `${countOf(b)} new ${countOf(b) === 1 ? 'photo' : 'photos'} to match`
           : b.state === 'adding'
             ? `Adding ${b.expected} photos`
             : b.note
-              ? `${b.photos.length} new photos could not be compared`
-              : `Looking at ${b.photos.length} new photos`}
+              ? `${countOf(b)} new photos could not be compared`
+              : `Looking at ${countOf(b)} new ${countOf(b) === 1 ? 'photo' : 'photos'}`}
       </span>
       <b>{b.state === 'ready' ? 'Check' : 'Show'}</b>
     </button>

@@ -1,5 +1,5 @@
 // One file holds the whole wardrobe. It can be merged into another device, or put back on this one.
-import { db } from './db'
+import { db, picturesOf } from './db'
 import { countForBackup, noteBackup } from './device'
 import {
   CATEGORIES, COLOURS, CONDITIONS, DETAILS, MATERIALS, OCCASIONS, PATTERNS, VIEWS, cleanTag, fromOlder, nameCase, settle, tagKey, typeIn,
@@ -349,7 +349,7 @@ export async function restore(b: Opened, how: 'merge' | 'replace', onProgress: (
 
 /** Removes pictures that no garment and no day uses, and no photo that still waits to become a garment. */
 async function sweep() {
-  const waiting = (await db.batches.toArray()).flatMap((b) => b.photos.flatMap((p) => [p.full, p.thumb]))
+  const waiting = (await db.batches.toArray()).flatMap(picturesOf)
   const used = new Set([...(await db.garments.toArray()).flatMap(imageIds), ...(await db.worn.toArray()).flatMap(dayImages), ...waiting])
   const unused = (await db.images.toCollection().primaryKeys()).filter((id) => !used.has(id))
   await db.images.bulkDelete(unused)
