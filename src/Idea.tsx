@@ -6,7 +6,7 @@ import { again, wishFor, type Plan } from './events'
 import { SLOTS, judge, key, newName, others, type Idea } from './match'
 import type { Garment, Outfit } from './model'
 import type { Taste } from './taste'
-import { Bookmark, Turn } from './ui'
+import { Bookmark, Heart, Turn } from './ui'
 import { WearButton, useHistory } from './Wearing'
 import { reminder } from './worn'
 
@@ -23,7 +23,7 @@ export function swap(idea: Idea & { tried?: string[] }, out: Garment, wardrobe: 
 export const ids = (items: Garment[]) => items.map((g) => g.id)
 
 /** The outfit with these items, if it is saved */
-const savedAs = (items: Garment[], outfits: Outfit[]) => outfits.find((o) => key(o.items) === key(ids(items)))
+export const savedAs = (items: Garment[], outfits: Outfit[]) => outfits.find((o) => key(o.items) === key(ids(items)))
 
 /** Outfits that were taken out this way, by their items, for when it is tapped again */
 const letGo = new Map<string, Outfit>()
@@ -31,7 +31,7 @@ const letGo = new Map<string, Outfit>()
 const fresh = new Map<string, number>()
 
 /** Saves an idea as an outfit, or takes it out again. For an event, the outfit is marked for that alone. */
-export function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; event?: string | null }) {
+export function Keep({ idea, outfits, event, small = false }: { idea: Idea; outfits: Outfit[]; event?: string | null; /** Only the heart */ small?: boolean }) {
   const there = savedAs(idea.items, outfits)
   const busy = useRef(false)
   const items = ids(idea.items)
@@ -56,16 +56,17 @@ export function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; 
   }
   return (
     <button
-      className={there ? 'btn keep on' : 'btn keep'}
+      className={small ? (there ? 'icon loved' : 'icon') : there ? 'btn keep on' : 'btn keep'}
       aria-pressed={!!there}
+      aria-label={small ? (there ? 'Saved' : 'Save') : undefined}
       onClick={async () => {
         if (busy.current) return
         busy.current = true
         await (there ? remove(there) : add()).finally(() => (busy.current = false))
       }}
     >
-      <Bookmark full={!!there} />
-      {there ? 'Saved' : 'Save'}
+      {small ? <Heart full={!!there} /> : <Bookmark full={!!there} />}
+      {!small && (there ? 'Saved' : 'Save')}
     </button>
   )
 }

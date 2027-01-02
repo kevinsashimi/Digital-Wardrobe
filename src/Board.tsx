@@ -1,80 +1,8 @@
 import { useEffect, useState } from 'react'
-import { db } from './db'
+import { cut, kindOf } from './cuts'
 import { isOver, slotOf, type Slot } from './match'
 import { COLOURS, cover, title, type Colour, type Garment, type Picture } from './model'
 import { Photo } from './ui'
-
-// --- Pictures without the empty space around them -----------------------------------------------
-
-const cuts = new Map<string, Promise<string | null>>()
-
-/** Makes the white around an item see-through, from the edges inwards. White inside the item stays. */
-function clearGround(c: CanvasRenderingContext2D, w: number, h: number) {
-  const picture = c.getImageData(0, 0, w, h)
-  const { data } = picture
-  const next: number[] = []
-  const look = (p: number) => {
-    const i = p * 4
-    if (data[i + 3] && data[i] > 244 && data[i + 1] > 244 && data[i + 2] > 244) {
-      data[i + 3] = 0
-      next.push(p)
-    }
-  }
-  for (let x = 0; x < w; x++) (look(x), look((h - 1) * w + x))
-  for (let y = 0; y < h; y++) (look(y * w), look(y * w + w - 1))
-  while (next.length) {
-    const p = next.pop()!
-    const x = p % w
-    if (x > 0) look(p - 1)
-    if (x < w - 1) look(p + 1)
-    if (p >= w) look(p - w)
-    if (p < w * (h - 1)) look(p + w)
-  }
-  c.putImageData(picture, 0, 0)
-}
-
-/**
- * A flat-lay cut to the item itself, so that pieces can lie close together. The white that is left does no harm on
- * white. Only what lies on top of another item needs it gone.
- */
-function cut(id: string, clear: boolean): Promise<string | null> {
-  const name = clear ? `${id}*` : id
-  const known = cuts.get(name)
-  if (known) return known
-  const made = (async () => {
-    const row = await db.images.get(id)
-    if (!row) return null
-    const picture = await createImageBitmap(row.blob)
-    const { width: w, height: h } = picture
-    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h })
-    const c = canvas.getContext('2d', { willReadFrequently: true })!
-    c.drawImage(picture, 0, 0)
-    const { data } = c.getImageData(0, 0, w, h)
-    const rows = new Uint16Array(h)
-    const cols = new Uint16Array(w)
-    for (let y = 0, i = 0; y < h; y++)
-      for (let x = 0; x < w; x++, i += 4)
-        if (data[i] < 248 || data[i + 1] < 248 || data[i + 2] < 248) {
-          rows[y]++
-          cols[x]++
-        }
-    // A few stray dots are not the item.
-    const from = (n: Uint16Array) => n.findIndex((v) => v > 2)
-    const to = (n: Uint16Array) => n.findLastIndex((v) => v > 2)
-    const [left, right, top, bottom] = [from(cols), to(cols), from(rows), to(rows)]
-    const [cw, ch] = [right - left + 1, bottom - top + 1]
-    if (left < 0 || top < 0 || cw * ch < w * h * 0.03) return URL.createObjectURL(row.blob)
-    const small = Object.assign(document.createElement('canvas'), { width: cw, height: ch })
-    const s = small.getContext('2d')!
-    s.drawImage(picture, left, top, cw, ch, 0, 0, cw, ch)
-    picture.close()
-    if (clear) clearGround(s, cw, ch)
-    const blob = await new Promise<Blob | null>((r) => small.toBlob(r, clear ? 'image/png' : 'image/jpeg', 0.92))
-    return URL.createObjectURL(blob ?? row.blob)
-  })().catch(() => null)
-  cuts.set(name, made)
-  return made
-}
 
 /** The picture that shows an item best beside others: a flat-lay of its front, or else its cover */
 export const best = (g: Garment): { picture: Picture; flat: boolean } => {
@@ -84,17 +12,18 @@ export const best = (g: Garment): { picture: Picture; flat: boolean } => {
 }
 
 /** One item, as large as its place allows */
-export function Piece({ g, over = false }: { g: Garment; over?: boolean }) {
+export function Piece({ g }: { g: Garment }) {
+  const kind = kindOf(g)
   const { picture, flat } = best(g)
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!flat) return
     let gone = false
-    cut(picture.thumb, over).then((u) => gone || setUrl(u))
+    cut(picture.thumb, kind).then((u) => gone || setUrl(u))
     return () => {
       gone = true
     }
-  }, [picture.thumb, flat, over])
+  }, [picture.thumb, flat, kind])
   if (!flat) return <span className="piece photo-piece">{picture && <Photo thumb id={picture.thumb} alt="" />}</span>
   return <span className="piece">{url && <img src={url} alt="" draggable={false} />}</span>
 }
@@ -158,7 +87,7 @@ export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]
   const tap = onSwap ?? onSee
   const at = regions(items.map((g) => slotOf(g)!))
   return (
-    <span className="board">
+    <span className="board" style={tint(items)}>
       {LAYERS.flatMap((s) => {
         const region = at[s]
         if (!region) return []
@@ -172,7 +101,7 @@ export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]
           const look = `spot${over ? ' over' : ''}${g.id === fresh ? ' pop' : ''}`
           return tap && !(Array.isArray(fixed) ? fixed.includes(g.id) : g.id === fixed) ? (
             <button key={g.id} type="button" className={look} data-slot={s} style={style} aria-label={`${onSwap ? 'Swap' : 'See'} ${title(g)}`} onClick={() => tap(g)}>
-              <Piece g={g} over={over} />
+              <Piece g={g} />
               {onSwap && (
                 <i>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -183,7 +112,7 @@ export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]
             </button>
           ) : (
             <span key={g.id} className={look} style={style}>
-              <Piece g={g} over={over} />
+              <Piece g={g} />
             </span>
           )
         })
@@ -192,16 +121,26 @@ export function Board({ items, fixed, onSwap, onSee, fresh }: { items: Garment[]
   )
 }
 
-const plainHex = (c: Colour) => (COLOURS[c][1].startsWith('#') ? COLOURS[c][1] : '#c3c8ce')
-const CALM: Colour[] = ['black', 'white', 'cream', 'grey', 'beige', 'brown', 'navy', 'metallic']
-
-/** A soft ground in the colour that stands out */
-export function tint(items: Garment[]) {
-  const colours = items.flatMap((g) => g.colours[0] ?? [])
-  const c = colours.find((x) => !CALM.includes(x)) ?? colours.find((x) => x !== 'white' && x !== 'black') ?? 'grey'
-  const hex = plainHex(c)
-  return { background: `light-dark(color-mix(in srgb, ${hex} 27%, #fff), color-mix(in srgb, ${hex} 27%, #11151c))` }
+/** The grounds that clothes lie on, by day and by night */
+export const GROUNDS = {
+  clay: ['#e3a684', '#703d29'], sky: ['#aecae4', '#294764'], rose: ['#ebbcc4', '#713648'], butter: ['#f0d98c', '#63501c'], lilac: ['#c9bede', '#4b3b6c'], sage: ['#bcc8a0', '#414f30'], stone: ['#dcd3cc', '#4e423f'],
+} as const
+export type Ground = keyof typeof GROUNDS
+/** Grounds that a colour would sink into */
+const LOST_ON: Partial<Record<Colour, Ground[]>> = {
+  cream: ['butter'], beige: ['clay', 'stone'], brown: ['clay'], orange: ['clay', 'butter'], yellow: ['butter'], lightblue: ['sky', 'lilac'], blue: ['lilac'], pink: ['rose', 'clay'], red: ['clay', 'rose'], burgundy: ['clay'], purple: ['lilac', 'rose'], green: ['sage'], olive: ['sage', 'butter'], grey: ['stone', 'sage'],
 }
+const ALL = (Object.keys(GROUNDS) as Ground[]).filter((g) => g !== 'stone')
+/** Always the same for the same things, so that an outfit is known by its colour. */
+export function groundOf(items: Garment[]): Ground {
+  const lost = items.filter((g) => !['bag', 'extra'].includes(slotOf(g) ?? '')).flatMap((g) => LOST_ON[g.colours[0]] ?? [])
+  const good = ALL.filter((g) => !lost.includes(g))
+  let n = 7
+  for (const ch of items.map((g) => g.id).sort().join()) n = (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0
+  return good.length ? good[((n ^ (n >>> 11)) >>> 0) % good.length] : 'stone'
+}
+export const ground = (g: Ground) => ({ background: `light-dark(${GROUNDS[g][0]}, ${GROUNDS[g][1]})` })
+export const tint = (items: Garment[]) => ground(groundOf(items))
 
 export const Dots = ({ items }: { items: Garment[] }) => (
   <span className="palette" aria-hidden="true">

@@ -3,6 +3,8 @@ import { isInstalled } from './install'
 
 // Addresses live after the # so that every screen opens offline and the phone's Back button works.
 const read = () => location.hash.replace(/^#\/?/, '')
+// Opened without an address, as from the home screen: the app begins with today.
+if (!location.hash) history.replaceState(history.state, '', '#/today')
 /** The screens that led here. Kept with the page itself, so it is still there after a reload. */
 const trail = (): string[] => (history.state as { trail?: string[] } | null)?.trail ?? []
 
@@ -25,13 +27,13 @@ const settle = () => {
 
 // --- Main tabs -----------------------------------------------------------------------------------------
 
-export type Tab = 'wardrobe' | 'outfits' | 'diary' | 'trips'
+export type Tab = 'today' | 'wardrobe' | 'diary' | 'trips'
 /** The main page of each tab. Going back never leads past it into another tab. */
-const MAIN: Record<string, Tab> = { '': 'wardrobe', outfits: 'outfits', diary: 'diary', trips: 'trips' }
+const MAIN: Record<string, Tab> = { today: 'today', '': 'wardrobe', diary: 'diary', trips: 'trips' }
 const isMain = (path: string) => Object.hasOwn(MAIN, path)
 /** These belong to the wardrobe, wherever they are opened from. */
-const inWardrobe = (path: string) => /^(wishlist$|match\/)/.test(path)
-const KIN: Record<string, Tab> = { outfit: 'outfits', dress: 'outfits', create: 'outfits', worn: 'diary', trip: 'trips', look: 'trips' }
+const inWardrobe = (path: string) => /^(wishlist$|outfits$|match\/)/.test(path)
+const KIN: Record<string, Tab> = { worn: 'diary', trip: 'trips', look: 'trips' }
 const tabOf = (path: string): Tab => MAIN[path] ?? MAIN[path.split('/')[0]] ?? KIN[path.split('/')[0]] ?? 'wardrobe'
 /** The tab the owner is in. An item that was opened from the diary belongs to the diary. */
 export const currentTab = (): Tab => tabOf(trail()[0] ?? shown)
@@ -166,8 +168,10 @@ export const back = (path: string) =>
     if (behind >= 0) history.go(behind - trail().length)
     else goInstead(path)
   }, path)
+/** Between the lists of the wardrobe. They lie side by side, so going back leads to the items, and not through all of them. */
+export const beside = (path: string) => (isMain(path) ? back(path) : inWardrobe(shown) && trail().length ? goInstead(path) : go(path))
 /** From an item to where it was opened: the duplicates, an outfit, the diary, a trip or the wishlist, or else the main page of the tab */
 export const leaveItem = () => {
   const from = trail().findLast((p) => !p.startsWith('garment/'))
-  back(from && /^(duplicates$|wishlist$|check\/|outfits$|diary(\/day)?$|trip\/[^/]+$|outfit\/)/.test(from) ? from : mainPage())
+  back(from && /^(duplicates$|wishlist$|check\/|outfits$|today$|diary(\/day)?$|trip\/[^/]+$|outfit\/)/.test(from) ? from : mainPage())
 }

@@ -309,7 +309,7 @@ export function newName(occasions: string[], taken: string[], random = Math.rand
 }
 
 /** Ideas that were not shown lately. When there are too few of those, the ones shown longest ago come next. */
-export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null; tilt?: Tilt; allow?: (g: Garment) => boolean }): Idea[] {
+export function freshIdeas(wardrobe: Garment[], { shown, skip = [], count = 6, ...rest }: { shown: string[]; skip?: string[]; count?: number; seed?: number; occasion?: Occasion | null; tilt?: Tilt; wish?: Wish; allow?: (g: Garment) => boolean }): Idea[] {
   const keyOf = (o: Idea) => key(o.items.map((g) => g.id))
   const fresh = suggest(wardrobe, { ...rest, count, skip: [...skip, ...shown] })
   if (fresh.length >= count) return fresh

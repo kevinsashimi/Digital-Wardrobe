@@ -115,9 +115,9 @@ const stored = (page, ...tables) =>
     db.close()
     return all
   }, tables)
-/** Opens the gallery with the button of a page: "My items" or "Wishlist". */
+/** Opens the gallery with the button of a page: "Items" or "Wishlist". */
 async function gallery(page, half) {
-  const side = page.locator('.halves').getByRole('button', { name: half })
+  const side = page.locator('.switch').getByRole('button', { name: half })
   if ((await side.getAttribute('aria-pressed')) !== 'true') await side.click()
   // An empty wardrobe has larger buttons of its own.
   const first = button(page, 'Add photos')
@@ -127,6 +127,14 @@ async function gallery(page, half) {
   await add.click()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
   return chooser
+}
+/** On the Today page: describes the event, and asks */
+async function describe(page, text, ...choices) {
+  await page.goto(`${url}#/today`)
+  await page.getByRole('button', { name: /^(What is it for\?.*|Choose)$/ }).click()
+  for (const c of choices) await button(page, c).click()
+  if (text) await page.getByLabel('Or describe it in your own words').fill(text)
+  await button(page, 'Ask the AI').click()
 }
 /** Adds photos as the owner's items or to the wishlist. */
 const choose = async (page, half, ...files) => (await gallery(page, half)).setFiles(files)
@@ -254,18 +262,19 @@ const checks = [
     await fill(page)
     await page.reload()
     await page.getByText('Batik Shirt').waitFor()
-    await page.goto(`${url}#/outfits`)
-    await button(page, 'Something else').click()
     const own = page.getByLabel('Or describe it in your own words')
-    await button(page, 'Hot').click()
-    await own.fill('Beach wedding, <b>batik</b> theme')
-    await button(page, 'Ask the AI').click()
+    await describe(page, 'Beach wedding, <b>batik</b> theme', 'Hot')
     await page.getByText('Looking through your 5 items').waitFor()
     await shot(page, 'dress-asking')
     pc.dress = { state: 'done', result: answer }
     await page.getByText('The batik answers the theme.').waitFor()
-    await page.getByText('Beach wedding, <b>batik</b> theme').waitFor()
-    assert.equal(await page.locator('.looks .board').count(), 2, 'only what is a whole outfit')
+    await page.getByText('“Beach wedding, <b>ba…”, hot').waitFor()
+    await page.getByText('Picked by AI from your wardrobe').waitFor()
+    // Only what is a whole outfit: after the second comes the first again.
+    await button(page, 'Another').click()
+    await page.getByText('A lighter look.').waitFor()
+    await button(page, 'Another').click()
+    await page.getByText('The batik answers the theme.').waitFor()
     assert.deepEqual(Object.keys(pc.wish).sort(), ['event', 'items', 'weather'])
     assert.match(pc.wish.items[0], /^Batik Shirt; Shirt; Green/)
     assert.match(pc.wish.weather, /^Hot/)
@@ -277,12 +286,12 @@ const checks = [
     // The longest words these buttons have, also on a narrow phone
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 844 })
-      const room = await page.locator('.trio').evaluate((t) =>
+      const room = await page.locator('.today-acts').evaluate((t) =>
         [...t.children].flatMap((b) => {
           const words = document.createRange()
           words.selectNodeContents(b)
-          const [box, inside, icon] = [b, words, b.querySelector('svg')].map((x) => x.getBoundingClientRect())
-          return [inside.left - box.left, box.right - inside.right, icon.width - 13, t.getBoundingClientRect().right - box.right + 6]
+          const [box, inside] = [b, words].map((x) => x.getBoundingClientRect())
+          return [inside.left - box.left, box.right - inside.right, t.getBoundingClientRect().right - box.right + 6]
         }),
       )
       assert(Math.min(...room) >= 6, `${width}: ${room.map(Math.round)}`)
@@ -300,7 +309,7 @@ const checks = [
 
     // While the PC does something else, and calling it off
     pc.dress = { state: 'queued' }
-    await button(page, 'Ask again').click()
+    await describe(page)
     await page.getByText('The Host PC is finishing something else first').waitFor()
     await button(page, 'Cancel').click()
     await own.waitFor()
@@ -310,8 +319,8 @@ const checks = [
     // Without the PC the app's own rules help, for an event they recognise
     pc.off = true
     await button(page, 'Ask the AI').click()
-    await page.getByText('These are the app’s own suggestions for a wedding.').waitFor()
-    await page.locator('.looks .board').first().waitFor()
+    await page.getByText('This is the app’s own suggestion for a wedding.').waitFor()
+    await page.locator('.today-look .board').waitFor()
     await shot(page, 'dress-failed')
     pc.off = false
     pc.dress = { state: 'failed', note: 'Hermes stopped: no' }
@@ -320,11 +329,9 @@ const checks = [
     pc.dated = true
     await button(page, 'Try again').click()
     await page.getByText('The Host PC needs an update').waitFor()
-    await button(page, 'Change').click()
-    await own.fill('Something with aunt Mei')
-    await button(page, 'Ask the AI').click()
+    await describe(page, 'Something with aunt Mei')
     await page.getByText('Choose the occasion that comes closest').waitFor()
-    assert.equal(await page.locator('.looks .board').count(), 0)
+    assert.equal(await page.locator('.today .board').count(), 0)
     // An older PC still does everything it did before
     await page.goto(`${url}#/settings`)
     await button(page, 'Check connection').click()
@@ -343,10 +350,8 @@ const checks = [
     await page.locator('.folds .chips').getByRole('button', { name: 'Shirt', exact: true }).click()
     await wait(200)
     const askIt = async () => {
-      await page.goto(`${url}#/dress`)
-      await page.getByLabel('Or describe it in your own words').fill('Garden party')
       pc.wish = null
-      await button(page, 'Ask the AI').click()
+      await describe(page, 'Garden party')
       for (let i = 0; i < 50 && !pc.wish; i++) await wait(100)
       return pc.wish
     }
@@ -357,6 +362,8 @@ const checks = [
     // A PC that has not been updated for profiles still answers.
     pc.plain = true
     await button(page, 'Cancel').click()
+    await page.keyboard.press('Escape')
+    await page.locator('dialog').waitFor({ state: 'detached' })
     assert(!('about' in (await askIt())))
   }],
   ['AI: looks at something that might be bought, and makes its flat-lay only once it is', async (box) => {
@@ -436,11 +443,7 @@ const checks = [
       await page.getByRole('group', { name: 'Pretend that' }).getByRole('button', { name: what, exact: true }).click()
     }
     const badge = page.locator('.bar .test')
-    const own = async () => {
-      await page.goto(`${url}#/dress`)
-      await page.getByLabel('Or describe it in your own words').fill('Wedding dinner')
-      await button(page, 'Ask the AI').click()
-    }
+    const own = () => describe(page, 'Wedding dinner')
     // --- the PC is off
     await pretend('Host PC is offline')
     await page.getByText('The app now behaves as if this were true').waitFor()
@@ -451,14 +454,14 @@ const checks = [
     await button(page, 'Check connection').click()
     await page.getByText('The Host PC did not answer. Check that it is on').first().waitFor()
     await page.goto(`${url}#/`)
-    const chooser = await gallery(page, 'My items')
+    const chooser = await gallery(page, 'Items')
     await chooser.setFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }])
     await page.getByText('Details and flat-lays are taking a break').waitFor()
     await page.locator('.pic em').getByText('Waiting', { exact: true }).waitFor()
     await shot(page, 'pretend-pc')
     await own()
     await page.getByText('The AI could not be asked.').waitFor()
-    await page.getByText('These are the app’s own suggestions for a wedding.').waitFor()
+    await page.getByText('This is the app’s own suggestion for a wedding.').waitFor()
     // It stays, also after the app was closed.
     await page.reload()
     await page.goto(`${url}#/`)
@@ -489,9 +492,7 @@ const checks = [
     const page = await withKey(box)
     await fill(page)
     await page.reload()
-    await page.goto(`${url}#/dress`)
-    await page.getByLabel('Or describe it in your own words').fill('Garden party')
-    await button(page, 'Ask the AI').click()
+    await describe(page, 'Garden party')
     await page.getByText('The batik answers the theme.').waitFor()
     assert.equal(ai.calls.details, 1)
     const sent = JSON.parse(ai.bodies[0][1])
@@ -639,7 +640,7 @@ const checks = [
     await add(page)
     await page.getByText('Making flat-lay').waitFor()
     page = await box.restart()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText('Needs a look').waitFor()
     await wait(400)
     assert.equal(ai.calls.flatlay, 1)
@@ -652,7 +653,7 @@ const checks = [
     const ai = await standIn(box, { details: () => wait(300).then(() => null) })
     const page = await withKey(box)
     const other = await box.context.newPage()
-    await other.goto(url)
+    await other.goto(`${url}#/`)
     await other.getByText('Start with a few clothes').waitFor()
     await add(page, 2)
     await flats(page, 2)
@@ -681,7 +682,7 @@ const checks = [
     assert.deepEqual(pc.queries.map((q) => q.kind), ['items', 'items', 'photo', 'photo'])
     page = await box.restart() // the app is closed while the PC works
     pc.finish = true
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await flats(page, 2)
     await page.getByText('Navy Striped Tee', { exact: true }).nth(1).waitFor()
     assert.equal(new Set(pc.sent).size, 4, 'nothing is sent twice')
@@ -809,7 +810,7 @@ const checks = [
     })
     await page.reload()
     await page.getByText('Batik Shirt').waitFor()
-    await choose(page, 'My items', sample('fitting-room'))
+    await choose(page, 'Items', sample('fitting-room'))
     const notice = page.getByRole('button', { name: '1 photo shows several items' })
     await notice.waitFor({ timeout: 15000 })
     await page.locator('.pic em').getByText('5 items found').waitFor()
@@ -904,7 +905,7 @@ const checks = [
     // On a bed: no outfit. And the owner may say that it is one item after all.
     Object.assign(pc, { count: 6, found: BED })
     await page.goto(`${url}#/`)
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
     await button(page, 'Add 6 items').waitFor()
     assert.equal(await page.locator('.asfit').count(), 0)
@@ -963,7 +964,7 @@ const checks = [
     const pc = await standInPc(box)
     Object.assign(pc, { finish: true, count: 7, found: BAGS })
     const page = await paired(box)
-    await choose(page, 'My items', sample('accessories-table'))
+    await choose(page, 'Items', sample('accessories-table'))
     await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
     const names = () => page.locator('.founds b').allInnerTexts()
     const numbers = () => page.locator('.marked i').allInnerTexts()
@@ -1047,7 +1048,7 @@ const checks = [
     const tote = { worn: false, occasions: [], items: BAGS.items.filter((i) => /tote|camera|ray/.test(i.name)).map((i) => (i.on ? { ...i, on: 1 } : i)) }
     Object.assign(pc, { finish: true, count: 3, found: tote, hold: 'items' })
     const page = await paired(box)
-    await choose(page, 'My items', sample('accessories-table'))
+    await choose(page, 'Items', sample('accessories-table'))
     // Until then it says what it is really doing.
     await page.locator('.grid a').click()
     await page.getByText('Finding the items in this photo').waitFor({ timeout: 15000 })
@@ -1084,7 +1085,7 @@ const checks = [
     assert.equal(pc.queries.at(-1).kind, 'details')
     pc.found = { ...tote, items: [...tote.items, BAGS.items.at(-1)] }
     await page.goto(`${url}#/`)
-    await choose(page, 'My items', sample('clothes-rail'))
+    await choose(page, 'Items', sample('clothes-rail'))
     await page.getByRole('button', { name: '1 photo shows several items' }).click({ timeout: 15000 })
     await button(page, 'Add 1 item').waitFor() // the tote is there already
     assert.equal(await page.locator('.founds li').count(), 2)
@@ -1313,7 +1314,7 @@ const checks = [
     Object.assign(pc, { finish: true, count: 6, found: BED, hold: 'photo' })
     const page = await paired(box)
     const tile = page.locator('.grid .tile').first()
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await tile.getByText('Looking at photo').waitFor({ timeout: 15000 })
     await tile.getByText('New Photo').waitFor()
     await shot(page, 'new-tile')
@@ -1347,7 +1348,7 @@ const checks = [
     // Whoever stays on the page is led on: to the items, or to the item.
     await page.goto(`${url}#/`)
     pc.hold = 'photo'
-    await choose(page, 'My items', sample('fitting-room'))
+    await choose(page, 'Items', sample('fitting-room'))
     await tile.getByText('Looking at photo').waitFor({ timeout: 15000 })
     await tile.click()
     await head.waitFor()
@@ -1355,7 +1356,7 @@ const checks = [
     await page.getByRole('heading', { name: 'Items in This Photo' }).waitFor({ timeout: 20000 })
     await page.goto(`${url}#/`)
     Object.assign(pc, { hold: 'photo', count: 1 })
-    await choose(page, 'My items', sample('mirror-outfit'))
+    await choose(page, 'Items', sample('mirror-outfit'))
     await tile.getByText('Looking at photo').waitFor({ timeout: 15000 })
     await tile.click()
     await head.waitFor()
@@ -1368,7 +1369,7 @@ const checks = [
     Object.assign(pc, { finish: true, count: 6, found: BED })
     const page = await paired(box)
     pc.off = true
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.locator('.grid .tile').getByText('Waiting').waitFor({ timeout: 15000 })
     await page.locator('.grid .tile').click()
     await page.getByText('The app looks at it as soon as your Host PC is on.').waitFor()
@@ -1403,7 +1404,7 @@ const checks = [
     const pc = await standInPc(box)
     Object.assign(pc, { finish: true, count: 1, hold: 'photo', match: () => ({ items: ['grey trainers', 'blue bed clothes', 'brown loafers'].map((name, n) => ({ photos: [{ n: n + 1, view: 'front' }], sure: true, category: 'tops', name })) }) })
     const page = await paired(box)
-    await choose(page, 'My items', sample('accessories-table'), sample('clothes-on-bed'), sample('clothes-rail'))
+    await choose(page, 'Items', sample('accessories-table'), sample('clothes-on-bed'), sample('clothes-rail'))
     await button(page, 'Create 3 items').click({ timeout: 15000 })
     await page.goto(`${url}#/`)
     await page.locator('.grid .tile em').getByText('Filling in').nth(2).waitFor({ timeout: 15000 })
@@ -1421,7 +1422,7 @@ const checks = [
     const pc = await standInPc(box)
     Object.assign(pc, { finish: true, count: 5, found: SUIT, blind: true })
     const page = await paired(box)
-    await choose(page, 'My items', sample('fitting-room'))
+    await choose(page, 'Items', sample('fitting-room'))
     await flats(page, 1)
     assert.deepEqual(pc.queries, [{ kind: 'photo' }])
   }],
@@ -1433,7 +1434,7 @@ const checks = [
       },
     })
     const page = await withKey(box)
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.getByRole('button', { name: '1 photo shows several items' }).click()
     await button(page, 'Add 6 items').waitFor()
     for (const n of [1, 2, 3, 4]) await page.locator('.founds button').nth(n).click()
@@ -1623,7 +1624,7 @@ const checks = [
     await fill(page)
     await page.reload()
     await page.getByText('Batik Shirt').waitFor()
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     const row = page.locator('.notice-row').filter({ hasText: 'several items' })
     await row.waitFor({ timeout: 15000 })
     await shot(page, 'notices')
@@ -1634,12 +1635,12 @@ const checks = [
     await page.getByText('Batik Shirt').waitFor()
     await wait(500)
     assert.equal(await row.count(), 0, 'it stays away')
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await row.getByText('2 photos show several items').waitFor({ timeout: 15000 })
     // The PC goes away: said once for what is waiting, and again for what is added later.
     await button(row, 'Dismiss').click()
     pc.off = true
-    await choose(page, 'My items', sample('mirror-outfit'))
+    await choose(page, 'Items', sample('mirror-outfit'))
     const pause = page.locator('.notice-row').filter({ hasText: 'taking a break' })
     await pause.waitFor({ timeout: 15000 })
     await button(pause, 'Dismiss').click()
@@ -1647,7 +1648,7 @@ const checks = [
     await page.getByText('Batik Shirt').waitFor()
     await wait(2500)
     assert.equal(await pause.count(), 0)
-    await choose(page, 'My items', sample('fitting-room'))
+    await choose(page, 'Items', sample('fitting-room'))
     await pause.waitFor({ timeout: 15000 })
     // The reminder of a backup comes back after a week.
     await page.evaluate(async () => {
@@ -1860,7 +1861,7 @@ const checks = [
     await page.getByText('Batik Shirt').waitFor()
     const upload = page.locator('.upload')
     const upOf = async (...names) => {
-      await choose(page, 'My items', ...names.map(sample))
+      await choose(page, 'Items', ...names.map(sample))
       await button(page, `Create ${names.length * 2} items`).waitFor({ timeout: 20000 })
       await page.goto(`${url}#/`)
       await upload.first().waitFor()
@@ -1927,7 +1928,7 @@ const checks = [
     Object.assign(pc, { things: () => pair, worn: [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: 'A', sure: true, also: [] }], finish: true, views: [] })
     const all = async () => stored(page, 'garments', 'images', 'batches')
     const before = (await all())[1]
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.getByRole('button', { name: /1 photo to match/ }).click()
     await page.getByText('1 photo, 2 items').waitFor()
     const mine = page.getByRole('region', { name: 'You have these already' })
@@ -1960,7 +1961,7 @@ const checks = [
     await page.getByText('Batik Shirt').waitFor()
     Object.assign(pc, { things: () => BED, finish: true })
     const all = async () => stored(page, 'garments', 'images', 'batches')
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.getByRole('button', { name: '1 photo shows several items' }).click()
     await page.getByText('Tap what you want to add.').waitFor()
     assert.deepEqual([(await all())[1], (await all())[2].length, pc.kinds.filter((k) => k === 'items').length], [12, 0, 1], 'found once, and its parts are gone')
@@ -1968,17 +1969,17 @@ const checks = [
     // What is worn can become an outfit, so it is not even compared.
     const compared = pc.sheets?.length
     pc.things = () => SUIT
-    await choose(page, 'My items', sample('mirror-outfit'))
+    await choose(page, 'Items', sample('mirror-outfit'))
     await page.getByRole('button', { name: '2 photos show several items' }).waitFor()
     assert.equal(pc.sheets?.length, compared)
     // One thing, which is new
     pc.things = null
     pc.found = null
-    await choose(page, 'My items', sample('mirror-outfit'))
+    await choose(page, 'Items', sample('mirror-outfit'))
     await page.getByText('Navy Striped Tee').waitFor({ timeout: 20000 })
     // The PC is off: it is there at once, and waits for its details.
     pc.off = true
-    await choose(page, 'My items', sample('mirror-outfit'))
+    await choose(page, 'Items', sample('mirror-outfit'))
     await page.getByText('New Photo', { exact: true }).nth(2).waitFor()
     assert.equal((await all())[2].filter((b) => !b.again).length, 0)
   }],
@@ -1993,7 +1994,7 @@ const checks = [
     const found = { worn: false, occasions: [], items: [thing('Green Shirt', 'tops', 'shirt', 'green', [10, 4, 90, 50]), thing('Beige Trousers', 'bottoms', 'chinos', 'beige', [20, 55, 50, 96]), thing('Brown Belt', 'accessories', 'belt', 'brown', [60, 60, 90, 90])] }
     Object.assign(pc, { things: () => found, finish: true })
     const all = async () => stored(page, 'garments', 'images', 'batches')
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.getByRole('button', { name: '1 photo shows several items' }).click()
     const again = button(page, 'Compare with wardrobe again')
     await again.waitFor()
@@ -2043,9 +2044,9 @@ const checks = [
     Object.assign(pc, { things: () => pair, finish: true, hold: 'photo' })
     const several = page.getByRole('button', { name: /show(s)? several items/ })
     // The front of both, and then the back of both, before anything was added
-    await choose(page, 'My items', sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('clothes-on-bed'))
     await page.getByRole('button', { name: '1 photo shows several items' }).waitFor({ timeout: 20000 })
-    await choose(page, 'My items', sample('accessories-table'))
+    await choose(page, 'Items', sample('accessories-table'))
     await page.getByRole('button', { name: '2 photos show several items' }).waitFor({ timeout: 20000 })
     assert.equal(pc.sheets.length, 2)
     const waiting = async () => (await stored(page, 'garments'))[0].filter((g) => g.found && !g.deleted).sort((a, b) => a.created - b.created).map((g) => g.id)
@@ -2069,7 +2070,7 @@ const checks = [
 
     // A photo that is open stays as it is until the owner leaves it.
     pc.worn = null
-    await choose(page, 'My items', sample('fitting-room'))
+    await choose(page, 'Items', sample('fitting-room'))
     await several.click({ timeout: 20000 })
     await page.getByText('Tap what you want to add.').waitFor()
     const asked = pc.sheets.length
@@ -2102,7 +2103,7 @@ const checks = [
     const it = (ns, name, category) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category, colour: 'green', name })
     pc.match = () => ({ items: [it([[1, 'front'], [2, 'back']], 'green shirt', 'tops'), it([[3, 'front']], 'brown loafers', 'shoes')] })
     Object.assign(pc, { finish: true, hold: 'worn', worn: [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: 'A', sure: false, also: [] }] })
-    await choose(page, 'My items', sample('mirror-outfit'), sample('clothes-rail'), sample('clothes-on-bed'))
+    await choose(page, 'Items', sample('mirror-outfit'), sample('clothes-rail'), sample('clothes-on-bed'))
     await page.getByText('Comparing 2 items with your wardrobe').waitFor()
     pc.hold = null
     await page.getByText('3 photos, 2 items').waitFor()
@@ -2156,12 +2157,12 @@ const checks = [
   ['AI by PC: finds the photos of the same item, lets the owner check, and makes one item of each', async (box) => {
     const pc = await standInPc(box)
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await connect(page)
     await page.goto(`${url}#/`)
     const several = async (n) => {
       const first = await button(page, 'Add photos').count()
-      const chooser = first ? (await Promise.all([page.waitForEvent('filechooser'), button(page, 'Add photos').click()]))[0] : await gallery(page, 'My items')
+      const chooser = first ? (await Promise.all([page.waitForEvent('filechooser'), button(page, 'Add photos').click()]))[0] : await gallery(page, 'Items')
       await chooser.setFiles(Array.from({ length: n }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: png })))
     }
     const stored = () => page.evaluate(async () => {
@@ -2275,7 +2276,7 @@ const checks = [
   ['AI by PC: fills in what was added before there was a PC, once, unless the owner began', async (box) => {
     const pc = await standInPc(box)
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await add(page, 2)
     await page.getByText('What is this?').waitFor()
     await button(page, 'Bottoms').click()
@@ -2382,7 +2383,7 @@ const checks = [
     const pc = await standInPc(box)
     pc.finish = true
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await add(page)
     for (const b of ['Bottoms', 'Jeans', 'Grey', 'Work', 'Done']) await button(page, b).click()
     await connect(page)
@@ -2428,7 +2429,7 @@ const checks = [
   ['AI: suggests a name for an item that was filled in by hand', async (box) => {
     await standIn(box)
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await add(page)
     await page.getByText('What is this?').waitFor()
     for (const b of ['Bottoms', 'Grey', 'Work', 'Light', 'Done']) await button(page, b).click()
@@ -2465,7 +2466,7 @@ const checks = [
       await new Promise((r) => (t.oncomplete = r))
       db.close()
     }, [...png])
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByRole('link', { name: 'My old coat' }).click() // it was archived, and is back in sight
     await page.locator('.gallery-shot img').waitFor()
     await button(page, 'Edit').click()
@@ -2506,7 +2507,7 @@ const checks = [
       await new Promise((r) => (t.oncomplete = r))
       db.close()
     }, [...png])
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.locator('.grid a').first().waitFor()
     assert.deepEqual((await page.locator('.name').allTextContents()).sort(), ['Beige Tailored Blazer', "Men's V-Neck NASA T-Shirt", 'Navy Top', 'my lucky shirt'])
   }],

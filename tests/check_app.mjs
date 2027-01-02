@@ -46,6 +46,18 @@ page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED/.test(m.text()) && errors.push(m.text()))
 page.on('dialog', (d) => (errors.push(`The browser asked: ${d.message()}`), d.accept()))
 
+/** One of the three lists of the wardrobe */
+const list = (page, name) => page.locator('.switch').getByRole('button', { name }).click()
+/** On the Today page: what it is for and the weather */
+const dressFor = async (page, ...choices) => {
+  await page.goto(`${site}/test/#/today`)
+  await page.getByRole('button', { name: /^(What is it for\?.*|Choose|Dress for something else)$/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'What is it for?' })
+  for (const c of choices) await sheet.getByRole('button', { name: c, exact: true }).click()
+  await sheet.getByRole('button', { name: 'Show outfits' }).click()
+  await sheet.waitFor({ state: 'detached' })
+  await page.locator('.today-look .board').waitFor()
+}
 const shot = async (name) => process.env.SHOTS && page.waitForTimeout(150).then(() => page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }))
 const step = async (name, work) => {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return
@@ -558,7 +570,7 @@ try {
 
   await step('switches between day, night and automatic, and remembers it', async () => {
     const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    const [day, night] = ['rgb(255, 255, 255)', 'rgb(17, 21, 28)']
+    const [day, night] = ['rgb(255, 255, 255)', 'rgb(23, 13, 28)']
     await page.goto(`${site}/test/#/settings`)
     assert.equal(await ground(), day)
     await button('Night').click()
@@ -579,6 +591,8 @@ try {
   await step('works with no connection: opens, adds, edits', async () => {
     await context.setOffline(true)
     await page.goto(`${site}/test/`)
+    await page.locator('.nav [aria-current]').getByText('Today').waitFor() // the app opens with what to wear
+    await page.locator('.nav').getByRole('button', { name: 'Wardrobe' }).click()
     await page.getByText('3 items').waitFor()
     await button('Add items').click()
     await choose(page.getByRole('dialog', { name: 'Add items' }).getByRole('button', { name: 'Choose from gallery' }), await picture('coat.png', '#444', '#ddd'))
@@ -766,11 +780,12 @@ try {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
     await page.locator('.mine .card-love.on').click()
     await page.locator('.mine .card-love:not(.on)').waitFor()
-    await button('Shuffle').click()
+    await button('Another').click()
     await button('Save').waitFor() // what is saved does not come back as an idea
 
-    await nav('Outfits').click()
-    await page.getByText('An idea for today').waitFor()
+    await nav('Wardrobe').click()
+    await list(page, 'Outfits')
+    await page.locator('.outfit-card').waitFor()
     assert.equal(await page.locator('.outfit-card').count(), 1)
     const saved = await page.locator('.outfit-card b').innerText()
     await button(`Favourite: ${saved}`).click()
@@ -782,40 +797,51 @@ try {
     const find = page.getByRole('searchbox')
     await find.fill(`beige chinos ${saved.split(' ')[0]}`)
     await page.getByText('1 outfit', { exact: true }).waitFor()
-    assert.equal(await page.getByText('An idea for today').count(), 0)
     await find.fill('gloves')
     await page.getByText('No outfit matches “gloves”.').waitFor()
     await page.locator('.none').getByRole('button', { name: 'Clear search' }).click()
-    await page.getByText('An idea for today').waitFor()
+    await page.locator('.outfit-card').waitFor()
 
-    // Dress me for: straight to outfits, then another event and weather
-    await page.locator('.dress-for').getByRole('button', { name: 'Interview' }).click()
-    await page.getByRole('heading', { name: 'For an interview' }).waitFor()
-    await page.locator('.looks .board').first().waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Ask the AI' }).count(), 0, 'no AI, so it is not offered')
-    await button('Change').click()
+    // Today: an idea at once, then another occasion and weather
+    await nav('Today').click()
+    const look = page.locator('.today-look .board')
+    const why = page.locator('.today-head')
+    await look.waitFor()
+    await button('What is it for? Now: Everyday, warm').click()
     await page.getByText('With AI you can also describe').waitFor()
-    await button('Family').click()
-    await button('Cold').click()
-    await button('Rain').click()
-    await button('Show outfits').click()
-    await page.getByRole('heading', { name: 'For a family day' }).waitFor()
-    await page.getByText('Cold, rain').waitFor()
-    const looks = page.locator('.looks .board')
-    await looks.first().waitFor()
-    for (const names of await looks.evaluateAll((all) => all.map((b) => [...b.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label')).join()))) assert(/Blazer/.test(names), `a jacket for the cold: ${names}`)
-    await page.locator('.looks .why').first().getByText(/umbrella/).waitFor()
-    await looks.first().getByRole('button', { name: /^Swap .*(Shirt|Polo)/ }).click()
-    await page.locator('.looks .why').first().getByText(/keeps the cold out/).waitFor()
-    await button('Back').click()
-    await page.getByText('An idea for today').waitFor()
+    assert.equal(await button('Ask the AI').count(), 0, 'no AI, so it is not offered')
+    await page.keyboard.press('Escape')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+    await dressFor(page, 'Interview')
+    await button('What is it for? Now: Interview, warm').waitFor()
+    await dressFor(page, 'Family', 'Cold', 'It may rain')
+    await button('What is it for? Now: Family, cold, rain').waitFor()
+    await why.getByText(/keeps the cold out/).waitFor()
+    await why.getByText(/umbrella/).waitFor()
+    const pieces = () => look.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
+    for (let i = 0; i < 3; i++) {
+      assert((await pieces()).some((n) => /Blazer/.test(n)), `a jacket for the cold: ${await pieces()}`)
+      await button('Another').click()
+      await page.waitForTimeout(100)
+    }
+    // A tap on a piece offers others in its place, and only that piece changes.
+    const old = await pieces()
+    const shirt = old.find((n) => /Shirt|Polo/.test(n))
+    await look.getByRole('button', { name: shirt }).click()
+    const instead = page.getByRole('dialog')
+    await instead.getByText('What goes best with the rest comes first').waitFor()
+    await instead.locator('.take button').first().click()
+    await instead.waitFor({ state: 'detached' })
+    const changed = await pieces()
+    assert(!changed.includes(shirt) && changed.length === old.length, `${old} to ${changed}`)
+    assert.deepEqual(changed.filter((n) => !/Shirt|Polo/.test(n)), old.filter((n) => n !== shirt))
+    // A new start is an ordinary day again. The weather stays as it was.
     await page.reload()
-    await page.goto(`${site}/test/#/dress`)
-    await page.locator('.events [aria-pressed=true]').getByText('Family').waitFor()
-    assert.equal(await button('Cold').getAttribute('aria-pressed'), 'true', 'remembers the last choice')
+    await button('What is it for? Now: Everyday, cold, rain').waitFor()
     await page.goto(`${site}/test/#/outfits`)
-    await page.getByText('An idea for today').waitFor()
+    await page.locator('.outfit-card').waitFor()
 
+    await page.setViewportSize({ width: 390, height: 420 })
     await page.evaluate(() => scrollTo(0, 300))
     await page.waitForTimeout(100)
     const was = await page.evaluate(() => scrollY)
@@ -826,6 +852,7 @@ try {
     await button('Back').click()
     await page.locator('.outfit-card').waitFor()
     await page.waitForFunction((y) => Math.abs(scrollY - y) < 3, was)
+    await page.setViewportSize({ width: 390, height: 844 })
 
     // Make one: lock the shoes, let chance do the rest, and save it under a name
     await button('Create outfit').click()
@@ -1034,8 +1061,10 @@ try {
 
     // Outfits
     const parts = () => page.locator('.parts li').count()
+    await page.goto(`${site}/test/#/today`)
+    await button('Save').click()
+    await button('Saved').waitFor()
     await page.goto(`${site}/test/#/outfits`)
-    await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('.outfit-card > button').first().click()
     await page.locator('.parts').waitFor()
     const n = await parts()
@@ -1102,9 +1131,9 @@ try {
     await page.goto(`${site}/test/#/settings`)
     await page.getByRole('button', { name: 'Add sample items' }).click()
     await page.getByRole('button', { name: /^Remove sample items/ }).waitFor({ timeout: 20_000 })
-    const board = page.locator('.idea .board')
+    const board = page.locator('.today-look .board')
     const nav = (name) => page.locator('.nav').getByRole('button', { name }).click()
-    const read = () => [...(document.querySelector('.idea .board')?.querySelectorAll('[aria-label]') ?? [])].map((x) => x.getAttribute('aria-label')).sort().join()
+    const read = () => [...(document.querySelector('.today-look .board')?.querySelectorAll('[aria-label]') ?? [])].map((x) => x.getAttribute('aria-label')).sort().join()
     const idea = () => page.evaluate(read)
     /** Puts the app in the background for so many minutes */
     const away = async (minutes) => {
@@ -1122,13 +1151,13 @@ try {
       await page.reload()
       await board.waitFor()
     }
-    await page.goto(`${site}/test/#/outfits`)
+    await page.goto(`${site}/test/#/today`)
     await board.waitFor()
     const seen = [await idea()]
     // Around in the app, and a short while away: it stays
     await nav('Wardrobe')
     await page.locator('.grid').waitFor()
-    await nav('Outfits')
+    await nav('Today')
     await board.waitFor()
     assert.equal(await idea(), seen[0])
     await away(20) // past 8 o'clock, when the day begins elsewhere
@@ -1139,7 +1168,7 @@ try {
     assert.notEqual(seen[1], seen[0])
     await nav('Wardrobe')
     await page.locator('.grid').waitFor()
-    await nav('Outfits')
+    await nav('Today')
     await board.waitFor()
     assert.equal(await idea(), seen[1], 'also the one after it')
     // An hour away, opening again, and midnight: another one, and none that was there before
@@ -1187,9 +1216,9 @@ try {
     // An item in the wardrobe, then another tab: back does not return to it.
     await page.locator('.grid a').first().click()
     await page.locator('.about h1').waitFor()
-    await nav('Outfits')
-    await title('Outfits')
-    await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
+    await nav('Today')
+    await button('Save').click()
+    await button('Saved').waitFor()
     await nav('Diary')
     await title('Diary')
     await page.locator('.picks button').first().click()
@@ -1230,10 +1259,13 @@ try {
     await button('Back').click()
     await title('Diary')
     await nav('Wardrobe')
-    await page.getByRole('button', { name: 'Wishlist' }).click()
-    await page.getByRole('button', { name: 'Wishlist', pressed: true }).waitFor()
+    // However often the lists are switched, one step back leads to the items.
+    for (const name of ['Outfits', 'Wishlist', 'Outfits', 'Wishlist']) {
+      await list(page, name)
+      await page.getByRole('button', { name, pressed: true }).waitFor()
+    }
     await back()
-    await page.getByRole('button', { name: /^My items/, pressed: true }).waitFor()
+    await page.getByRole('button', { name: /^Items/, pressed: true }).waitFor()
     assert.equal(await hint.count(), 0)
     // The way is still known after the page was loaded again.
     await nav('Diary')
@@ -1691,15 +1723,21 @@ try {
     assert.equal(await page.locator('.cal .day').count(), 7)
 
     // An idea that is worn, from another page
-    await nav('Outfits')
+    await nav('Today')
     // Not one with a polo or chinos, which are searched for below
-    await page.locator('.idea').getByRole('button', { name: /^Swap / }).first().waitFor()
-    while (await page.locator('.idea').getByRole('button', { name: /^Swap .*(Polo|Chinos)/ }).count()) await page.locator('.idea').getByRole('button', { name: 'Another' }).click()
-    await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
-    await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click()
-    await page.locator('.idea').getByRole('button', { name: 'Wearing' }).waitFor()
-    await page.locator('.idea').getByRole('button', { name: 'Wearing' }).click()
-    await page.locator('.idea').getByRole('button', { name: 'Wear this' }).click() // the tap before took it back
+    const today = page.locator('.today-look')
+    await today.getByRole('button', { name: /^Swap / }).first().waitFor()
+    while (await today.getByRole('button', { name: /^Swap .*(Polo|Chinos)/ }).count()) await (await button('Another').click(), page.waitForTimeout(60))
+    await button('Save').click()
+    await button('Saved').waitFor()
+    await button('Wear this').click()
+    await page.getByRole('heading', { name: 'Looking good today' }).waitFor()
+    await button('Wearing this').waitFor()
+    await button('Undo').click()
+    await button('Wear this').click() // taken back, and again
+    await button('Wearing this').waitFor()
+    await nav('Wardrobe')
+    await list(page, 'Outfits')
     const name = await page.locator('.outfit-card b').first().innerText()
     await nav('Diary')
     await page.locator('.that').getByRole('heading', { name: 'Today' }).waitFor() // opens on today again
@@ -1773,9 +1811,11 @@ try {
     await nav('Diary')
 
     // A past day starts with the outfit worn most, though another one is newer. Close to a day with it, it comes last.
-    await nav('Outfits')
-    await page.locator('.idea').getByRole('button', { name: 'Another' }).click()
-    await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
+    await dressFor(page, 'Dinner')
+    await button('Save').click()
+    await button('Saved').waitFor()
+    await nav('Wardrobe')
+    await list(page, 'Outfits')
     await page.locator('.outfit-card').nth(1).waitFor()
     await nav('Diary')
     const first = () => page.locator('.picks b').first().innerText()
@@ -1801,7 +1841,8 @@ try {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/diary.png` })
 
     // On the page of an item and of the outfit
-    await nav('Outfits')
+    await nav('Wardrobe')
+    await list(page, 'Outfits')
     await page.locator('.outfit-card > button').filter({ hasText: name }).click()
     await page.getByText('Worn twice, last today').waitFor()
     await page.locator('.parts button').first().click()
@@ -1934,10 +1975,9 @@ try {
     await page.goto(`${site}/test/#/settings`)
     await button('Add sample items').click()
     await page.getByRole('button', { name: /^Remove sample items/ }).waitFor({ timeout: 20_000 })
-    // From Dress me for, an outfit is marked for that event alone
+    // Made for an event, an outfit is marked for that alone
     for (const e of ['Party', 'Wedding']) {
-      await page.goto(`${site}/test/#/outfits`)
-      await page.locator('.dress-for').getByRole('button', { name: e }).click()
+      await dressFor(page, e)
       await button('Save').click()
       await button('Saved').waitFor()
     }
@@ -2020,11 +2060,11 @@ try {
     await page.getByRole('button', { name: /^Remove sample items/ }).waitFor({ timeout: 20_000 })
     await button('Off').click()
     await page.getByText('no longer shows outfit ideas by itself').waitFor()
-    await page.goto(`${site}/test/#/outfits`)
+    await page.goto(`${site}/test/#/today`)
     await page.reload()
-    await page.locator('.dress-for').waitFor()
-    await button('Create outfit').waitFor()
-    assert.equal(await page.getByText('An idea for today').count(), 0)
+    await page.getByRole('heading', { name: 'What are you dressing for?' }).waitFor()
+    assert.equal(await page.locator('.today .board').count(), 0)
+    await page.goto(`${site}/test/#/outfits`)
     await button('Create outfit').click()
     await page.getByText('Add a category to start.').waitFor()
     await page.goto(`${site}/test/#/garment/sample-03-03`)
@@ -2036,13 +2076,11 @@ try {
     await button('Back').click()
     await page.locator('.about h1').waitFor()
     assert.equal(await page.getByText('Wear it with').count(), 0)
-    await page.goto(`${site}/test/#/outfits`)
-    await page.locator('.dress-for').getByRole('button', { name: 'Dinner' }).click()
-    await page.locator('.looks .board').first().waitFor()
+    await dressFor(page, 'Dinner')
     await page.goto(`${site}/test/#/settings`)
     await button('On').click()
-    await page.goto(`${site}/test/#/outfits`)
-    await page.locator('.idea .board').waitFor()
+    await page.goto(`${site}/test/#/today`)
+    await page.locator('.today-look .board').waitFor()
     await other.close()
   })
 
@@ -2116,15 +2154,16 @@ try {
     assert(garments.length > byId.size)
     const wrong = (names) => names.filter((n) => [...byId.values()].some((g) => g.name === n && (g.colours.includes('navy') || ['shorts', 'jeans', 'coat', 'gilet', 'sweater', 'hoodie'].includes(g.type))))
     const board = async (scope) => (await page.locator(`${scope} .board`).first().locator('button.spot').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).map((n) => n.replace('Swap ', ''))
-    await page.goto(`${site}/test/#/outfits`)
+    await page.goto(`${site}/test/#/today`)
     for (let i = 0; i < 8; i++) {
-      await page.locator('.idea .board').waitFor()
-      const now = await board('.idea')
+      await page.locator('.today-look .board').waitFor()
+      const now = await board('.today-look')
       assert(now.length > 1)
       assert.deepEqual(wrong(now), [], now.join(', '))
       await button('Another').click()
     }
     // What suits comes first, but everything can still be chosen.
+    await page.goto(`${site}/test/#/outfits`)
     await button('Create outfit').click()
     await page.locator('.mix').first().waitFor()
     for (let i = 0; i < 3; i++) await button('Surprise me').click()
@@ -2141,10 +2180,7 @@ try {
     await page.goto(`${site}/test/#/garment/${shorts.id}`)
     await page.locator('.with .board').first().waitFor()
     // --- what was asked for comes before the climate
-    await page.goto(`${site}/test/#/dress`)
-    await button('Dinner').click()
-    await button('Cold').click()
-    await button('Show outfits').click()
+    await dressFor(page, 'Dinner', 'Cold')
     await page.getByText('keeps the cold out').first().waitFor()
     // --- and when nothing is left, it says why
     await page.goto(`${site}/test/#/profile`)
@@ -2154,7 +2190,7 @@ try {
     await page.locator('.folds > div > button').nth(2).click()
     await page.locator('.folds .chips').getByRole('button', { name: 'Dress', exact: true }).click()
     await page.locator('.folds .chips').getByRole('button', { name: 'Jumpsuit', exact: true }).click()
-    await page.goto(`${site}/test/#/outfits`)
+    await page.goto(`${site}/test/#/today`)
     await page.getByText('Your profile leaves out all your bottoms.').first().waitFor()
     await picture('profile-5')
     await page.setViewportSize({ width: 1100, height: 800 })
@@ -2175,7 +2211,7 @@ try {
       const db = await new Promise((r) => (indexedDB.open('digital-wardrobe-test').onsuccess = (e) => r(e.target.result)))
       return new Promise((r) => (db.transaction(store).objectStore(store).getAll().onsuccess = (e) => r(e.target.result)))
     }, store)
-    const halves = async () => (await page.waitForTimeout(250), (await page.locator('.halves').innerText()).replace(/\s+/g, ' '))
+    const halves = async () => (await page.waitForTimeout(250), (await page.locator('.switch').innerText()).replace(/\s+/g, ' '))
     const photo = await picture('pink.png', '#eca3b8', '#b9a88f')
     const gallery = async (trigger) => {
       await trigger
@@ -2192,9 +2228,9 @@ try {
     await button('Add sample items').click()
     await button('Remove sample items (204)').waitFor({ timeout: 20_000 })
     await page.goto(`${site}/test/#/`)
-    assert.equal(await halves(), 'My items 204 Wishlist')
+    assert.equal(await halves(), 'Items 204 Outfits Wishlist')
     // --- each page adds what it holds, after one choice. The bar has the four tabs and nothing else.
-    assert.deepEqual((await page.locator('.nav button').allInnerTexts()).map((t) => t.trim()), ['Wardrobe', 'Outfits', 'Diary', 'Trips'])
+    assert.deepEqual((await page.locator('.nav button').allInnerTexts()).map((t) => t.trim()), ['Today', 'Wardrobe', 'Diary', 'Trips'])
     const menu = page.locator('dialog.menu')
     await snap('add-items')
     await button('Add items').click()
@@ -2216,15 +2252,15 @@ try {
     // In the same place on both halves, so nothing jumps
     const top = async (label) => Math.round((await button(label).boundingBox()).y)
     const there = await top('Add to Wishlist')
-    await page.locator('.halves').getByRole('button', { name: /My items/ }).click()
+    await page.locator('.switch').getByRole('button', { name: /^Items/ }).click()
     await button('Add items').waitFor()
     assert.equal(await top('Add items'), there)
-    await page.locator('.halves').getByRole('button', { name: /Wishlist/ }).click()
+    await page.locator('.switch').getByRole('button', { name: /Wishlist/ }).click()
     await button('Add to Wishlist').waitFor()
     await snap('add-wish')
     await gallery(button('Add to Wishlist').click())
     await page.locator('.wishes').getByText('Details are missing').waitFor()
-    assert.equal(await halves(), 'My items 204 Wishlist 1')
+    assert.equal(await halves(), 'Items 204 Outfits Wishlist 1')
     await page.locator('.wishes button').click()
     await page.getByText('has to know at least its category and colour').waitFor()
     assert.equal(await page.locator('.verdict').count(), 0)
@@ -2247,9 +2283,9 @@ try {
     // Left alone, it stays on the list. It is nowhere among the items.
     await button('Back').click()
     await page.locator('.wishes').getByRole('button', { name: /^Navy T-shirt 1 similar in your wardrobe Maybe not$/i }).waitFor()
-    await page.locator('.halves').getByRole('button', { name: /My items/ }).click()
+    await page.locator('.switch').getByRole('button', { name: /^Items/ }).click()
     await page.locator('.tabs').waitFor()
-    assert.equal(await halves(), 'My items 204 Wishlist 1')
+    assert.equal(await halves(), 'Items 204 Outfits Wishlist 1')
     // --- not for me, after a question
     await page.goto(`${site}/test/#/wishlist`)
     for (const answer of ['Cancel', 'Delete']) {
@@ -2301,7 +2337,7 @@ try {
     await page.getByText('broken.jpg: This picture could not be read').waitFor()
     await button('OK').click()
     await page.waitForFunction(() => [...document.querySelectorAll('.wishes img')].filter((i) => i.naturalWidth).length === 5)
-    assert.equal(await halves(), 'My items 204 Wishlist 5')
+    assert.equal(await halves(), 'Items 204 Outfits Wishlist 5')
     assert.equal(await page.getByText(/To decide|Wear these again/).count(), 0)
     await snap('buy-several')
     for (let left = 4; left > 1; left--) {
@@ -2311,7 +2347,7 @@ try {
       await page.waitForFunction((n) => document.querySelectorAll('.wishes li').length === n, left)
     }
     // --- it is not among what there is: not in the search, the outfits, the duplicates or the diary
-    await page.locator('.halves').getByRole('button', { name: /My items/ }).click()
+    await page.locator('.switch').getByRole('button', { name: /^Items/ }).click()
     await page.getByRole('searchbox').fill('pink polo')
     await page.getByText('Nothing matches').waitFor()
     await page.goto(`${site}/test/#/settings`)
@@ -2324,7 +2360,7 @@ try {
     await page.locator('.with .board').first().waitFor()
     await button('Back').click()
     await page.locator('.wishes li').waitFor()
-    assert.equal(await halves(), 'My items 205 Wishlist 1')
+    assert.equal(await halves(), 'Items 205 Outfits Wishlist 1')
     // --- and an item that was not bought after all, with a word about the outfit it is in
     const polo = (await stored()).find((g) => g.colours?.[0] === 'pink' && g.type === 'polo' && !g.id.startsWith('sample'))
     await page.goto(`${site}/test/#/garment/${polo.id}`)
@@ -2337,7 +2373,7 @@ try {
     await page.getByText('A good addition').waitFor()
     await button('Back').click()
     await page.locator('.wishes li').nth(1).waitFor()
-    assert.equal(await halves(), 'My items 204 Wishlist 2')
+    assert.equal(await halves(), 'Items 204 Outfits Wishlist 2')
     const [outfit] = await stored('outfits')
     await page.goto(`${site}/test/#/outfit/${outfit.id}`)
     await page.getByText('1 item is no longer in your wardrobe.').waitFor()
@@ -2347,7 +2383,7 @@ try {
     await button('Not for me').click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await page.locator('.wishes li').waitFor()
-    assert.equal(await halves(), 'My items 204 Wishlist 1')
+    assert.equal(await halves(), 'Items 204 Outfits Wishlist 1')
     // --- with few items there are basics that would help
     await page.goto(`${site}/test/#/settings`)
     await button('Remove sample items (204)').click()

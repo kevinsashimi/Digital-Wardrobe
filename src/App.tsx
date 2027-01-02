@@ -16,11 +16,13 @@ import { watchWorn } from './wornphoto'
 import { Nav } from './Nav'
 import { DiaryScreen } from './Diary'
 import { CheckScreen } from './Check'
-import { emptyBin } from './db'
+import { best } from './Board'
+import { prepareCuts, tidyCuts } from './cuts'
+import { db, emptyBin } from './db'
 import { RecentlyDeletedScreen } from './RecentlyDeleted'
 import { WishlistScreen } from './Wishlist'
 import { ChooseScreen } from './Finding'
-import { DressScreen } from './Dress'
+import { TodayScreen } from './Today'
 import { CreateScreen, OutfitScreen, OutfitsScreen } from './Outfits'
 import { SharedScreen } from './Shared'
 import { PairScreen } from './Pair'
@@ -31,7 +33,6 @@ import { LookScreen, PlanScreen, TripScreen, TripsScreen } from './Trips'
 import { openStore, useStore } from './store'
 import { tidyUnsaved } from './unsaved'
 import { Catch, Trouble, Waiting } from './Trouble'
-import { useWide } from './ui'
 import { fetchNewest } from './update'
 import { DayWindow } from './Wearing'
 
@@ -46,7 +47,12 @@ export function App() {
   useEffect(() => (opened ? watchMatching() : undefined), [opened])
   useEffect(() => (opened ? watchWorn() : undefined), [opened])
   useEffect(() => {
-    if (opened) emptyBin().catch(() => {}) // tried again the next time
+    // Tried again the next time if it fails
+    if (opened)
+      emptyBin()
+        .then(tidyCuts)
+        .then(async () => prepareCuts(await db.garments.toArray(), best))
+        .catch(() => {})
   }, [opened])
   return (
     <>
@@ -73,8 +79,7 @@ function Screen() {
   const selecting = first === 'select'
   const screen = selecting ? { wishes: 'wishlist', outfits: 'outfits', bin: 'deleted' }[second ?? ''] : first
   const id = selecting ? undefined : second
-  const wide = useWide()
-  const main = !selecting && (!screen || ['wishlist', 'outfits', 'outfit', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'dress' && (wide || id === 'show')) || (screen === 'trip' && id !== 'new' && view !== 'edit'))
+  const main = !selecting && (!screen || ['today', 'wishlist', 'outfits', 'outfit', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'trip' && id !== 'new' && view !== 'edit'))
   return (
     <>
       {main && <Nav on={currentTab()} />}
@@ -100,8 +105,8 @@ function Screen() {
         <DayEditScreen key={id} id={id} see={view} />
       ) : screen === 'diary' ? (
         <DiaryScreen opened={id === 'day'} see={id === 'see' ? view : view === 'see' ? more : undefined} />
-      ) : screen === 'dress' ? (
-        <DressScreen part={id} />
+      ) : screen === 'today' ? (
+        <TodayScreen />
       ) : screen === 'trips' ? (
         <TripsScreen />
       ) : screen === 'trip' && id === 'new' ? (

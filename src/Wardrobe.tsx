@@ -9,10 +9,9 @@ import {
 import { useAdded } from './found'
 import { go } from './router'
 import { hasAi, useDevice } from './device'
-import { SettingsButton } from './Outfits'
 import { usePcProblem } from './queue'
 import { AddPhotos } from './AddButton'
-import { Bar, canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
+import { canTakePhotos, Chips, Find, Heart, Photo, PickPhotos, Swatch, progressOf, toggle, useOnline } from './ui'
 import { Waiting } from './Trouble'
 import { isApple, isInstalled, useInstall } from './install'
 import { removeUpload } from './Match'
@@ -24,7 +23,7 @@ import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, typ
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 import { useHistory } from './Wearing'
-import { Halves } from './Wishlist'
+import { ListsBar } from './Lists'
 import { addedAt, notWornLately, type History } from './worn'
 
 interface View {
@@ -176,13 +175,10 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
       {selecting ? (
         <SelectBar s={s} shown={shown.map((g) => g.id)} />
       ) : (
-        <Bar title="Wardrobe">
-          <SettingsButton />
-        </Bar>
+        <ListsBar on="items" counts={{ items: all.length, wishlist: wishes?.length }} />
       )}
       {!all.length ? (
         <main className="empty">
-          <Halves on="items" items={0} all={wishes} />
           <Rail />
           <DeletedNote from="items" />
           {waiting}
@@ -196,7 +192,6 @@ export function WardrobeScreen({ selecting }: { selecting: boolean }) {
         <main className="wardrobe">
           {!selecting && (
             <>
-              <Halves on="items" items={all.length} all={wishes} />
               <AddPhotos label="Add items" busy={progress} onPick={addPhotos} />
             </>
           )}

@@ -21,7 +21,8 @@
     "check:helper": "python3 tests/check_helper.py"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/bodoni-moda": "^6.0.2",
+    "@fontsource-variable/hanken-grotesk": "^6.0.2",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",

@@ -232,8 +232,14 @@ export const Swatch = ({ colour }: { colour: Colour }) => (
 export const toggle = <T,>(list: readonly T[], item: T): T[] =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
 
-export function Bar({ title, onBack, children }: { title: string; onBack?: () => void; children?: ReactNode }) {
+/** Says that this is the version for trying things out, and what it pretends */
+export function TestBadge() {
   const pretend = usePretend()
+  if (__CHANNEL__ !== 'test') return null
+  return <span className={pretend === 'none' ? 'test' : 'test pretend'}>{{ none: 'Test', pc: 'Host PC offline', net: 'No internet' }[pretend]}</span>
+}
+
+export function Bar({ title, onBack, children }: { title: string; onBack?: () => void; children?: ReactNode }) {
   return (
     <header className="bar">
       {onBack && (
@@ -244,7 +250,7 @@ export function Bar({ title, onBack, children }: { title: string; onBack?: () =>
         </button>
       )}
       <h1>{title}</h1>
-      {__CHANNEL__ === 'test' && <span className={pretend === 'none' ? 'test' : 'test pretend'}>{{ none: 'Test', pc: 'Host PC offline', net: 'No internet' }[pretend]}</span>}
+      <TestBadge />
       <span className="space" />
       {children}
     </header>

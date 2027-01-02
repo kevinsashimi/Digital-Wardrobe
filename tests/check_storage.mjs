@@ -28,13 +28,13 @@ await Promise.all([
   check('recovers by itself when storage fails to open once', async (box) => {
     const page = await box.page()
     await page.addInitScript(spoil, { times: 1 })
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText(empty).waitFor()
   }),
   check('says why when storage will not open, and Try again works', async (box) => {
     const page = await box.page()
     await page.addInitScript(spoil, { times: 6 }) // the library tries four times, then once for each of the app's two retries
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText(trouble).waitFor()
     await page.getByText('Internal error opening backing store').waitFor()
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/trouble.png` })
@@ -44,13 +44,13 @@ await Promise.all([
   check('recovers when storage never answers', async (box) => {
     const page = await box.page()
     await page.addInitScript(spoil, { times: 1, silent: true })
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText('Opening your wardrobe').waitFor()
     await page.getByText(empty).waitFor()
   }),
   check('recovers when the browser closes storage while the app is open', async (box) => {
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText(empty).waitFor()
     const cdp = await box.context.newCDPSession(page)
     await cdp.send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'indexeddb' })
@@ -59,7 +59,7 @@ await Promise.all([
   }),
   check('keeps the photo when storage closes while the camera is open', async (box) => {
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText(empty).waitFor()
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Take photo' }).click()])
     const cdp = await box.context.newCDPSession(page)
@@ -70,16 +70,16 @@ await Promise.all([
   }),
   check('keeps clothes on disk after the browser restarts', async (box) => {
     let page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await add(page)
     await page.getByText('What is this?').waitFor()
     page = await box.restart()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.getByText('1 new item to finish').waitFor()
   }),
   check('comes back after leaving for another page', async (box) => {
     const page = await box.page()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await add(page)
     await page.getByRole('button', { name: 'Tops' }).click()
     await page.getByRole('button', { name: 'Done' }).click()

@@ -8,30 +8,15 @@ import { liveGarments, liveWishes } from './db'
 import { useAtWork } from './ItemWork'
 import { useProfile } from './mine'
 import { cover, isFilling, title, type Garment } from './model'
-import { SettingsButton } from './Outfits'
-import { back, go } from './router'
+import { go } from './router'
 import { Drawing } from './shapes'
 import { SORTINGS, setSorting, useSorting, type Sorting } from './sorting'
 import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
+import { ListsBar } from './Lists'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
-import { Bar, Photo } from './ui'
+import { Photo } from './ui'
 import { useHistory } from './Wearing'
-
-/** Switches between the two halves of the wardrobe */
-export function Halves({ on, items, all }: { on: 'items' | 'wishes'; items: number; all?: Garment[] }) {
-  const wishes = all?.length
-  return (
-    <div className="halves" role="group" aria-label="What to show">
-      <button aria-pressed={on === 'items'} onClick={() => back('')}>
-        My items <small>{items}</small>
-      </button>
-      <button aria-pressed={on === 'wishes'} onClick={() => go('wishlist')}>
-        Wishlist {!!wishes && <small>{wishes}</small>}
-      </button>
-    </div>
-  )
-}
 
 const RANK = { yes: 0, maybe: 1, early: 2, no: 3 }
 const rank = ({ a }: { a: Advice | null }) => (a ? RANK[a.level] : 9)
@@ -63,14 +48,11 @@ export function WishlistScreen({ selecting }: { selecting: boolean }) {
       {selecting ? (
         <SelectBar s={s} shown={rows.map(({ g }) => g.id)} />
       ) : (
-        <Bar title="Wardrobe">
-          <SettingsButton />
-        </Bar>
+        <ListsBar on="wishlist" counts={{ items: all.length, wishlist: wishes.length }} />
       )}
       <main className="wishlist">
         {!selecting && (
           <>
-            <Halves on="wishes" items={all.length} all={wishes} />
             <AddPhotos label="Add to Wishlist" busy={adding.busy ? 'Adding' : null} onPick={adding.add} />
             <DeletedNote from="wishes" />
           </>

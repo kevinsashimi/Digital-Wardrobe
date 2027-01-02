@@ -66,7 +66,7 @@ const age = (page, days) =>
 async function start(box) {
   box.prepare = (c) => c.addInitScript(() => delete window.showSaveFilePicker)
   const page = await box.restart()
-  await page.goto(url)
+  await page.goto(`${url}#/`)
   await page.getByText('Start with a few clothes').waitFor()
   await fill(page)
   await page.reload()
@@ -181,7 +181,7 @@ const checks = [
     await page.getByText('3 outfits', { exact: true }).waitFor()
     await button(page, 'Select').click()
     for (const n of ['Lunch', 'Walk']) await page.locator('.outfit-card').getByRole('button', { name: n }).click()
-    assert.equal(await page.locator('.card-love, .dress-for, .idea').count(), 0)
+    assert.equal(await page.locator('.card-love, .switch').count(), 0)
     await shot(page, 'select-outfits')
     await button(page, 'Delete 2 outfits').click()
     await question(page).getByText('The items will stay, and so does your diary. You can restore them for 30 days.').waitFor()

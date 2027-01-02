@@ -8,7 +8,7 @@ import { ItemList, listed } from './DayEdit'
 import { shotsOf } from './DayPhoto'
 import { addLooks, addTrip, changeTrip, db, deleteTrip, lastOthers, liveGarments, liveOutfits, liveTrips, type TripPlan } from './db'
 import { OrOutfit, Plus } from './Diary'
-import { EVENT_ICON, Line, RAIN, SKY_ICON } from './Dress'
+import { EVENT_ICON, Line, RAIN, SKY_ICON } from './icons'
 import { Entry } from './Entry'
 import { SKIES, type EventName, type Sky } from './events'
 import { Shot } from './Finding'
@@ -399,6 +399,7 @@ function Days({ trip, all, today }: { trip: Trip; all: Garment[]; today: string 
                 className={`day${looks.length ? ' has' : ''}${d === today ? ' now' : ''}`}
                 aria-pressed={d === day}
                 aria-label={dayName(d, today) + (looks.length ? ', planned' : '')}
+                style={items.length ? tint(items) : undefined}
                 onClick={() => {
                   setPicked(d)
                   done()

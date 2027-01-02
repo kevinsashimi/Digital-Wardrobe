@@ -48,7 +48,7 @@ export function WearButton({ items, name }: { items: Garment[]; name: string }) 
       }}
     >
       <Tick />
-      {now ? 'Wearing' : 'Wear this'}
+      {now ? 'Wearing this' : 'Wear this'}
     </button>
   )
 }

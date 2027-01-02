@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { countDollars, readDevice } from './device'
 import { myProfile } from './db'
 import { tasteOf } from './taste'
-import { EVENTS, SKIES, type Plan } from './events'
+import { EVENTS, PLAIN, SKIES, type EventName, type Plan, type PlainDay } from './events'
 import { slotOf, type Idea } from './match'
 import type { Garment } from './model'
 import { dressMe } from './openai'
@@ -12,6 +12,8 @@ import { explain } from './ui'
 import { MOST_ITEMS, readAnswer, wishText } from './wish'
 
 export interface Dress extends Plan {
+  /** An ordinary day, or one for sport or at home. null when it is for the event. */
+  plain: PlainDay | null
   /** The event in the owner's own words, for the AI */
   text: string
   /** Changes with every shuffle */
@@ -20,8 +22,9 @@ export interface Dress extends Plan {
 }
 
 const KEY = `wardrobe-dress-${__CHANNEL__}`
-function remembered(): Plan {
-  const plan: Plan = { event: 'wedding', sky: 'warm', rain: false, inside: false }
+function remembered(): Plan & Pick<Dress, 'plain'> {
+  // Every day begins as an ordinary one. The weather is likely the same as yesterday.
+  const plan: Plan & Pick<Dress, 'plain'> = { plain: 'everyday', event: 'dinner', sky: 'warm', rain: false, inside: false }
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     if (Object.hasOwn(EVENTS, p.event)) plan.event = p.event
@@ -48,9 +51,9 @@ export const useDress = () => useSyncExternalStore(subscribe, () => now)
 
 export function choose(part: Partial<Omit<Dress, 'ai'>>) {
   // Another occasion takes the place of what was typed and of what the AI said to it.
-  if (part.event) {
+  if (part.event || part.plain) {
     stop()
-    part = { text: '', ...part }
+    part = { text: '', plain: null, ...part }
   }
   set(part)
   try {
@@ -62,6 +65,10 @@ export function choose(part: Partial<Omit<Dress, 'ai'>>) {
 }
 
 // --- Asking the AI ---------------------------------------------------------------------------------
+
+/** In short, what it is for and in what weather: "Wedding, cool, rain" */
+export const inShort = (d: Dress) =>
+  [d.ai.is === 'done' || d.ai.is === 'failed' ? `“${d.ai.text.length > 22 ? `${d.ai.text.slice(0, 20).trim()}…` : d.ai.text}”` : d.plain ? PLAIN[d.plain].label : EVENTS[d.event as EventName].label, SKIES[d.sky].toLowerCase(), d.rain && 'rain', d.inside && 'indoors'].filter(Boolean).join(', ')
 
 /** Counts the questions, so that an answer nobody waits for any more is dropped */
 let turn = 0

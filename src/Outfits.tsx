@@ -2,22 +2,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AddButton } from './AddButton'
 import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
-import { DressFor } from './Dress'
 import { askDelete } from './bin'
-import { addOutfit, db, editOutfit, liveGarments, liveOutfits } from './db'
+import { addOutfit, db, editOutfit, liveGarments, liveOutfits, liveWishes } from './db'
 import { FindWindow } from './Finding'
-import { Act, Reminder, ids, missingText, swap } from './Idea'
+import { ids } from './Idea'
 import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
-import { MOST, ORDER, SLOTS, freshIdeas, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Idea, type Slot } from './match'
+import { MOST, ORDER, SLOTS, inOrder, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Slot } from './match'
 import { leaning, useProfile } from './mine'
-import { TooStrict } from './Profile'
-import { tasteOf, tooStrict } from './taste'
-import { OCCASIONS, title, type Garment, type Occasion, type Outfit } from './model'
+import { tasteOf } from './taste'
+import { title, type Garment, type Outfit } from './model'
 import { back, cameFrom, go, goInstead } from './router'
 import { findsOutfit } from './search'
+import { ListsBar } from './Lists'
 import { useStored } from './store'
 import { useSuggestions } from './suggestions'
-import { noteShown, useVisit, type Visit } from './today'
 import { keep, kept, useUnsaved } from './unsaved'
 import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
 import { Waiting } from './Trouble'
@@ -52,8 +50,8 @@ export function OutfitCard({ o, wardrobe, s }: { o: Outfit; wardrobe: Garment[];
   )
 }
 
-// Kept outside the screen, so coming back from an outfit returns to the same idea and filter.
-let last = { occasion: null as Occasion | null, turn: 0, seen: [] as string[], at: 0, visit: null as Visit | null, filter: 'all' /* or favourites, or an occasion */, more: false, find: '' }
+// Kept outside the screen, so coming back from an outfit returns to the same filter.
+let last = { filter: 'all' /* or favourites, or an occasion */, more: false, find: '' }
 let lastScroll = 0
 /** So many occasions are offered at first, the most used ones */
 const FEW = 5
@@ -61,20 +59,11 @@ const FEW = 5
 export function OutfitsScreen({ selecting }: { selecting: boolean }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
-  const history = useHistory()
-  const profile = useProfile()
-  const on = useSuggestions()
-  const visit = useVisit()
-  const [picked, setView] = useState(last)
-  // A new visit starts with a new idea. The filter and search stay.
-  const view = picked.visit === visit ? picked : { ...picked, visit, turn: 0, seen: [], at: 0 }
+  const wishes = useStored(liveWishes)
+  const [view, setView] = useState(last)
   const change = (part: Partial<typeof last>) => setView((last = { ...view, ...part }))
-  const [ideas, setIdeas] = useState<Idea[] | null>(null)
-  const [fresh, setFresh] = useState<string>()
   const s = useSelection('outfits', selecting, outfits?.map((o) => o.id))
-
-  const ready = !!all && !!outfits && !!history && !!profile
-  const loaded = !!ideas
+  const loaded = !!all && !!outfits
   useLayoutEffect(() => {
     if (!loaded) return
     scrollTo(0, lastScroll)
@@ -82,22 +71,8 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
     addEventListener('scroll', keep, { passive: true })
     return () => removeEventListener('scroll', keep)
   }, [loaded])
-  useEffect(() => {
-    if (!all || !outfits || !history || !profile) return
-    // What is recorded while looking at it does not change the idea.
-    setIdeas(!on ? [] : freshIdeas(all, { ...leaning(history, tasteOf(profile, view)), occasion: view.occasion, seed: visit.seed + view.turn, shown: [...visit.before, ...view.seen], skip: outfits.map((o) => key(o.items)) }))
-    setFresh(undefined)
-  }, [ready, on, all?.length, view.occasion, visit, view.turn])
-  const showing = ideas?.[Math.min(view.at, ideas.length - 1)]
-  const shownKey = showing && key(ids(showing.items))
-  useEffect(() => {
-    if (shownKey) noteShown(shownKey)
-  }, [shownKey])
-  if (!all || !outfits || !ideas || !profile) return <Waiting title="Outfits" />
+  if (!all || !outfits) return <Waiting title="Outfits" />
 
-  const at = Math.min(view.at, Math.max(0, ideas.length - 1))
-  const idea = ideas[at] as Idea | undefined
-  const known = (Object.keys(OCCASIONS) as Occasion[]).filter((o) => all.some((g) => g.occasions.includes(o)))
   const used = usedLabels(outfits)
   const filter = view.filter !== 'all' && view.filter !== 'favourites' && !used.some(([l]) => l === view.filter) ? 'all' : view.filter
   const shown = outfits.filter((o) => filter === 'all' || (filter === 'favourites' ? o.favourite : o.occasions.includes(filter)))
@@ -107,21 +82,12 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
   const byId = new Map(all.map((g) => [g.id, g]))
   const found = typed ? outfits.filter((o) => findsOutfit(typed, o, byId)) : []
 
-  function change1(out: Garment) {
-    const next = idea && swap(idea, out, all!, undefined, tasteOf(profile, view))
-    if (!next) return
-    setIdeas(ideas!.map((x, i) => (i === at ? next : x)))
-    setFresh(next.items.find((x) => !idea.items.includes(x))?.id)
-  }
-
   return (
     <>
       {selecting ? (
         <SelectBar s={s} shown={(typed ? found : shown).map((o) => o.id)} />
       ) : (
-        <Bar title="Outfits">
-          <SettingsButton />
-        </Bar>
+        <ListsBar on="outfits" counts={{ items: all.length, outfits: outfits.length, wishlist: wishes?.length }} />
       )}
       <main className="outfits">
         {!selecting && <AddButton label="Create outfit" onClick={() => go('create')} />}
@@ -149,51 +115,6 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
           )
         ) : (
           <>
-        {!selecting && all.some(slotOf) && <DressFor />}
-        {selecting || !on ? null : idea || view.occasion ? (
-          <section className="idea" style={idea ? tint(idea.items) : undefined} aria-label="An idea for today">
-            <h2>An idea for today</h2>
-            <p className="why">
-              {idea ? (
-                <>
-                  <Dots items={idea.items} />
-                  <span>
-                    {idea.why}
-                    {missingText(idea) && <small>{missingText(idea)}</small>}
-                  </span>
-                </>
-              ) : (
-                <span>Nothing new for {OCCASIONS[view.occasion!]} in your wardrobe yet.</span>
-              )}
-            </p>
-            {known.length > 1 && (
-              <div className="pills" role="group" aria-label="Occasion">
-                {[null, ...known].map((o) => (
-                  <button key={o ?? 'any'} aria-pressed={view.occasion === o} onClick={() => change({ occasion: o, at: 0 })}>
-                    {o ? OCCASIONS[o] : 'Any'}
-                  </button>
-                ))}
-              </div>
-            )}
-            {idea && (
-              <>
-                <Board items={idea.items} fresh={fresh} onSwap={change1} />
-                <Reminder items={idea.items} />
-                <Act idea={idea} outfits={outfits}>
-                  <button className="btn" onClick={() => (setFresh(undefined), change(at + 1 < ideas.length ? { at: at + 1 } : { at: 0, turn: view.turn + 1, seen: [...view.seen, ...ideas.map((o) => key(ids(o.items)))] }))}>
-                    <Chance />
-                    Another
-                  </button>
-                </Act>
-              </>
-            )}
-          </section>
-        ) : (
-          <section className="idea plain">
-            <h2>Outfits from your own wardrobe</h2>
-            {tooStrict(all, tasteOf(profile)) ? <TooStrict /> : <p>Add at least a top, a bottom and a pair of shoes. Ideas for what to wear then appear here.</p>}
-          </section>
-        )}
         {!selecting && <DeletedNote from="outfits" />}
         {outfits.length > 0 && (
           <div className="tools">
@@ -221,6 +142,7 @@ export function OutfitsScreen({ selecting }: { selecting: boolean }) {
             <OutfitCard key={o.id} o={o} wardrobe={all} s={s} />
           ))}
         </div>
+        {!outfits.length && <p>{all.some(slotOf) ? 'Nothing here yet. Save an outfit you like on the Today page, or create your own.' : 'Nothing here yet. Add at least a top, a bottom and a pair of shoes to your items first.'}</p>}
         {filter === 'favourites' && !shown.length && <p className="saved">Tap the heart on an outfit to keep it here.</p>}
           </>
         )}

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Board, Piece } from './Board'
+import { Board, Piece, tint } from './Board'
 import { liveGarments, liveOutfits, pastGarments } from './db'
 import { looking, place, showDay, useDiary, weekMonth } from './chosenday'
 import { Looking, LookingAgain, PhotoButton, Questions, shotsOf } from './DayPhoto'
@@ -111,6 +111,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
         disabled={d > today}
         aria-pressed={d === day}
         aria-label={dayName(d, today) + (list.length ? ', recorded' : '')}
+        style={items.length ? tint(items) : undefined}
         onClick={() => (showDay(d), setTaps(taps + 1))}
       >
         <em>{+d.slice(8)}</em>

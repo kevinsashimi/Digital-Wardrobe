@@ -84,7 +84,7 @@ export function Wear({ g }: { g: Garment }) {
                 <Act idea={now} outfits={outfits}>
                   <button className="btn" onClick={() => setSeed(seed + 1)}>
                     <Chance />
-                    Shuffle
+                    Another
                   </button>
                 </Act>
               </>

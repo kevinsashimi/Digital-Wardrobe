@@ -39,6 +39,16 @@ export const EVENTS = {
 } satisfies Record<string, Event>
 export type EventName = keyof typeof EVENTS
 
+/** Days without an event. `occasion` is what the items have to be for, if anything. */
+export const PLAIN = {
+  everyday: { label: 'Everyday', occasion: null },
+  sport: { label: 'Sport', occasion: 'sport' },
+  home: { label: 'At home', occasion: 'home' },
+} as const satisfies Record<string, { label: string; occasion: Occasion | null }>
+export type PlainDay = keyof typeof PLAIN
+/** Only the weather counts. How dressy it is, is up to the owner. */
+export const weatherOnly = (w: Weather): Plan => ({ ...w, event: 'family', as: { from: 0, to: 4, like: ['casual', 'work', 'smart', 'formal', 'sport', 'outdoor', 'beach', 'home'] } })
+
 export interface Plan extends Weather {
   event: EventName
   /** The dress code at the owner's work, if it is known */
@@ -68,6 +78,8 @@ export function wishFor(plan: Plan): Wish {
   const { event, sky, rain, inside } = plan
   const e = eventOf(plan)
   const dressy = e.from >= 1.8
+  // On an ordinary warm day nobody expects a jacket.
+  const ordinary = e.from === 0 && e.to === 4
   return {
     allow: (g) =>
       !(plan.never && is(g, ...plan.never)) &&
@@ -135,7 +147,7 @@ export function wishFor(plan: Plan): Wish {
       } else if (sky === 'warm') {
         p += 3 * made('linen') - 5 * made('wool')
         p -= 9 * Math.max(0, thick - 2)
-        for (const g of outer) p -= (g.warmth ?? 2) > 2 ? 22 : is(g, 'blazer', 'cardigan', 'gilet') || inside ? 0 : 5
+        for (const g of outer) p -= (g.warmth ?? 2) > 2 ? 22 : (is(g, 'blazer', 'cardigan', 'gilet') || inside ? 0 : 5) + (ordinary && !inside ? 11 : 0)
       } else if (sky === 'cool') {
         p += outer.length ? 10 : thick > 1 ? 4 : inside ? -4 : -14
         if (has('shorts')) p -= 26

@@ -21,7 +21,7 @@ const home = async (page, count) => {
 }
 async function start(box) {
   const page = await noPicker(box)
-  await page.goto(url)
+  await page.goto(`${url}#/`)
   await page.getByText('Start with a few clothes').waitFor()
   return page
 }
@@ -93,7 +93,7 @@ const checks = [
     await button(phone, 'Save outfit').click()
     await phone.getByRole('heading', { name: 'Weekend' }).waitFor()
     await button(phone, 'Wear this').click()
-    await button(phone, 'Wearing').waitFor()
+    await button(phone, 'Wearing this').waitFor()
     // A trip with that outfit, and two things packed
     await phone.goto(`${url}#/trip/new`)
     await button(phone, 'Month after').click()
@@ -371,9 +371,11 @@ const checks = [
 
     // One outfit made only of samples, and one with an own item
     const own = before.garments.find((g) => g.name === 'My Own Shirt').id
+    await page.goto(`${url}#/today`)
+    await page.locator('.today-look .board').waitFor()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Saved', exact: true }).waitFor()
     await page.goto(`${url}#/outfits`)
-    await page.locator('.idea .board').waitFor()
-    await page.locator('.idea').getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('.outfit-card').waitFor()
     await page.evaluate(async (own) => {
       const { name } = (await indexedDB.databases()).find((d) => /wardrobe/i.test(d.name))
@@ -503,7 +505,7 @@ b.close()`, before, old)
         db.close()
       }, work)
     await change({ shoes: { wish: 'kept' }, bottoms: { wish: 'kept' } })
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await page.reload()
     await page.getByText('1 item', { exact: true }).waitFor()
     const file = await save(page)
@@ -562,7 +564,7 @@ b.close()`, now, old)
         }
       })
     const page = await box.restart()
-    await page.goto(url)
+    await page.goto(`${url}#/`)
     await add(page, 10)
     await page.getByText('9 more').waitFor()
     await page.goto(`${url}#/`)
