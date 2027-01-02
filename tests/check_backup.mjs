@@ -258,6 +258,33 @@ const checks = [
     await button(page, 'All are different').click()
     await page.getByText('No other duplicates found.').waitFor()
   }],
+  ['takes along outfits with a great many items, in the wardrobe, the diary and a trip', async (box) => {
+    const page = await start(box)
+    await dress(page, 'Shoes', 'Shoes')
+    await page.evaluate(async () => {
+      const db = await new Promise((r) => (indexedDB.open('digital-wardrobe-test').onsuccess = (e) => r(e.target.result)))
+      const t = db.transaction(['outfits', 'worn', 'trips'], 'readwrite')
+      const items = Array.from({ length: 45 }, (_, i) => `i${i}`)
+      t.objectStore('outfits').put({ id: 'o', name: 'Many', items, occasions: [], favourite: false, created: 1, updated: 1, deleted: null })
+      t.objectStore('worn').put({ id: 'w', day: '2026-12-01', items, name: '', created: 1, updated: 1, deleted: null })
+      t.objectStore('trips').put({ id: 't', name: 'Oslo', from: '2026-12-01', to: '2026-12-02', sky: 'cold', rain: false, acts: [], looks: [{ id: 'l', day: '2026-12-01', items, act: null }], packed: [], others: [], created: 1, updated: 1, deleted: null })
+      await new Promise((r) => (t.oncomplete = r))
+      db.close()
+    })
+    const file = await save(page)
+    await open(page, file)
+    await button(page, 'Replace everything').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+    await button(page, 'Replace everything').waitFor({ state: 'detached' })
+    const sizes = await page.evaluate(async () => {
+      const db = await new Promise((r) => (indexedDB.open('digital-wardrobe-test').onsuccess = (e) => r(e.target.result)))
+      const all = (s) => new Promise((r) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => r(e.target.result)))
+      const found = [(await all('outfits'))[0].items.length, (await all('worn'))[0].items.length, (await all('trips'))[0].looks[0].items.length]
+      db.close()
+      return found
+    })
+    assert.deepEqual(sizes, [45, 45, 45])
+  }],
   ['takes along which items are not duplicates, and the newest word on that wins', async (box) => {
     const page = await start(box)
     await dress(page, 'Shoes', 'Shoes')

@@ -29,7 +29,7 @@ const DRESSY: Occasion[] = ['work', 'smart', 'formal']
 /** Worn over another item of its category: a sweater over a shirt, a coat over a cardigan */
 const OVER = ['sweater', 'hoodie', 'coat', 'jacket']
 export const isOver = (g: Garment) => !!g.type && OVER.includes(g.type)
-/** So many still fit on a board */
+/** What the app puts together has no more than this. An outfit of the owner's own can have any number. */
 export const MOST = 8
 
 /** A pattern that is seen from afar */

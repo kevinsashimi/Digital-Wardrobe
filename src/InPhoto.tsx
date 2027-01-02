@@ -8,7 +8,7 @@ import { addFound, allAsOne, db, deleteGarment, insteadOf, liveGarments, liveOut
 import { told } from './found'
 import { cutOut } from './images'
 import { hasAi, useDevice } from './device'
-import { MOST, inOrder, newName } from './match'
+import { inOrder, newName } from './match'
 import { compareAgain, forgetNothing, nothingIn } from './matching'
 import { piecesOf } from './pieces'
 import { type Found, type FoundItem, type Garment, severalIn, title, together } from './model'
@@ -133,7 +133,7 @@ function Choose({ id, found, again, wish, all, photo, leave, home, combining, sa
   const pieces = heads.flatMap((n): { g: Garment; use: number | string }[] => (chosen.includes(n) ? [{ g: things[n], use: n }] : owned[n] ? [{ g: owned[n], use: owned[n].id }] : []))
   // With nothing ticked there is nothing to add, and one item is no outfit.
   const offered = found.worn && !wish && chosen.length > 0 && pieces.length > 1
-  const board = inOrder(pieces.map((p) => p.g)).slice(0, MOST)
+  const board = inOrder(pieces.map((p) => p.g))
   const withOwn = heads.flatMap((n) => (!chosen.includes(n) && owned[n] ? title(owned[n]) : []))
   const count = chosen.length
   const ticked = combining ? same : chosen

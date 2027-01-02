@@ -24,6 +24,7 @@ import { tasteOf, tooStrict, type Taste } from './taste'
 import { useToday } from './today'
 import { ACTS, ACT_NAMES, OTHERS, actOf, daysOfTrip, ideasFor, moveLooks, nameOfTrip, nextAct, packing, planAll, planOf, skyOf, spanOf, weekday, type ActName } from './trips'
 import { Waiting } from './Trouble'
+import { Turning } from './Turning'
 import { Arrow, Bar, Chance, Spark, TestBadge, Tick, explain, toggle } from './ui'
 import { useUnsaved } from './unsaved'
 import { Viewer } from './Viewer'
@@ -209,27 +210,35 @@ function PlanForm({ trip, others, sky, onBack }: { trip: Trip | null; others: st
             <Arrow label="Month before" disabled={month <= monthOf(first)} onClick={() => setMonth(nextMonth(month, -1))} />
             <Arrow next label="Month after" onClick={() => setMonth(nextMonth(month, 1))} />
           </div>
-          <div className="span-days">
-            {WEEK}
-            {daysOf(month).map((d, i) => {
-              if (!d) return <b key={i} />
-              const { from, to } = plan
-              const end = to ?? from
-              const inside = !!from && d >= from && d <= end!
-              return (
-                <button
-                  key={d}
-                  disabled={d < first}
-                  className={[inside && 'inside', d === from && 'first', d === end && 'last'].filter(Boolean).join(' ') || undefined}
-                  aria-pressed={inside}
-                  aria-label={dayName(d, today)}
-                  onClick={() => change(from && !to && d >= from ? { to: d } : { from: d, to: null })}
-                >
-                  {+d.slice(8)}
-                </button>
-              )
-            })}
-          </div>
+          <Turning
+            name={(by) => nextMonth(month, by)}
+            before={month > monthOf(first)}
+            after
+            onTurn={(by) => setMonth(nextMonth(month, by))}
+            page={(by) => (
+              <div className="span-days">
+                {WEEK}
+                {daysOf(nextMonth(month, by)).map((d, i) => {
+                  if (!d) return <b key={i} />
+                  const { from, to } = plan
+                  const end = to ?? from
+                  const inside = !!from && d >= from && d <= end!
+                  return (
+                    <button
+                      key={d}
+                      disabled={d < first}
+                      className={[inside && 'inside', d === from && 'first', d === end && 'last'].filter(Boolean).join(' ') || undefined}
+                      aria-pressed={inside}
+                      aria-label={dayName(d, today)}
+                      onClick={() => change(from && !to && d >= from ? { to: d } : { from: d, to: null })}
+                    >
+                      {+d.slice(8)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          />
         </section>
         <section aria-label="Weather">
           <h2>What is the weather like?</h2>

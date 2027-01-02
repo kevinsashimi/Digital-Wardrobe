@@ -47,6 +47,18 @@ page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED/.t
 page.on('dialog', (d) => (errors.push(`The browser asked: ${d.message()}`), d.accept()))
 
 /** Making an outfit: a category, clothes that are laid down or taken off, and what lies there */
+/** A finger across something, by so many pixels. It stays down when `hold` is set. */
+async function swipe(page, target, dx, { dy = 0, slow = false, hold = false } = {}) {
+  const b = await target.boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  const [x, y] = [b.x + b.width / 2 - dx / 2, b.y + b.height / 2 - dy / 2]
+  const touch = (type, n) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx * n, y: y + dy * n }] })
+  await touch('touchStart', 0)
+  for (let n = 1; n <= 8; n++) await (await touch('touchMove', n / 8), page.waitForTimeout(slow ? 60 : 12))
+  if (slow) await page.waitForTimeout(150)
+  const end = () => touch('touchEnd').then(() => page.waitForTimeout(450))
+  return hold ? end : end()
+}
 /** The pictures in the rows of a day fill their tiles, however wide the screen is */
 async function picturesFill(page) {
   const was = page.viewportSize()
@@ -1396,6 +1408,13 @@ try {
     await button('Month after').click()
     await button('Month before').click()
     assert(await button('Month before').isDisabled())
+    const when0 = page.getByRole('region', { name: 'When?' })
+    await swipe(page, page.locator('.span-days').first(), -220)
+    await when0.getByRole('heading', { name: 'February 2027' }).waitFor()
+    assert.equal(await page.locator('.span-days [aria-pressed=true]').count(), 0)
+    await swipe(page, page.locator('.span-days').first(), 220)
+    await swipe(page, page.locator('.span-days').first(), 220) // no further back than this month
+    await when0.getByRole('heading', { name: 'January 2027' }).waitFor()
     await date('Sunday 10 January').click()
     assert(await button('Choose your dates').isDisabled())
     await date('Thursday 7 January').click()
@@ -1730,6 +1749,10 @@ try {
     await page.locator('.worn').getByRole('button', { name: 'Change' }).click()
     await button('Change date').click()
     const dates = page.getByRole('dialog', { name: 'When did you wear it?' })
+    await swipe(page, dates.locator('.dates'), 200)
+    await dates.getByRole('heading', { name: 'November 2026' }).waitFor()
+    await swipe(page, dates.locator('.dates'), -200)
+    await dates.getByRole('heading', { name: 'December 2026' }).waitFor()
     assert(await dates.getByRole('button', { name: '31', exact: false }).last().isDisabled())
     await dates.getByRole('button', { name: 'Month before' }).click()
     await dates.getByRole('button', { name: 'Saturday 28 November' }).click()
@@ -1824,6 +1847,39 @@ try {
     await button('Month after').click()
     await day('Tuesday 1 December').waitFor()
     assert.equal(await day('Monday 30 November').count(), 1, 'and the day before it')
+
+    // With a finger: left for what comes next, right for what was before, never past this month, and no day is chosen by it
+    const cal = page.locator('.cal').first()
+    const head = (name) => page.getByRole('heading', { name }).waitFor()
+    const chosenDay = await page.locator('.that h2').innerText()
+    await swipe(page, cal, 220)
+    await head('November 2026')
+    await swipe(page, cal, -220)
+    await head('December 2026')
+    await swipe(page, cal, -220)
+    await head('December 2026')
+    await swipe(page, cal, 60, { slow: true })
+    await head('December 2026')
+    await swipe(page, cal, 20, { dy: -160 })
+    await head('December 2026')
+    assert((await page.evaluate(() => scrollY)) > 60, 'up and down still scrolls')
+    await page.evaluate(() => scrollTo(0, 0))
+    const release = await swipe(page, cal, 150, { slow: true, hold: true })
+    assert.equal(await page.locator('.page-before .cal').count(), 1, 'the month before is beside it')
+    assert.equal(await page.locator('.page-after').count(), 0)
+    await release()
+    await head('November 2026')
+    assert.equal(await page.locator('.page-before, .page-after').count(), 0)
+    assert.equal(await page.locator('.that h2').innerText(), chosenDay)
+    await button('Month after').click()
+    await button('Show week').click()
+    const monday = () => page.locator('.cal .day').first().getAttribute('aria-label')
+    const was = await monday()
+    await swipe(page, cal, 220)
+    assert.notEqual(await monday(), was)
+    await swipe(page, cal, -220)
+    assert.equal(await monday(), was)
+    await button('Show month').click()
 
     // An idea that is worn, from another page
     await nav('Today')
@@ -2116,6 +2172,12 @@ try {
     await takeOff(page, 'Burgundy Cable Knit')
     await lay(page, 'Accessories', 'Brown Leather Belt', 'Silver Dress Watch')
     assert.equal((await laid(page)).length, 4)
+    // As many as the owner likes
+    const extra = ['Black Leather Belt', 'Gold Aviators', 'Black Sunglasses', 'Navy Beanie', 'Navy Baseball Cap', 'Grey Wool Scarf', 'Straw Hat']
+    await lay(page, 'Accessories', ...extra)
+    assert.equal((await laid(page)).length, 11)
+    assert.equal(await page.getByRole('alertdialog').count(), 0)
+    for (const n of extra) await takeOff(page, n)
     // While saving: ticked by itself, until the owner decides
     await page.locator('.closet').getByRole('button', { name: 'Save outfit' }).click()
     const sheet = page.getByRole('dialog', { name: 'Save outfit' })

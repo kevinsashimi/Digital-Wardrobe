@@ -410,7 +410,6 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
     const clash: Slot[] = slot === 'piece' ? ['top', 'bottom'] : slot === 'top' || slot === 'bottom' ? ['piece'] : []
     const out = [...(slot === 'extra' || layer ? [] : same), ...items.filter((x) => clash.includes(slotOf(x)!) && !own.includes(x.id))]
     const rest = items.filter((x) => !out.includes(x))
-    if (rest.length >= MOST) return void ask({ title: `An outfit can have ${MOST} items`, text: 'Tap one of them to take it off first.', yes: 'OK', only: true })
     setPicks([...ids(rest), g.id])
     setOwn([...own.filter((id) => rest.some((x) => x.id === id)), g.id])
   }

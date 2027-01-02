@@ -498,6 +498,13 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 /* The outfits for it */
 
 /* Diary */
+/* A calendar that turns with a finger. What is beside it shows up to the edge of the screen, or of its window. */
+.turning { --bleed: var(--side); margin: -6px calc(-1 * var(--bleed)); padding: 6px var(--bleed); overflow: hidden; overflow: clip; touch-action: pan-y; }
+.turning > div { position: relative; }
+.ask .turning { --bleed: 24px; }
+.page-before, .page-after { position: absolute; top: 0; width: 100%; }
+.page-before { right: calc(100% + 2 * var(--bleed)); }
+.page-after { left: calc(100% + 2 * var(--bleed)); }
 .month { display: flex; align-items: center; }
 .month h3 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
 .icon:disabled { opacity: .3; }
@@ -1025,6 +1032,7 @@ button.match-card .sides > :only-child { flex: none; width: calc(50% - 2.5px); }
   .mon { min-height: 88px; }
   .diary { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 34px; align-items: start; max-width: 1200px; margin-inline: var(--left) auto; }
   .when { grid-column: 1; }
+  .turning { --bleed: 10px; }
   .that { grid-column: 2; grid-row: 1 / span 3; padding-top: 2px; }
   .diary:has(> .diary-find) .that { grid-row: 2 / span 3; }
   .looking-back { grid-column: 1; }

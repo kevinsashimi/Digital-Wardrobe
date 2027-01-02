@@ -8,6 +8,7 @@ import type { Garment, Worn } from './model'
 import { go } from './router'
 import { useStored } from './store'
 import { useToday } from './today'
+import { Turning } from './Turning'
 import { Arrow, Tick } from './ui'
 import { forgetWorn } from './wornphoto'
 import { dateOf, dayName, dayOf, historyOf, type History } from './worn'
@@ -141,26 +142,34 @@ function Days({ q: { id, day, trip }, answer }: NonNullable<typeof open>) {
           <Arrow label="Month before" disabled={!!trip && month <= monthOf(trip.from)} onClick={() => setMonth(nextMonth(month, -1))} />
           <Arrow next label="Month after" disabled={month >= monthOf(trip ? trip.to : today)} onClick={() => setMonth(nextMonth(month, 1))} />
         </div>
-        <div className="dates">
-          {WEEK}
-          {daysOf(month).map((d, i) =>
-            d ? (
-              <button
-                key={d}
-                disabled={trip ? d < trip.from || d > trip.to : d > today}
-                className={d === today ? 'now' : undefined}
-                aria-pressed={d === day}
-                aria-label={dayName(d, today) + (others.has(d) ? `, something ${trip ? 'planned' : 'recorded'}` : '')}
-                onClick={() => answer(d)}
-              >
-                {+d.slice(8)}
-                {others.has(d) && <i />}
-              </button>
-            ) : (
-              <b key={i} />
-            ),
+        <Turning
+          name={(by) => nextMonth(month, by)}
+          before={!trip || month > monthOf(trip.from)}
+          after={month < monthOf(trip ? trip.to : today)}
+          onTurn={(by) => setMonth(nextMonth(month, by))}
+          page={(by) => (
+            <div className="dates">
+              {WEEK}
+              {daysOf(nextMonth(month, by)).map((d, i) =>
+                d ? (
+                  <button
+                    key={d}
+                    disabled={trip ? d < trip.from || d > trip.to : d > today}
+                    className={d === today ? 'now' : undefined}
+                    aria-pressed={d === day}
+                    aria-label={dayName(d, today) + (others.has(d) ? `, something ${trip ? 'planned' : 'recorded'}` : '')}
+                    onClick={() => answer(d)}
+                  >
+                    {+d.slice(8)}
+                    {others.has(d) && <i />}
+                  </button>
+                ) : (
+                  <b key={i} />
+                ),
+              )}
+            </div>
           )}
-        </div>
+        />
         <p className="dot-note">
           <i />
           You already {trip ? 'planned' : 'recorded'} something that day

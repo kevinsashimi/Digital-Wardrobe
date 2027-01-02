@@ -13,6 +13,7 @@ import { findsWorn } from './search'
 import { Seek } from './Lists'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
+import { Turning } from './Turning'
 import { Arrow, Bar, Find, Photo, TestBadge, useWide } from './ui'
 import { Viewer } from './Viewer'
 import { Shot } from './Finding'
@@ -205,10 +206,18 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
           <>
         <section className="when" aria-label="Calendar">
           {weekly ? (
-            <div className="cal">
-              {WEEK}
-              {Array.from({ length: 7 }, (_, i) => dayButton(addDays(week, i)))}
-            </div>
+            <Turning
+              name={(by) => addDays(week, by * 7)}
+              before
+              after={week < weekOf(today)}
+              onTurn={turnWeek}
+              page={(by) => (
+                <div className="cal">
+                  {WEEK}
+                  {Array.from({ length: 7 }, (_, i) => dayButton(addDays(week, by * 7 + i)))}
+                </div>
+              )}
+            />
           ) : year !== null ? (
             <div className="months">
               {Array.from({ length: 12 }, (_, i) => {
@@ -224,10 +233,18 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
               })}
             </div>
           ) : (
-            <div className="cal">
-              {WEEK}
-              {weeksOf(month).map(dayButton)}
-            </div>
+            <Turning
+              name={(by) => nextMonth(month, by)}
+              before
+              after={month < monthOf(today)}
+              onTurn={(by) => turn(nextMonth(month, by))}
+              page={(by) => (
+                <div className="cal">
+                  {WEEK}
+                  {weeksOf(nextMonth(month, by)).map(dayButton)}
+                </div>
+              )}
+            />
           )}
           {!wide && (
             <button className="link week-more" onClick={() => (setYear(null), setWhole(weekly))}>

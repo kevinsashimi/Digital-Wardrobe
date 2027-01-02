@@ -117,9 +117,11 @@ function names(found: unknown): string[] {
 const damaged = (): never => {
   throw new Error('This backup is damaged or incomplete.')
 }
+/** An outfit can have any number of items. Far more than this is no outfit, but a damaged file. */
+const MANY = 1000
 function checkedWorn(x: any): Worn {
   const ids = Array.isArray(x?.items) ? x.items : damaged()
-  if (typeof x.id !== 'string' || ![x.id, ...ids].every((v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)) || ids.length > 20) damaged()
+  if (typeof x.id !== 'string' || ![x.id, ...ids].every((v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)) || ids.length > MANY) damaged()
   if (!isDay(x.day) || ![x.created, x.updated].every(Number.isFinite)) damaged()
   const made: Worn = { id: x.id, day: x.day, items: ids, name: String(x.name ?? '').slice(0, 40), created: x.created, updated: x.updated, deleted: x.deleted == null ? null : Number(x.deleted) || x.updated }
   if (made.deleted || !x.photo) return made
@@ -153,7 +155,7 @@ function checkedTrip(x: any): Trip {
     sky: key(x.sky) ?? 'warm',
     rain: x.rain === true,
     acts: list(x.acts, 40).flatMap((a) => key(a) ?? []),
-    looks: list(x.looks, 2000).map((l) => ({ id: ids([l?.id], 1)[0], day: isDay(l.day) ? l.day : damaged(), items: ids(l.items, 40), act: key(l.act) })).filter((l) => l.day >= x.from && l.day <= x.to),
+    looks: list(x.looks, 2000).map((l) => ({ id: ids([l?.id], 1)[0], day: isDay(l.day) ? l.day : damaged(), items: ids(l.items, MANY), act: key(l.act) })).filter((l) => l.day >= x.from && l.day <= x.to),
     packed: ids(x.packed, 2000),
     others: list(x.others, 500).flatMap((o) => (typeof o?.name === 'string' && o.name.trim() ? [{ name: o.name.trim().slice(0, 60), packed: o.packed === true }] : [])),
     created: x.created,
@@ -168,7 +170,7 @@ function checkedPair(x: any): Apart {
 function checkedOutfit(x: any): Outfit {
   const id = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : damaged())
   const time = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : damaged())
-  if (!Array.isArray(x?.items) || x.items.length > 20) damaged()
+  if (!Array.isArray(x?.items) || x.items.length > MANY) damaged()
   return {
     id: id(x.id),
     name: String(x.name ?? '').slice(0, 40),
