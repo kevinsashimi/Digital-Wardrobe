@@ -111,7 +111,7 @@ const checks = [
     await phone.getByRole('link', { name: 'Navy tee' }).click()
     await button(phone, 'Edit').click()
     await button(phone, 'Move to Wishlist').click()
-    await phone.getByText('It is in 1 outfit, your diary and 1 trip.').waitFor()
+    await phone.getByText('It is in 1 outfit and 1 trip.').waitFor()
     await phone.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
     const file = await save(phone)
     await shot(phone, 'backup-done')
@@ -322,7 +322,7 @@ const checks = [
       const q = db.transaction('images').objectStore('images').count()
       return new Promise((r) => (q.onsuccess = () => r(q.result)))
     })
-    assert.equal(left, 4, 'no pictures are left behind')
+    assert.equal(left, 6, 'those of two items, and of the deleted one as long as it can be restored')
   }],
   ['adds and removes sample items, and keeps them out of backups and away from own items', async (box) => {
     const page = await start(box)

@@ -12,6 +12,7 @@ import { SettingsButton } from './Outfits'
 import { back, go } from './router'
 import { Drawing } from './shapes'
 import { SORTINGS, setSorting, useSorting, type Sorting } from './sorting'
+import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
 import { useStored } from './store'
 import { Waiting } from './Trouble'
 import { Bar, Photo } from './ui'
@@ -36,13 +37,14 @@ const RANK = { yes: 0, maybe: 1, early: 2, no: 3 }
 const rank = ({ a }: { a: Advice | null }) => (a ? RANK[a.level] : 9)
 const open = ({ g, a }: { g: Garment; a: Advice | null }) => !!g.found || (!a && isFilling(g))
 
-export function WishlistScreen() {
+export function WishlistScreen({ selecting }: { selecting: boolean }) {
   const all = useStored(liveGarments)
   const wishes = useStored(liveWishes)
   const profile = useProfile()
   const history = useHistory()
   const by = useSorting()
   const adding = useAddWishes()
+  const s = useSelection('wishes', selecting, wishes?.map((g) => g.id))
   const ready = !!all && !!wishes && !!profile && !!history
   useEffect(() => {
     scrollTo(0, 0)
@@ -58,13 +60,22 @@ export function WishlistScreen() {
   if (!all || !wishes || !profile || !history) return <Waiting title="Wardrobe" />
   return (
     <>
-      <Bar title="Wardrobe">
-        <SettingsButton />
-      </Bar>
+      {selecting ? (
+        <SelectBar s={s} shown={rows.map(({ g }) => g.id)} />
+      ) : (
+        <Bar title="Wardrobe">
+          <SettingsButton />
+        </Bar>
+      )}
       <main className="wishlist">
-        <Halves on="wishes" items={all.length} all={wishes} />
-        <AddPhotos label="Add to Wishlist" busy={adding.busy ? 'Adding' : null} onPick={adding.add} />
-        {rows.length > 1 && (
+        {!selecting && (
+          <>
+            <Halves on="wishes" items={all.length} all={wishes} />
+            <AddPhotos label="Add to Wishlist" busy={adding.busy ? 'Adding' : null} onPick={adding.add} />
+            <DeletedNote from="wishes" />
+          </>
+        )}
+        {rows.length > 1 && !selecting && (
           <div className="sort-by" role="group" aria-label="Sort by">
             <span>Sort by</span>
             {(Object.entries(SORTINGS) as [Sorting, string][]).map(([k, text]) => (
@@ -74,8 +85,14 @@ export function WishlistScreen() {
             ))}
           </div>
         )}
-        {rows.length > 0 ? <Rows rows={rows} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
-        {basics.length > 0 && (
+        {rows.length > 0 && (
+          <div className="tools">
+            <span>{rows.length === 1 ? '1 item' : `${rows.length} items`}</span>
+            {!selecting && <SelectLink s={s} />}
+          </div>
+        )}
+        {rows.length > 0 ? <Rows rows={rows} s={s} /> : <p>Nothing here yet. Things you are thinking of buying are kept here, apart from your own items.</p>}
+        {basics.length > 0 && !selecting && (
           <section aria-label="What would help most">
             <h2>What would help most</h2>
             <p>Worked out from the items you have{profile.updated ? ' and your profile' : ''}.</p>
@@ -91,17 +108,19 @@ export function WishlistScreen() {
           </section>
         )}
       </main>
+      {selecting && <DeleteFoot s={s} from="wishes" nameOf={(id) => wishes.filter((g) => g.id === id && !g.found).map(title)[0]} />}
     </>
   )
 }
 
-function Rows({ rows }: { rows: { g: Garment; a: Advice | null }[] }) {
+function Rows({ rows, s }: { rows: { g: Garment; a: Advice | null }[]; s: Selection }) {
   const works = useAtWork()
   return (
     <ul className="wishes">
       {rows.map(({ g, a }) => (
-        <li key={g.id}>
-          <button onClick={() => go(g.found ? `found/${g.id}` : `check/${g.id}`)}>
+        <li key={g.id} {...s.hold(g.id)}>
+          <button aria-pressed={s.on ? s.has(g.id) : undefined} onClick={() => (s.on ? s.tap(g.id) : go(g.found ? `found/${g.id}` : `check/${g.id}`))}>
+            {s.on && <Mark on={s.has(g.id)} />}
             <span className="wish-photo">
               <Photo thumb id={cover(g).thumb} alt="" />
             </span>
@@ -110,7 +129,7 @@ function Rows({ rows }: { rows: { g: Garment; a: Advice | null }[] }) {
               {(a || !isFilling(g)) && <b>{title(g)}</b>}
               <small>{g.found ? `${g.found.items.length} items found in this photo` : a ? inShort(a) : !isFilling(g) ? 'Details are missing' : works ? 'Looking at the photo' : 'The AI will look at it later'}</small>
             </span>
-            {g.found ? <em className="look">Look</em> : a ? <em className={a.level}>{BADGE[a.level]}</em> : isFilling(g) && works && <i className="spin" aria-hidden="true" />}
+            {s.on ? null : g.found ? <em className="look">Look</em> : a ? <em className={a.level}>{BADGE[a.level]}</em> : isFilling(g) && works && <i className="spin" aria-hidden="true" />}
           </button>
         </li>
       ))}

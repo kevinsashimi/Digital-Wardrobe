@@ -14,10 +14,10 @@ import { makeZip, openZip, type ZipFile } from './zip'
 
 const APP = 'digital-wardrobe'
 /** Raise this when older versions of the app could not read a new backup, and keep reading the old ones. */
-// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist. 14: photos in the diary. 15: trips
-const FORMAT = 15
+// 2: several photos for each item. 3: one list of pictures, in the owner's order. 4: more categories and such. 5: tags. 6: types. 7: condition. 8: outfits. 9: several items of a category in one outfit. 10: material, and pairs that are not duplicates. 11: diary, and more occasions for outfits. 12: profile. 13: wishlist. 14: photos in the diary. 15: trips. 16: what was deleted lately, and what the diary shows of the rest
+const FORMAT = 16
 
-const imageIds = (g: Garment) => (g.deleted ? [] : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
+const imageIds = (g: Garment) => (g.deleted && !g.bin ? (g.trace ? [g.trace.id] : []) : [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]))
 const dayImages = (w: Worn) => (w.deleted || !w.photo ? [] : [w.photo.full, w.photo.thumb])
 const imageName = (id: string) => `images/${id}.jpg`
 
@@ -178,6 +178,7 @@ function checkedOutfit(x: any): Outfit {
     created: time(x.created),
     updated: time(x.updated),
     deleted: x.deleted == null ? null : time(x.deleted),
+    ...(x.deleted != null && x.bin === true && { bin: true as const }),
   }
 }
 
@@ -200,7 +201,8 @@ function checked(x: any): Garment {
     return v
   }
   // Older formats had one photo, or one flat-lay for all photos
-  const shown = x?.deleted != null ? { pictures: [], pending: [], arranged: false } : x?.pictures ? x : fromOlder(x)
+  const bin = x?.deleted != null && x.bin === true
+  const shown = x?.deleted != null && !bin ? { pictures: [], pending: [], arranged: false } : x?.pictures ? x : fromOlder(x)
   const from = (v: unknown) => (typeof v === 'string' ? id(v) : null)
   return {
     id: id(x?.id),
@@ -237,6 +239,8 @@ function checked(x: any): Garment {
     created: time(x.created),
     updated: time(x.updated),
     deleted: x.deleted == null ? null : time(x.deleted),
+    ...(bin && { bin: true as const }),
+    ...(x.deleted != null && !bin && x.trace && { trace: { id: id(x.trace.id), flat: x.trace.flat === true } }),
   }
 }
 

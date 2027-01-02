@@ -3,7 +3,8 @@ import { AddButton } from './AddButton'
 import { ask } from './ask'
 import { Board, Dots, Piece, tint } from './Board'
 import { DressFor } from './Dress'
-import { addOutfit, db, deleteOutfit, editOutfit, liveGarments, liveOutfits } from './db'
+import { askDelete } from './bin'
+import { addOutfit, db, editOutfit, liveGarments, liveOutfits } from './db'
 import { FindWindow } from './Finding'
 import { Act, Reminder, ids, missingText, swap } from './Idea'
 import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
@@ -18,6 +19,7 @@ import { useStored } from './store'
 import { useSuggestions } from './suggestions'
 import { noteShown, useVisit, type Visit } from './today'
 import { keep, kept, useUnsaved } from './unsaved'
+import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
 import { Waiting } from './Trouble'
 import { Bar, Chance, Find, Heart, explain, toggle } from './ui'
 import { WearButton, useHistory } from './Wearing'
@@ -29,20 +31,23 @@ const FEWEST = 2
 /** The items of an outfit that are still in the wardrobe */
 export const present = (o: Outfit, wardrobe: Garment[]) => inOrder(o.items.flatMap((id) => wardrobe.find((g) => g.id === id && slotOf(g)) ?? []))
 
-export function OutfitCard({ o, wardrobe }: { o: Outfit; wardrobe: Garment[] }) {
+export function OutfitCard({ o, wardrobe, s }: { o: Outfit; wardrobe: Garment[]; s?: Selection }) {
   const items = present(o, wardrobe)
   return (
-    <div className="outfit-card">
-      <button onClick={() => go(`outfit/${o.id}`)}>
+    <div className="outfit-card" {...s?.hold(o.id)}>
+      <button aria-pressed={s?.on ? s.has(o.id) : undefined} onClick={() => (s?.on ? s.tap(o.id) : go(`outfit/${o.id}`))}>
         <span className="ground" style={tint(items)}>
           <Board items={items} />
+          {s?.on && <Mark on={s.has(o.id)} />}
         </span>
         <b>{o.name}</b>
         <small>{said(o.occasions)}</small>
       </button>
-      <button className={o.favourite ? 'card-love on' : 'card-love'} aria-pressed={o.favourite} aria-label={`Favourite: ${o.name}`} onClick={() => editOutfit(o.id, { favourite: !o.favourite })}>
-        <Heart full={o.favourite} />
-      </button>
+      {!s?.on && (
+        <button className={o.favourite ? 'card-love on' : 'card-love'} aria-pressed={o.favourite} aria-label={`Favourite: ${o.name}`} onClick={() => editOutfit(o.id, { favourite: !o.favourite })}>
+          <Heart full={o.favourite} />
+        </button>
+      )}
     </div>
   )
 }
@@ -53,7 +58,7 @@ let lastScroll = 0
 /** So many occasions are offered at first, the most used ones */
 const FEW = 5
 
-export function OutfitsScreen() {
+export function OutfitsScreen({ selecting }: { selecting: boolean }) {
   const all = useStored(liveGarments)
   const outfits = useStored(liveOutfits)
   const history = useHistory()
@@ -66,6 +71,7 @@ export function OutfitsScreen() {
   const change = (part: Partial<typeof last>) => setView((last = { ...view, ...part }))
   const [ideas, setIdeas] = useState<Idea[] | null>(null)
   const [fresh, setFresh] = useState<string>()
+  const s = useSelection('outfits', selecting, outfits?.map((o) => o.id))
 
   const ready = !!all && !!outfits && !!history && !!profile
   const loaded = !!ideas
@@ -110,21 +116,26 @@ export function OutfitsScreen() {
 
   return (
     <>
-      <Bar title="Outfits">
-        <SettingsButton />
-      </Bar>
+      {selecting ? (
+        <SelectBar s={s} shown={(typed ? found : shown).map((o) => o.id)} />
+      ) : (
+        <Bar title="Outfits">
+          <SettingsButton />
+        </Bar>
+      )}
       <main className="outfits">
-        <AddButton label="Create outfit" onClick={() => go('create')} />
+        {!selecting && <AddButton label="Create outfit" onClick={() => go('create')} />}
         {(outfits.length > 0 || typed) && <Find label="Search your outfits" value={view.find} onChange={(find) => change({ find })} />}
         {typed ? (
           found.length ? (
             <>
-              <p className="saved found" role="status">
-                {found.length === 1 ? '1 outfit' : `${found.length} outfits`}
-              </p>
+              <div className="tools">
+                <span role="status">{found.length === 1 ? '1 outfit' : `${found.length} outfits`}</span>
+                {!selecting && <SelectLink s={s} />}
+              </div>
               <div className="outfit-grid">
                 {found.map((o) => (
-                  <OutfitCard key={o.id} o={o} wardrobe={all} />
+                  <OutfitCard key={o.id} o={o} wardrobe={all} s={s} />
                 ))}
               </div>
             </>
@@ -138,8 +149,8 @@ export function OutfitsScreen() {
           )
         ) : (
           <>
-        {all.some(slotOf) && <DressFor />}
-        {!on ? null : idea || view.occasion ? (
+        {!selecting && all.some(slotOf) && <DressFor />}
+        {selecting || !on ? null : idea || view.occasion ? (
           <section className="idea" style={idea ? tint(idea.items) : undefined} aria-label="An idea for today">
             <h2>An idea for today</h2>
             <p className="why">
@@ -183,6 +194,13 @@ export function OutfitsScreen() {
             {tooStrict(all, tasteOf(profile)) ? <TooStrict /> : <p>Add at least a top, a bottom and a pair of shoes. Ideas for what to wear then appear here.</p>}
           </section>
         )}
+        {!selecting && <DeletedNote from="outfits" />}
+        {outfits.length > 0 && (
+          <div className="tools">
+            <span>{shown.length === 1 ? '1 outfit' : `${shown.length} outfits`}</span>
+            {!selecting && <SelectLink s={s} />}
+          </div>
+        )}
         {outfits.length > 0 && (
           <div className={view.more ? 'pills all' : 'pills'} role="group" aria-label="Show">
             {[['all', 0] as const, ['favourites', 0] as const, ...offered].map(([f, n]) => (
@@ -200,13 +218,14 @@ export function OutfitsScreen() {
         )}
         <div className="outfit-grid">
           {shown.map((o) => (
-            <OutfitCard key={o.id} o={o} wardrobe={all} />
+            <OutfitCard key={o.id} o={o} wardrobe={all} s={s} />
           ))}
         </div>
         {filter === 'favourites' && !shown.length && <p className="saved">Tap the heart on an outfit to keep it here.</p>}
           </>
         )}
       </main>
+      {selecting && <DeleteFoot s={s} from="outfits" nameOf={(id) => outfits.find((o) => o.id === id)?.name} />}
     </>
   )
 }
@@ -296,9 +315,7 @@ export function OutfitScreen({ id }: { id: string }) {
           <button
             className="btn danger"
             onClick={async () => {
-              if (!(await ask({ title: `Delete “${o.name}”?`, text: 'The items themselves will stay.', yes: 'Delete', danger: true }))) return
-              await deleteOutfit(id)
-              leave()
+              if (await askDelete('outfits', [id], o.name)) leave()
             }}
           >
             Delete

@@ -71,6 +71,24 @@ main { padding: 8px var(--side) calc(40px + env(safe-area-inset-bottom)); max-wi
 .tabs :focus-visible { outline-offset: -3px; }
 .tools { display: flex; justify-content: space-between; align-items: center; min-height: 52px; color: var(--mute); }
 .tools .clear { margin-left: auto; margin-right: 22px; }
+.tools > span { margin-right: auto; }
+.tools .clear + .select { margin-left: 0; }
+.tools .select { margin-right: 22px; white-space: nowrap; }
+.tools .select:last-child { margin-right: 0; }
+/* Choosing several. The circle is white on any picture. */
+.bar.selecting h1 { white-space: nowrap; }
+.pick-mark { position: absolute; z-index: 3; left: 9px; top: 9px; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid #8b95a8; border-radius: 50%; background: #ffffffd9; color: transparent; }
+.pick-mark .line { width: 18px; stroke-width: 2.6; }
+.pick-mark.on { border-color: #23457c; background: #23457c; color: #fff; }
+.tile[aria-pressed=true] .pic, .outfit-card > [aria-pressed=true] .ground { outline: 3px solid var(--denim); outline-offset: -1px; }
+.wishes .pick-mark { position: static; flex: none; }
+.outfit-card .ground { position: relative; }
+[data-pick] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.match-foot > .btn.stop:disabled { opacity: .45; }
+.deleted-note .link { min-height: 48px; padding: 0 8px; font-weight: 600; }
+.bin-page small { color: var(--mute); }
+.bin-page > .saved { margin-bottom: 18px; }
+.bin-page > h2 { margin: 30px 0 14px; }
 .filters { display: grid; gap: 18px; padding-bottom: 20px; justify-items: start; }
 .notice { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; margin-bottom: 16px; background: var(--tile); border-radius: 8px; text-align: left; }
 .notice > b { color: var(--denim); flex: none; font-weight: 600; }

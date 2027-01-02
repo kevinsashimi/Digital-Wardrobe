@@ -2252,10 +2252,10 @@ try {
     assert.equal(await halves(), 'My items 204 Wishlist 1')
     // --- not for me, after a question
     await page.goto(`${site}/test/#/wishlist`)
-    for (const answer of ['Cancel', 'Remove']) {
+    for (const answer of ['Cancel', 'Delete']) {
       await page.locator('.wishes button').click()
       await button('Not for me').click()
-      await page.getByText('“Navy T-Shirt” and its photo are removed from your Wishlist.').waitFor()
+      await page.getByText('Delete “Navy T-Shirt”?').waitFor()
       await page.getByRole('alertdialog').getByRole('button', { name: answer }).click()
       if (answer === 'Cancel') await button('Back').click()
     }
@@ -2307,7 +2307,7 @@ try {
     for (let left = 4; left > 1; left--) {
       await page.locator('.wishes button', { hasText: 'Details are missing' }).first().click()
       await button('Not for me').click()
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
       await page.waitForFunction((n) => document.querySelectorAll('.wishes li').length === n, left)
     }
     // --- it is not among what there is: not in the search, the outfits, the duplicates or the diary
@@ -2345,7 +2345,7 @@ try {
     await page.goto(`${site}/test/#/wishlist`)
     await page.locator('.wishes button', { hasText: 'Yellow Trainers' }).click()
     await button('Not for me').click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await page.locator('.wishes li').waitFor()
     assert.equal(await halves(), 'My items 204 Wishlist 1')
     // --- with few items there are basics that would help
@@ -2525,6 +2525,7 @@ try {
     await window.getByRole('button', { name: 'Cancel' }).click()
     await window.waitFor({ state: 'detached' })
     await button('Delete').click()
+    await window.waitFor()
     await page.keyboard.press('Escape')
     await window.waitFor({ state: 'detached' })
     await page.getByLabel('Name').waitFor()

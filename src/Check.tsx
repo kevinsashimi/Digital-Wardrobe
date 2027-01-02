@@ -1,9 +1,9 @@
 // Something the owner might buy: what they have that is like it, what it goes with, and what to do about it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ask } from './ask'
 import { advise, makes, oftenText, type Advice, type Level } from './buying'
 import { tint } from './Board'
-import { db, deleteGarment, liveGarments, nowMine } from './db'
+import { askDelete } from './bin'
+import { db, liveGarments, nowMine } from './db'
 import { newPhotoJob } from './device'
 import { Shot } from './Finding'
 import { Reel } from './Idea'
@@ -68,9 +68,7 @@ function Checked({ g, all, profile, history, onLeave }: { g: Garment; all: Garme
   const about = [g.category && g.type && g.type !== 'other' && TYPES[g.category][g.type], g.colours.map((c) => COLOURS[c][0]).join(' and ')].filter(Boolean).join(' · ')
   const edit = () => go(`garment/${g.id}/edit`)
   async function notForMe() {
-    if (!(await ask({ title: 'Not for you?', text: `“${known || g.name.trim() ? title(g) : 'New photo'}” and its photo are removed from your Wishlist.`, yes: 'Remove', danger: true }))) return
-    await deleteGarment(g.id)
-    onLeave()
+    if (await askDelete('wishes', [g.id], known || g.name.trim() ? title(g) : 'New photo')) onLeave()
   }
   return (
     <>

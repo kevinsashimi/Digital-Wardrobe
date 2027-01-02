@@ -138,6 +138,17 @@ export interface Garment {
   wish?: 'kept'
   /** Set when deleted. The record stays, so that a later merge can remove other copies too. */
   deleted: number | null
+  /** Deleted, but all of it is still there and can be restored */
+  bin?: true
+  /** Gone for good, but it was worn: the one small picture that the diary shows, and whether it is a flat-lay */
+  trace?: { id: string; flat: boolean }
+}
+/** Whether it is the owner's now, and not deleted or only wished for */
+export const isHere = (g: Garment) => !g.deleted && !g.wish
+/** For a record of the past: the item as far as it can still be shown, whatever became of it */
+export function asWorn(g: Garment): Garment | null {
+  if (!g.deleted || g.bin) return g.pictures.length + g.pending.length ? g : null
+  return g.trace ? { ...g, pictures: [{ full: g.trace.id, thumb: g.trace.id, flat: g.trace.flat, view: 'front', of: null, mine: true, job: null }] } : null
 }
 
 export type JobKind = 'details' | 'flatlay'
@@ -423,6 +434,8 @@ export interface Outfit {
   updated: number
   /** Kept as a mark when deleted, so that merging a backup does not bring it back */
   deleted: number | null
+  /** Deleted, but it can be restored */
+  bin?: true
 }
 
 /** One entry of the diary: what was worn on a day. There can be several for a day. */

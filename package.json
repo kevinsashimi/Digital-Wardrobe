@@ -17,6 +17,7 @@
     "check:storage": "vite build && node tests/check_storage.mjs",
     "check:ai": "vite build && node tests/check_ai.mjs && node tests/check_joined.mjs",
     "check:backup": "vite build && node tests/check_backup.mjs",
+    "check:deleting": "vite build && node tests/check_deleting.mjs",
     "check:helper": "python3 tests/check_helper.py"
   },
   "dependencies": {

@@ -24,6 +24,7 @@ npm run check:match      # outfits, events and search, without a browser
 NODE_PATH=$(npm root -g) npm run check:storage   # storage that fails, stalls or closes
 NODE_PATH=$(npm root -g) npm run check:ai        # automatic details and flat-lays, with stand-ins for OpenAI and Hermes
 NODE_PATH=$(npm root -g) npm run check:backup    # moving, merging and refusing backup files
+NODE_PATH=$(npm root -g) npm run check:deleting  # choosing several, deleting, restoring, and what the diary keeps
 NODE_PATH=$(npm root -g) npm run check:update    # one tap leads to the newest version
 npm run check:helper     # the PC helper on its own
 ```

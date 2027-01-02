@@ -399,7 +399,7 @@ const checks = [
     pc.finish = true
     await list.getByRole('button', { name: 'White Shirt 1 similar in your wardrobe Maybe not', exact: true }).waitFor({ timeout: 20000 })
     await list.getByRole('button', { name: /^Lilac Polo Makes \d+ new outfits?, goes with \d items? Too early to say$/ }).waitFor()
-    for (const name of ['White Shirt', 'Lilac Polo']) await (await list.getByText(name).click(), await button(page, 'Not for me').click(), await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click(), list.getByText(name).waitFor({ state: 'detached' }))
+    for (const name of ['White Shirt', 'Lilac Polo']) await (await list.getByText(name).click(), await button(page, 'Not for me').click(), await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click(), list.getByText(name).waitFor({ state: 'detached' }))
     pc.each = null
 
     // Without the PC the photo waits, and the details can be filled in by hand.
@@ -412,7 +412,7 @@ const checks = [
     await button(page, 'Done').click()
     await page.locator('.verdict').waitFor()
     await button(page, 'Not for me').click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     // One the AI cannot make out
     pc.off = false
     pc.seen = { is_clothing: false }

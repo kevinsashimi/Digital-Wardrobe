@@ -3,7 +3,7 @@ import { useRef, type ReactNode } from 'react'
 import { Board, tint } from './Board'
 import { addOutfit } from './db'
 import { key, newName, sharedOccasions, slotOf } from './match'
-import { title, type Garment, type Outfit } from './model'
+import { isHere, title, type Garment, type Outfit } from './model'
 import { present } from './Outfits'
 import { go } from './router'
 
@@ -16,9 +16,21 @@ export const Bin = ({ onClick }: { onClick: () => void }) => (
   </button>
 )
 
+/** Items of a day that are not in the wardrobe any more: by name as far as they are known, and how many others */
+export function NotHere({ items, gone }: { items: Garment[]; gone: number }) {
+  const names = items.filter((g) => !isHere(g)).map(title)
+  const some = names.length > 3 ? `${names.length} of these items` : names.join(', ').replace(/, ([^,]*)$/, ' and $1')
+  return (
+    <>
+      {names.length > 0 && <small>{some} {names.length === 1 ? 'is' : 'are'} no longer in your wardrobe.</small>}
+      {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
+    </>
+  )
+}
+
 export function Entry({ items, gone, name: called = '', outfits, all, tag, label, photo, more, asked = false, onEdit, onDelete }: {
   items: Garment[]
-  /** How many were worn, or planned, that are no longer there */
+  /** How many were worn, or planned, that cannot be shown any more */
   gone: number
   /** What the outfit was called then */
   name?: string
@@ -38,16 +50,18 @@ export function Entry({ items, gone, name: called = '', outfits, all, tag, label
 }) {
   const busy = useRef(false)
   const shown = items.filter(slotOf)
-  const ids = shown.map((g) => g.id)
+  // What was deleted since is still shown, but there is no page for it, and it does not become part of an outfit.
+  const ids = shown.filter(isHere).map((g) => g.id)
+  const lost = shown.filter((g) => !isHere(g)).map((g) => g.id)
   const saved = ids.length > 1 ? outfits.find((o) => key(present(o, all).map((g) => g.id)) === key(ids)) : undefined
   const one = items.length === 1 ? items[0] : undefined
-  const to = one ? `garment/${one.id}` : saved && `outfit/${saved.id}`
+  const to = one ? (isHere(one) ? `garment/${one.id}` : undefined) : saved && `outfit/${saved.id}`
   const name = saved?.name ?? called
   async function save() {
     if (busy.current) return
     busy.current = true
     const taken = outfits.map((o) => o.name)
-    const occasions = label ? [label] : sharedOccasions(shown)
+    const occasions = label ? [label] : sharedOccasions(shown.filter(isHere))
     await addOutfit({ name: called && !taken.includes(called) ? called : newName(occasions, taken), items: ids, occasions }).finally(() => (busy.current = false))
   }
   const names = items.map(title).join(', ')
@@ -57,8 +71,8 @@ export function Entry({ items, gone, name: called = '', outfits, all, tag, label
         {tag}
         {(one || name) && <b>{one ? title(one) : name}</b>}
         {!one && names && <small>{names}</small>}
-        {gone > 0 && <small>{gone === 1 ? '1 item is' : `${gone} items are`} no longer in your wardrobe.</small>}
-        {!to && !photo && shown.length > 0 && <small>Tap a piece to see it</small>}
+        <NotHere items={items} gone={gone} />
+        {!to && !photo && ids.length > 0 && <small>Tap a piece to see it</small>}
       </span>
       {to && (
         <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
@@ -73,7 +87,7 @@ export function Entry({ items, gone, name: called = '', outfits, all, tag, label
         <>
           <div className={shown.length ? 'day-pair' : 'day-pair alone'}>
             {photo}
-            {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
+            {shown.length > 0 && <Board items={shown} fixed={lost} onSee={(g) => go(`garment/${g.id}`)} />}
           </div>
           {to ? (
             <button className="opens" onClick={() => go(to)}>
@@ -91,7 +105,7 @@ export function Entry({ items, gone, name: called = '', outfits, all, tag, label
         </button>
       ) : (
         <>
-          {shown.length > 0 && <Board items={shown} onSee={(g) => go(`garment/${g.id}`)} />}
+          {shown.length > 0 && <Board items={shown} fixed={lost} onSee={(g) => go(`garment/${g.id}`)} />}
           {about}
         </>
       )}

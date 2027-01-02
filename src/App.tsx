@@ -16,6 +16,8 @@ import { watchWorn } from './wornphoto'
 import { Nav } from './Nav'
 import { DiaryScreen } from './Diary'
 import { CheckScreen } from './Check'
+import { emptyBin } from './db'
+import { RecentlyDeletedScreen } from './RecentlyDeleted'
 import { WishlistScreen } from './Wishlist'
 import { ChooseScreen } from './Finding'
 import { DressScreen } from './Dress'
@@ -43,6 +45,9 @@ export function App() {
   useEffect(() => (opened ? watchQueue() : undefined), [opened])
   useEffect(() => (opened ? watchMatching() : undefined), [opened])
   useEffect(() => (opened ? watchWorn() : undefined), [opened])
+  useEffect(() => {
+    if (opened) emptyBin().catch(() => {}) // tried again the next time
+  }, [opened])
   return (
     <>
       <Catch>
@@ -63,9 +68,13 @@ export function App() {
 }
 
 function Screen() {
-  const [screen, id, view, more] = useRoute()
+  const [first, second, view, more] = useRoute()
+  // Choosing several is the same page in another state, so it keeps its place, its search and its filter.
+  const selecting = first === 'select'
+  const screen = selecting ? { wishes: 'wishlist', outfits: 'outfits', bin: 'deleted' }[second ?? ''] : first
+  const id = selecting ? undefined : second
   const wide = useWide()
-  const main = !screen || ['wishlist', 'outfits', 'outfit', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'dress' && (wide || id === 'show')) || (screen === 'trip' && id !== 'new' && view !== 'edit')
+  const main = !selecting && (!screen || ['wishlist', 'outfits', 'outfit', 'diary', 'trips'].includes(screen) || (screen === 'garment' && view !== 'edit') || (screen === 'dress' && (wide || id === 'show')) || (screen === 'trip' && id !== 'new' && view !== 'edit'))
   return (
     <>
       {main && <Nav on={currentTab()} />}
@@ -84,7 +93,7 @@ function Screen() {
       ) : screen === 'duplicates' ? (
         <DuplicatesScreen />
       ) : screen === 'outfits' ? (
-        <OutfitsScreen />
+        <OutfitsScreen selecting={selecting} />
       ) : screen === 'outfit' && id ? (
         <OutfitScreen key={id} id={id} />
       ) : screen === 'worn' && id ? (
@@ -110,15 +119,17 @@ function Screen() {
       ) : screen === 'tags' ? (
         <TagsScreen />
       ) : screen === 'wishlist' ? (
-        <WishlistScreen />
+        <WishlistScreen selecting={selecting} />
       ) : screen === 'check' && id ? (
         <CheckScreen key={id} id={id} view={view} />
+      ) : screen === 'deleted' ? (
+        <RecentlyDeletedScreen selecting={selecting} />
       ) : screen === 'profile' ? (
         <ProfileScreen />
       ) : screen === 'settings' ? (
         <SettingsScreen />
       ) : (
-        <WardrobeScreen />
+        <WardrobeScreen selecting={selecting} />
       )}
     </>
   )

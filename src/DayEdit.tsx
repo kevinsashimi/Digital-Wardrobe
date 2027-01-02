@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ask } from './ask'
 import { showDay } from './chosenday'
 import { PhotoOfDay, Questions, shotsOf } from './DayPhoto'
-import { db, editWorn, liveGarments, liveOutfits, stopLooking } from './db'
+import { db, editWorn, liveGarments, liveOutfits, pastGarments, stopLooking } from './db'
+import { NotHere } from './Entry'
 import { AddWindow, FindWindow, Shot } from './Finding'
 import { inOrder, key, slotOf } from './match'
-import { title, type Garment } from './model'
+import { isHere, title, type Garment } from './model'
 import { present } from './Outfits'
 import { back, behind, go } from './router'
 import { useStored } from './store'
@@ -23,6 +24,7 @@ const TITLE = 'What You Wore'
 export function DayEditScreen({ id, see }: { id: string; /** What is shown large: the photo, or an item */ see?: string }) {
   const w = useStored(async () => (await db.worn.get(id)) ?? null, [id])
   const all = useStored(liveGarments)
+  const past = useStored(pastGarments)
   const outfits = useStored(liveOutfits)
   const today = useToday()
   /** Only what the owner has changed */
@@ -57,7 +59,7 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
   }
   const release = useUnsaved({ changed, save, drop: () => {} })
 
-  if (w === undefined || !all || !outfits) return <Waiting title={TITLE} onBack={leave} />
+  if (w === undefined || !all || !past || !outfits) return <Waiting title={TITLE} onBack={leave} />
   if (!w || w.deleted)
     return (
       <>
@@ -67,7 +69,7 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
         </main>
       </>
     )
-  const shown = listed(all, on)
+  const shown = listed(past, on)
 
   const page = `worn/${id}`
   const shots = shotsOf(w, shown)
@@ -94,7 +96,7 @@ export function DayEditScreen({ id, see }: { id: string; /** What is shown large
           // Without any item that is stored, the day would go with its photo.
           <PhotoOfDay w={w} onSee={() => go(`${page}/photo`)} onDelete={async () => !changed || w.items.length > 0 || save()} />
         )}
-        <ItemList on={on} all={all} onChange={setItems} onSee={(g) => go(`${page}/${g.id}`)} say="Tap everything you wore." />
+        <ItemList on={on} all={all} past={past} onChange={setItems} onSee={(g) => go(`${page}/${g.id}`)} say="Tap everything you wore." />
         <Questions w={w} all={all} editing />
         <section aria-label="Date">
           <h2>Date</h2>
@@ -117,13 +119,13 @@ export const listed = (all: Garment[], on: string[]) => {
 }
 
 /** The items of one outfit of a day: each can be changed or taken out, and others added. Nothing is stored here. */
-export function ItemList({ on, all, say, onChange, onSee }: { on: string[]; all: Garment[]; /** In the window for adding, as long as nothing is ticked */ say: string; onChange: (items: string[]) => void; onSee: (g: Garment) => void }) {
+export function ItemList({ on, all, past = all, say, onChange, onSee }: { on: string[]; all: Garment[]; /** With what was deleted since, where that is still shown */ past?: Garment[]; /** In the window for adding, as long as nothing is ticked */ say: string; onChange: (items: string[]) => void; onSee: (g: Garment) => void }) {
   /** Which one is being replaced */
   const [finding, setFinding] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const shown = listed(all, on)
+  const shown = listed(past, on)
   const lost = on.length - shown.length
-  const old = finding ? all.find((g) => g.id === finding) : undefined
+  const old = finding ? past.find((g) => g.id === finding) : undefined
   const choice = all
     .filter((g) => slotOf(g) && !on.includes(g.id) && (!old || slotOf(g) === slotOf(old)))
     .sort((a, b) => b.created - a.created)
@@ -151,7 +153,11 @@ export function ItemList({ on, all, say, onChange, onSee }: { on: string[]; all:
             </li>
           ))}
         </ul>
-        {lost > 0 && <p className="saved">{lost === 1 ? '1 item is' : `${lost} items are`} no longer in your wardrobe.</p>}
+        {(lost > 0 || shown.some((g) => !isHere(g))) && (
+          <p className="saved">
+            <NotHere items={shown} gone={lost} />
+          </p>
+        )}
         <button className="btn" onClick={() => setAdding(true)}>
           <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />

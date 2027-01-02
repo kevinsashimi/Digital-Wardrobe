@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Also } from './Also'
 import { ask } from './ask'
-import { db, deleteGarment, notMine, proposeFlatlay, saveEdits, whereUsed, type Editable, type Edits } from './db'
+import { askDelete } from './bin'
+import { db, notMine, proposeFlatlay, saveEdits, whereUsed, type Editable, type Edits } from './db'
 import { Details } from './Details'
 import { hasAi, useDevice } from './device'
 import { ItemWork } from './ItemWork'
@@ -146,15 +147,8 @@ export function EditScreen({ g, picture }: { g: Garment; picture?: string }) {
           <button
             className="btn danger"
             onClick={async () => {
-              const sure = await ask({
-                title: `Delete “${title(g)}”?`,
-                text: 'Its pictures and details are deleted too. This cannot be undone.',
-                yes: 'Delete',
-                danger: true,
-              })
-              if (!sure) return
+              if (!(await askDelete(g.wish ? 'wishes' : 'items', [g.id], title(g)))) return
               settle()
-              await deleteGarment(g.id)
               leaveItem()
             }}
           >

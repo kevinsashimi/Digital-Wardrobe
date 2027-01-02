@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { ask } from './ask'
-import { liveGarments, lookAgain, pairsApart, separate, setApart } from './db'
+import { KEPT_DAYS, liveGarments, lookAgain, pairsApart, separate, setApart } from './db'
 import { hasAi, useDevice, type Device } from './device'
 import { findDuplicates, type Group } from './duplicates'
 import { cover, title, toRenew } from './model'
@@ -21,6 +21,10 @@ export function ItemsSettings() {
         Find duplicates
       </button>
       <p>Shows items that look the same, so you can compare them. Nothing is deleted.</p>
+      <button className="btn" onClick={() => go('deleted')}>
+        Recently deleted
+      </button>
+      <p>Items and outfits that you deleted in the last {KEPT_DAYS} days. You can restore them there.</p>
     </section>
   )
 }

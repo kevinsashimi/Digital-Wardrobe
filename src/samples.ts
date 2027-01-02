@@ -85,7 +85,7 @@ export const removeSamples = (gone: (id: string) => boolean = isSample) =>
     Promise.resolve(
       db.transaction('rw', [db.garments, db.images, db.outfits, db.tags, db.apart, db.worn, db.trips], async () => {
         const samples = await db.garments.filter((g) => isSample(g.id) && gone(g.id)).toArray()
-        await db.images.bulkDelete(samples.flatMap((g) => [...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb])))
+        await db.images.bulkDelete(samples.flatMap((g) => [...[...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]), ...(g.trace ? [g.trace.id] : [])]))
         const all = gone === isSample
         if (all) await db.images.where('id').startsWith(START).delete()
         await db.garments.bulkDelete(samples.map((g) => g.id))

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
 import { Board, Dots } from './Board'
 import { ask } from './ask'
-import { addOutfit, bringBack, deleteOutfit } from './db'
+import { addOutfit, bringBack, deleteOutfit, putInBin } from './db'
 import { again, wishFor, type Plan } from './events'
 import { SLOTS, judge, key, newName, others, type Idea } from './match'
 import type { Garment, Outfit } from './model'
@@ -52,7 +52,7 @@ export function Keep({ idea, outfits, event }: { idea: Idea; outfits: Outfit[]; 
     const untouched = fresh.get(o.id) === o.updated && !o.favourite
     if (!untouched && !(await ask({ title: `Remove “${o.name}” from your outfits?`, text: 'The items and your diary stay as they are.', yes: 'Remove', danger: true }))) return
     letGo.set(key(items), o)
-    await deleteOutfit(o.id)
+    await (untouched ? deleteOutfit(o.id) : putInBin([o.id]))
   }
   return (
     <button

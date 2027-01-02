@@ -20,6 +20,7 @@ import { countOf, facesOf, liveBatches, type Batch } from './matching'
 import { misfiled } from './misfiled'
 import { dismiss, forgetSettled, isDue, useDismissed } from './notices'
 import { finds, wordsOf } from './search'
+import { DeleteFoot, DeletedNote, Mark, SelectBar, SelectLink, useSelection, type Selection } from './Select'
 import { useStored } from './store'
 import { mostUsed, useTags } from './Tags'
 import { useHistory } from './Wearing'
@@ -71,7 +72,7 @@ function matches(g: Garment, v: View, h: History | null) {
   return !v.find || finds(v.find, wordsOf(g))
 }
 
-export function WardrobeScreen() {
+export function WardrobeScreen({ selecting }: { selecting: boolean }) {
   const all = useStored(liveGarments)
   const device = useDevice()
   const online = useOnline()
@@ -106,6 +107,7 @@ export function WardrobeScreen() {
     [all, history, JSON.stringify(view)],
   )
 
+  const s = useSelection('items', selecting, all?.map((g) => g.id))
   const loaded = !!all
   useLayoutEffect(() => {
     if (!loaded) return
@@ -171,13 +173,18 @@ export function WardrobeScreen() {
 
   return (
     <>
-      <Bar title="Wardrobe">
-        <SettingsButton />
-      </Bar>
+      {selecting ? (
+        <SelectBar s={s} shown={shown.map((g) => g.id)} />
+      ) : (
+        <Bar title="Wardrobe">
+          <SettingsButton />
+        </Bar>
+      )}
       {!all.length ? (
         <main className="empty">
           <Halves on="items" items={0} all={wishes} />
           <Rail />
+          <DeletedNote from="items" />
           {waiting}
           <h2>Start with a few clothes</h2>
           <p>Lay each one flat or hang it up, then take a photo. You can choose several from your gallery at once.</p>
@@ -187,8 +194,12 @@ export function WardrobeScreen() {
         </main>
       ) : (
         <main className="wardrobe">
-          <Halves on="items" items={all.length} all={wishes} />
-          <AddPhotos label="Add items" busy={progress} onPick={addPhotos} />
+          {!selecting && (
+            <>
+              <Halves on="items" items={all.length} all={wishes} />
+              <AddPhotos label="Add items" busy={progress} onPick={addPhotos} />
+            </>
+          )}
           <Find label="Search your wardrobe" value={view.find} onChange={(find) => change({ find })} />
           <nav className="tabs" aria-label="Category">
             {([[null, 'All'], ...Object.entries(CATEGORIES)] as [Category | null, string][]).map(([k, text]) => (
@@ -204,6 +215,7 @@ export function WardrobeScreen() {
                 Clear filters
               </button>
             )}
+            {!selecting && <SelectLink s={s} />}
             <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
               {filters ? `Filter (${filters})` : 'Filter'}
             </button>
@@ -286,6 +298,9 @@ export function WardrobeScreen() {
               />
             </section>
           )}
+          {!selecting && (
+            <>
+          <DeletedNote from="items" />
           {paused && (
             <Notice name="hold" about={about.hold} act="Settings" onAct={() => go('settings')}>
               Your new items are saved. Details and flat-lays are on hold until something is put right.
@@ -334,11 +349,13 @@ export function WardrobeScreen() {
               <span>{progress}</span>
             </p>
           )}
+            </>
+          )}
           {problem && <p className="problem">{problem}</p>}
           {shown.length ? (
             <ul className="grid">
               {shown.map((g) => (
-                <Tile key={g.id} g={g} progress={progressOf(g, online, device, !!pcProblem)} />
+                <Tile key={g.id} g={g} progress={progressOf(g, online, device, !!pcProblem)} s={s} />
               ))}
             </ul>
           ) : view.find.trim() ? (
@@ -367,6 +384,7 @@ export function WardrobeScreen() {
           )}
         </main>
       )}
+      {selecting && <DeleteFoot s={s} from="items" nameOf={(id) => all.filter((g) => g.id === id && !g.found).map(nameSoFar)[0]} />}
     </>
   )
 }
@@ -431,14 +449,15 @@ function Notice({ name, about, days, act, onAct, children }: { name: string; abo
   )
 }
 
-function Tile({ g, progress }: { g: Garment; progress: string | null }) {
+function Tile({ g, progress, s }: { g: Garment; progress: string | null; s: Selection }) {
   const name = nameSoFar(g)
   const page = `${g.found ? 'found' : 'garment'}/${g.id}`
-  return (
-    <li>
-      <a href={`#/${page}`} onClick={(e) => (e.preventDefault(), go(page))} className={g.pictures[0]?.flat ? 'tile flat' : 'tile'}>
+  const look = g.pictures[0]?.flat ? 'tile flat' : 'tile'
+  const about = (
+    <>
         <span className="pic">
           <Photo thumb id={cover(g).thumb} alt="" />
+          {s.on && <Mark on={s.has(g.id)} />}
           {progress && <em className={g.pending.length || progress === 'Needs a look' ? 'act' : ''}>{progress}</em>}
           {g.favourite && (
             <i className="love" role="img" aria-label="Favourite">
@@ -452,7 +471,19 @@ function Tile({ g, progress }: { g: Garment; progress: string | null }) {
             <Swatch key={c} colour={c} />
           ))}
         </span>
-      </a>
+    </>
+  )
+  return (
+    <li {...s.hold(g.id)}>
+      {s.on ? (
+        <button className={look} aria-pressed={s.has(g.id)} onClick={() => s.tap(g.id)}>
+          {about}
+        </button>
+      ) : (
+        <a href={`#/${page}`} draggable={false} onClick={(e) => (e.preventDefault(), go(page))} className={look}>
+          {about}
+        </a>
+      )}
     </li>
   )
 }

@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Board, Piece } from './Board'
-import { liveGarments, liveOutfits } from './db'
+import { liveGarments, liveOutfits, pastGarments } from './db'
 import { looking, place, showDay, useDiary, weekMonth } from './chosenday'
 import { Looking, LookingAgain, PhotoButton, Questions, shotsOf } from './DayPhoto'
 import { hasAi, useDevice } from './device'
 import { Entry } from './Entry'
 import { inOrder, key, slotOf } from './match'
-import { title, type Garment, type Outfit, type Worn } from './model'
+import { isHere, title, type Garment, type Outfit, type Worn } from './model'
 import { SettingsButton, present } from './Outfits'
 import { back, go } from './router'
 import { findsWorn } from './search'
@@ -24,6 +24,8 @@ import { addDays, byWear, dayName, daysBetween, inMonth, likely, longAgo, onDay,
  */
 export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry whose photo is shown large */ see?: string }) {
   const all = useStored(liveGarments)
+  /** A day shows what was worn, whatever became of it since. */
+  const past = useStored(pastGarments)
   const outfits = useStored(liveOutfits)
   const h = useHistory()
   const { today, day, month, week, whole, turn, turnWeek, setWhole } = useDiary()
@@ -61,7 +63,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
     back('diary')
   }
 
-  const loaded = !!all && !!outfits && !!h
+  const loaded = !!all && !!past && !!outfits && !!h
   useLayoutEffect(() => {
     if (!loaded) return
     scrollTo(0, place[list])
@@ -80,7 +82,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
     if (need > 0 && room > 0) scrollBy({ top: Math.min(need, room), behavior: 'smooth' })
   }, [taps])
 
-  if (!all || !outfits || !h) return <Waiting title="Diary" />
+  if (!all || !past || !outfits || !h) return <Waiting title="Diary" />
   if (!all.length && !h.worn.length)
     return (
       <>
@@ -93,7 +95,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
       </>
     )
 
-  const byId = new Map(all.map((g) => [g.id, g]))
+  const byId = new Map(past.map((g) => [g.id, g]))
   const of = (w: Worn) => inOrder(w.items.flatMap((id) => byId.get(id) ?? []))
   const days = new Map<string, Worn[]>()
   for (const w of h.worn) days.set(w.day, [...(days.get(w.day) ?? []), w])
@@ -150,7 +152,7 @@ export function DiaryScreen({ opened, see }: { opened: boolean; /** The entry wh
             typed={typed}
             only={only}
             onOnly={(id) => setOnly((looking.only = id))}
-            wardrobe={byId}
+            wardrobe={new Map(past.filter((g) => isHere(g) || h.item(g.id).count).map((g) => [g.id, g]))}
             h={h}
             onDay={(d) => {
               showDay(d)

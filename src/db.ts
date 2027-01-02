@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, inWords, lookingAt, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
+  DETAILS, MAX_PHOTOS, anew, asWorn, cleanTag, flatFor, fromOlder, hasSide, inOrder, inWords, lookingAt, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
   type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type Look, type Seen, type StoredImage, type Trip, type View, type Worn, together,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -312,7 +312,7 @@ export async function addOutfit(o: Pick<Outfit, 'name' | 'items' | 'occasions'>)
 }
 export const editOutfit = (id: string, change: Partial<Pick<Outfit, 'name' | 'items' | 'occasions' | 'favourite'>>) =>
   db.outfits.update(id, { ...change, updated: Date.now() })
-export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], deleted: Date.now(), updated: Date.now() })
+export const deleteOutfit = (id: string) => db.outfits.update(id, { items: [], bin: undefined, deleted: Date.now(), updated: Date.now() })
 /** One that was deleted, just as it was */
 export async function bringBack(o: Outfit): Promise<Outfit> {
   const back = { ...o, deleted: null, updated: Date.now() }
@@ -329,24 +329,40 @@ export async function addWorn(...list: Pick<Worn, 'day' | 'items' | 'name'>[]): 
   const now = Date.now()
   await inTime(Promise.resolve(db.worn.bulkAdd(list.map((w, i): Worn => ({ ...w, id: crypto.randomUUID(), created: now + i, updated: now + i, deleted: null })))), 20_000, 'saving')
 }
-/** In words, where an item would be missed: "2 outfits and your diary". Empty when nowhere. */
-export async function whereUsed(id: string): Promise<string> {
-  const outfits = (await liveOutfits()).filter((o) => o.items.includes(id)).length
-  const worn = (await liveWorn()).some((w) => w.items.includes(id))
-  const trips = (await liveTrips()).filter((t) => t.looks.some((l) => l.items.includes(id))).length
-  const parts = [outfits && (outfits === 1 ? '1 outfit' : `${outfits} outfits`), worn && 'your diary', trips && (trips === 1 ? '1 trip' : `${trips} trips`)].filter(Boolean)
-  return parts.join(', ').replace(/, ([^,]*)$/, ' and $1')
+/** In words, where items would be missed: "2 outfits and 1 trip". Empty when nowhere. And how many of them. */
+async function missedFrom(ids: string[]) {
+  const some = (items: string[]) => items.some((i) => ids.includes(i))
+  const outfits = (await liveOutfits()).filter((o) => some(o.items))
+  const trips = (await liveTrips()).filter((t) => t.looks.some((l) => some(l.items)))
+  const used = new Set([...outfits.flatMap((o) => o.items), ...trips.flatMap((t) => t.looks.flatMap((l) => l.items))])
+  const parts = [outfits.length && (outfits.length === 1 ? '1 outfit' : `${outfits.length} outfits`), trips.length && (trips.length === 1 ? '1 trip' : `${trips.length} trips`)].filter(Boolean)
+  return { where: parts.join(' and '), many: ids.filter((i) => used.has(i)).length, worn: (await liveWorn()).some((w) => some(w.items)) }
 }
-export const editWorn = (id: string, change: Partial<Pick<Worn, 'day' | 'items' | 'name'>>) => db.worn.update(id, { ...change, updated: Date.now() })
+export const whereUsed = async (id: string): Promise<string> => (await missedFrom([id])).where
+/** What deleting items means elsewhere, in whole sentences */
+export async function ifDeleted(ids: string[]): Promise<string> {
+  const { where, many, worn } = await missedFrom(ids)
+  const one = ids.length === 1
+  return [
+    where && (one ? `It is in ${where}, and would be missing there.` : `${many === ids.length ? 'All' : many} of them ${many === 1 ? 'is' : 'are'} in ${where}, and would be missing there.`),
+    worn && `Your diary still shows ${one ? 'it' : 'them'}.`,
+  ].filter(Boolean).join(' ')
+}
+export async function editWorn(id: string, change: Partial<Pick<Worn, 'day' | 'items' | 'name'>>) {
+  await db.worn.update(id, { ...change, updated: Date.now() })
+  if (change.items) await dropTraces()
+}
 const withPhoto = <T>(work: () => Promise<T>) => inTime(Promise.resolve(db.transaction('rw', db.worn, db.images, db.garments, work)), 20_000, 'saving')
-export const deleteWorn = (id: string) =>
-  withPhoto(async () => {
+export async function deleteWorn(id: string) {
+  await withPhoto(async () => {
     const w = await db.worn.get(id)
     if (!w) return
     if (w.photo) await drop(w.photo)
     const { photo: _, seen: __, ...rest } = w
     await db.worn.put({ ...rest, items: [], deleted: Date.now(), updated: Date.now() })
   })
+  await dropTraces()
+}
 
 // --- A photo of what is worn ---
 
@@ -712,14 +728,77 @@ export const arrange = (id: string, order: string[]) =>
     g.arranged = true
   })
 
-export const deleteGarment = (id: string) =>
-  inBoth(async () => {
-    const g = await db.garments.get(id)
-    if (!g) return
-    await Promise.all([...g.pictures, ...g.pending].map(drop))
+export const deleteGarment = (id: string) => deleteForGood([id])
+
+// --- Deleting, and bringing back -----------------------------------------------------------------
+
+/** So long can deleted items and outfits be restored */
+export const KEPT_DAYS = 30
+const DAY = 86_400_000
+export const daysLeft = (deleted: number, now = Date.now()) => Math.max(1, Math.ceil((deleted + KEPT_DAYS * DAY - now) / DAY))
+
+const inBin = <T>(work: () => Promise<T>) => inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, db.outfits, db.worn, work)), 30_000, 'saving')
+/** Items and outfits alike. All of them, or none. */
+export const putInBin = (ids: string[]) =>
+  inBin(async () => {
     const now = Date.now()
-    await db.garments.update(id, { pictures: [], pending: [], deleted: now, updated: now })
+    for (const table of [db.garments, db.outfits] as Table<Garment | Outfit, string>[]) await table.where('id').anyOf(ids).modify((x) => void (x.deleted || Object.assign(x, { deleted: now, updated: now, bin: true })))
   })
+export const takeFromBin = (ids: string[]) =>
+  inBin(async () => {
+    const now = Date.now()
+    for (const table of [db.garments, db.outfits] as Table<Garment | Outfit, string>[])
+      await table.where('id').anyOf(ids).modify((x) => {
+        if (!x.bin) return
+        delete x.bin
+        Object.assign(x, { deleted: null, updated: now })
+      })
+  })
+/** What can be restored, the latest first */
+export const liveBin = async () => {
+  const last = <T extends { deleted: number | null }>(list: T[]) => list.sort((a, b) => b.deleted! - a.deleted!)
+  return { garments: last(await db.garments.filter((g) => !!g.bin).toArray()), outfits: last(await db.outfits.filter((o) => !!o.bin).toArray()) }
+}
+const wornItems = async () => new Set((await liveWorn()).flatMap((w) => w.items))
+/** Only a mark is left, and one small picture if the diary shows it. */
+// An async function, or the transaction would not wait for what is in it.
+export const deleteForGood = (ids: string[]) => inBin(async () => await leaveMarks(ids))
+/** Part of a larger piece of work */
+async function leaveMarks(ids: string[]) {
+  const now = Date.now()
+  const worn = await wornItems()
+  for (const g of (await db.garments.bulkGet(ids)).flatMap((g) => g ?? [])) {
+    const flats = g.pictures.filter((p) => p.flat)
+    const flat = flats.find((p) => p.view === 'front') ?? flats[0]
+    const face = worn.has(g.id) ? (flat ?? g.pictures[0] ?? g.pending[0]) : undefined
+    await db.images.bulkDelete([...g.pictures, ...g.pending].flatMap((p) => [p.full, p.thumb]).filter((i) => i !== face?.thumb))
+    const { bin: _, found: __, ...rest } = g
+    await db.garments.put({ ...rest, pictures: [], pending: [], ...(face && { trace: { id: face.thumb, flat: !!flat } }), deleted: g.deleted ?? now, updated: now })
+  }
+  for (const o of (await db.outfits.bulkGet(ids)).flatMap((o) => o ?? [])) {
+    const { bin: _, ...rest } = o
+    await db.outfits.put({ ...rest, items: [], deleted: o.deleted ?? now, updated: now })
+  }
+}
+/** Small pictures that no day shows any more */
+const dropTraces = () =>
+  inBin(async () => {
+    const worn = await wornItems()
+    for (const g of await db.garments.filter((g) => !!g.trace && !worn.has(g.id)).toArray()) {
+      await db.images.delete(g.trace!.id)
+      const { trace: _, ...rest } = g
+      await db.garments.put(rest)
+    }
+  })
+/** What was deleted long ago goes for good. */
+export async function emptyBin(now = Date.now()) {
+  const { garments, outfits } = await liveBin()
+  const old = [...garments, ...outfits].filter((x) => x.deleted! + KEPT_DAYS * DAY <= now).map((x) => x.id)
+  if (old.length) await deleteForGood(old)
+  await dropTraces()
+}
+/** Everything that can still be shown, with what is deleted or only wished for. For looking back. */
+export const pastGarments = async () => (await db.garments.toArray()).flatMap((g) => asWorn(g) ?? [])
 
 // --- Several items in one photo ---
 
@@ -822,10 +901,9 @@ export async function addFound(id: string, chosen: Chosen[], outfit?: { name: st
     // The first one comes first in the wardrobe, which shows the newest first.
     for (const [n, { c, made }] of ready.entries()) await addChosen(ids[n], now + ready.length - n, c, made, then, g.wish)
     if (outfit) await db.outfits.add({ ...outfit, items: outfit.items.map((i) => (typeof i === 'number' ? ids[i] : i)), id: crypto.randomUUID(), favourite: false, created: now, updated: now, deleted: null })
-    await Promise.all([...g.pictures, ...g.pending].map(drop))
-    await db.garments.put({ ...empty(id, g.created, []), updated: now, deleted: now })
+    await leaveMarks([id])
   }
-  await inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, db.outfits, work)), 20_000, 'saving')
+  await inTime(Promise.resolve(db.transaction('rw', db.garments, db.images, db.outfits, db.worn, work)), 20_000, 'saving')
   return ids
 }
 
