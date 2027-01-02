@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import {
-  DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, lookingAt, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
+  DETAILS, MAX_PHOTOS, anew, cleanTag, flatFor, fromOlder, hasSide, inOrder, inWords, lookingAt, mainPhoto, nameCase, pairId, photosOf, settle, severalIn, sideOf, tagKey, toFillIn, toRenew, withFlat,
   type Apart, type Category, type Detail, type Found, type FoundItem, type Fresh, type Garment, type ItemPicture, type Job, type Outfit, type Picture, type Look, type Seen, type StoredImage, type Trip, type View, type Worn, together,
 } from './model'
 import { evenMargins, makePicture, type Rendered } from './images'
@@ -510,6 +510,14 @@ export const detailsDone = (id: string, full: string, begun: Job) =>
     if (!isStill(p, begun)) return
     const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.found || p.view === 'front' || p.view === 'back') && !hasSide(g, p)
     p.job = draw ? { kind: 'flatlay', state: 'queued', fill: false } : null
+  })
+
+/** A further photo of an item shows other things too. It is looked at once more, for this item alone. */
+export const onlyThis = (id: string, full: string, begun: Job) =>
+  changePhoto(id, full, (p, g) => {
+    if (!isStill(p, begun)) return
+    p.only = inWords(g)
+    p.job = anew(p.job!)
   })
 
 /** The owner has seen that it did not work, and does not want another try. */

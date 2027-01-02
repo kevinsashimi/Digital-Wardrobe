@@ -1560,6 +1560,45 @@ const checks = [
     const [[g], images] = await stored(page, 'garments', 'images')
     assert.deepEqual([g.pictures[0].flat, g.pictures[0].of, g.pending.length, images], [true, second, 0, 12], 'still one of each side, and nothing left behind')
   }],
+  ['AI by PC: a further photo that shows other things too is only about this item', async (box) => {
+    const pc = await standInPc(box)
+    Object.assign(pc, { finish: true, views: ['front', 'back'], each: { 0: { name: 'White graphic T-shirt' }, 1: { items: 2, name: 'Black shorts' } } })
+    const page = await paired(box)
+    await add(page)
+    await flats(page, 1)
+    await page.locator('.grid a').click()
+    await button(page, 'Edit').click()
+    const quiet = async (sent) => {
+      for (let i = 0; i < 150 && (pc.sent.length < sent || pc.jobs.size || (await stored(page, 'garments'))[0][0].pictures.some((p) => p.job)); i++) await wait(100)
+      await wait(600)
+      assert.equal(pc.sent.length, sent)
+    }
+    await button(page, 'Add photos').click()
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
+    await chooser.setFiles([{ name: 'back.png', mimeType: 'image/png', buffer: png }])
+    // Looked at, then once more for this one. The stand-in calls that one worn, so it counts as a front, which is there.
+    await quiet(3)
+    assert.deepEqual(pc.kinds, ['photo', 'details', 'details'])
+    assert.deepEqual(pc.queries.map((q) => q.only), [undefined, undefined, 'White Graphic T-Shirt'])
+    const item = async () => (await stored(page, 'garments'))[0][0]
+    assert.equal((await item()).name, 'White Graphic T-Shirt', 'the item stays what it is')
+    // A flat-lay that the owner asks for says which one is meant too, also under a name of their own.
+    await page.getByLabel('Name').fill('Lucky One')
+    await button(page, 'Done').click()
+    await button(page, 'Edit').click()
+    const further = (await item()).pictures.at(-1).full
+    await page.locator(`[data-picture="${further}"] .photo`).click()
+    await button(page.locator('.viewer'), 'Make a flat-lay').click()
+    await button(page.getByRole('alertdialog'), 'Make new').click()
+    await quiet(4)
+    assert.deepEqual([pc.kinds[3], pc.queries[3].only], ['flatlay', 'White Graphic T-Shirt'], 'from what it was known as then')
+    const first = (await item()).pictures.find((p) => !p.flat && p.full !== further).full
+    await page.locator(`[data-picture="${first}"] .photo`).click()
+    await button(page.locator('.viewer'), 'Make a new flat-lay').click()
+    await button(page.getByRole('alertdialog'), 'Make new').click()
+    await quiet(5)
+    assert.match(pc.queries[4].only, /^Lucky One \(.*T-shirt\)$/)
+  }],
   ['AI by PC: notices can be dismissed, and come back with something new', async (box) => {
     const pc = await standInPc(box)
     Object.assign(pc, { finish: true, count: 6, found: BED })

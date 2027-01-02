@@ -1,10 +1,10 @@
 // Does the AI work that is waiting, while the app is open and online: with the owner's PC, or else with OpenAI.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { askForMissing, db, detailsDone, fillIn, keepFound, mainOf, moveJob, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
+import { askForMissing, db, detailsDone, fillIn, keepFound, mainOf, moveJob, onlyThis, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
 import { toldToo } from './found'
-import { LISTED, maySeveral, meant, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
+import { LISTED, inWords, maySeveral, meant, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
 import { AiError, drawFlatlay, findItems, readFound, seeDetails, tidy, type Seen } from './openai'
 import { isOnline } from './pretend'
 import { OLD, PcError, canFind, forget, picture, send, status, type Pc } from './pc'
@@ -92,6 +92,9 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
   await fillIn(g.id, seen.details)
 }
 
+/** A further photo of an item shows others as well, and it is not known yet that only this one is meant. */
+const showsOthers = ({ g, p, job }: Task, seen: Pick<Seen, 'several'>) => seen.several && !job.fill && !p.only && !p.one && !p.found && !!inWords(g)
+
 /** The photo shows several things, so they are found first. What was asked for waits until the owner has chosen. */
 const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? 'details' : 'photo' })
 async function useFound({ g, p, job }: Task, found: Omit<Found, 'then'>) {
@@ -165,6 +168,7 @@ async function doOne(t: Task, key: string): Promise<boolean> {
           await countSpend('details', seen.dollars)
           if (!(await stillWanted(g.id, p.full, job))) return true
           if (seen.several && maySeveral(g, p)) return await put(findFirst(job)), true
+          if (showsOthers(t, seen)) return await onlyThis(g.id, p.full, job), true
           await useSeen(t, seen)
           const side = seen.view === 'front' || seen.view === 'back' || (!!p.only && seen.isClothing)
           if (job.kind === 'photo' && side) await put({ kind: 'flatlay', state: 'queued', fill: false })
@@ -324,6 +328,12 @@ async function advance(pc: Pc, t: Task, finds: boolean): Promise<string | null> 
       if (seen.several && maySeveral(g, p)) {
         await countSpend('details', 0)
         await put(findFirst(job))
+        await forget(pc, id)
+        return null
+      }
+      if (showsOthers(t, seen) && (await canFind(pc))) {
+        await countSpend('details', 0)
+        await onlyThis(g.id, p.full, begun)
         await forget(pc, id)
         return null
       }

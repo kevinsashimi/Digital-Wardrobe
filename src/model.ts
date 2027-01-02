@@ -360,7 +360,19 @@ export const sideOf = (p: ItemPicture, view = p.view): View | null => ((p.only |
  * What the AI is told to look for when a photo shows more than the item. If the owner has saved such a photo as one item,
  * that is its name, as soon as there is one. Without it, the AI would have to ask which thing is meant.
  */
-export const meant = (g: Garment, p: ItemPicture, job: Job): string | undefined => p.only ?? (p.found && job.kind !== 'details' ? g.name.trim() || undefined : undefined)
+export const meant = (g: Garment, p: ItemPicture, job: Job): string | undefined =>
+  p.only ??
+  (p.found && job.kind !== 'details' ? g.name.trim() || undefined : undefined) ??
+  // A further photo may show more than this item, whoever asks for the flat-lay.
+  (job.kind === 'flatlay' && photosOf(g).length > 1 ? inWords(g) : undefined)
+/** The item in words that the AI understands, also when the owner has given it a name of their own: "Lucky One (white T-shirt)" */
+export function inWords(g: Garment): string | undefined {
+  const name = g.name.trim()
+  const kind = g.category && g.type && g.type !== 'other' ? TYPES[g.category][g.type] : ''
+  if (!kind || (name && !g.edited.includes('name')) || name.toLowerCase().includes(kind.toLowerCase())) return name || undefined
+  const plain = [g.colours[0] && COLOURS[g.colours[0]][0].toLowerCase(), /^[A-Z]-/.test(kind) ? kind : kind.toLowerCase()].filter(Boolean).join(' ')
+  return name ? `${name} (${plain})` : plain
+}
 
 /** The AI is about to fill in the item */
 export const isFilling = (g: Garment) => g.pictures.some((p) => p.job?.fill && p.job.state !== 'failed')
