@@ -4,11 +4,11 @@ import { cutOf, type Kind } from './cutout'
 import type { Garment } from './model'
 
 /** Raise this when the cutting gets better. */
-const STORE = `wardrobe-cuts-1-${__CHANNEL__}`
+const STORE = `wardrobe-cuts-2-${__CHANNEL__}`
 const addressOf = (id: string, kind: Kind) => `/cut/${id}/${kind}`
 
-export const kindOf = (g: Pick<Garment, 'category'>): Kind =>
-  g.category === 'bottoms' || g.category === 'onepieces' ? 'legs' : g.category === 'shoes' ? 'shoes' : g.category === 'bags' || g.category === 'accessories' ? 'things' : 'clothes'
+export const kindOf = (g: Pick<Garment, 'category' | 'type'>): Kind =>
+  g.category === 'bottoms' || g.category === 'onepieces' ? 'legs' : g.category === 'shoes' ? (g.type && g.type !== 'trainers' ? 'shoes' : 'trainers') : g.category === 'bags' || g.category === 'accessories' ? 'things' : 'clothes'
 
 /** A few work side by side, so that a page full of outfits is soon there. null if this browser cannot do that. */
 let workers: Worker[] | null | undefined

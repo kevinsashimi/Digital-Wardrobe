@@ -20,7 +20,7 @@ function apply() {
   if (chosen === 'auto') delete root.dataset.theme
   else root.dataset.theme = chosen
   // The bar around the app follows too.
-  for (const { meta, own } of system) meta.content = chosen === 'auto' ? own : chosen === 'dark' ? '#11151c' : '#ffffff'
+  for (const { meta, own } of system) meta.content = chosen === 'auto' ? own : chosen === 'dark' ? '#170d1c' : '#ffffff'
 }
 apply()
 

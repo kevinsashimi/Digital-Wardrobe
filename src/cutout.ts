@@ -2,9 +2,10 @@
 
 /**
  * Enclosed white is ground as well between the legs of trousers, however little there is, and in a handle or a belt if
- * there is a lot. Things lie in larger shadows than clothes. Shoes often have a white sole, so theirs is left alone.
+ * there is a lot. Things and shoes lie in larger shadows than clothes. Trainers often have a white sole, so theirs is
+ * left alone.
  */
-export type Kind = 'clothes' | 'legs' | 'shoes' | 'things'
+export type Kind = 'clothes' | 'legs' | 'shoes' | 'trainers' | 'things'
 /** Works on the pixels themselves. White that is part of the item stays. */
 export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: Kind): void {
   const n = w * h
@@ -56,23 +57,28 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
   const item = n - count(roomy)
   if (count(out) - count(roomy) > item * 0.03) out = roomy
 
+  // Between two shoes lies their shadow more than white. It cannot be told from shoes that are grey themselves.
+  let greys = 0
+  for (let p = 0; p < n; p++) if (!out[p] && low[p] > 110 && low[p] < 174 && grey[p] < 9) greys++
+  const dark = greys > item * 0.15 ? 205 : 174
+  const ground = kind === 'shoes' ? (p: number) => low[p] >= dark && grey[p] < 9 : near
   const enclosed: number[] = []
   if (kind !== 'clothes') {
     const seen = Uint8Array.from(out)
     for (let p = 0; p < n; p++) {
-      if (seen[p] || !near(p)) continue
+      if (seen[p] || !ground(p)) continue
       const one = [p]
       seen[p] = 1
       for (let k = 0; k < one.length; k++) {
         const q = one[k]
         const x = q % w
         for (const m of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w])
-          if (m >= 0 && m < n && !seen[m] && near(m)) {
+          if (m >= 0 && m < n && !seen[m] && ground(m)) {
             seen[m] = 1
             one.push(m)
           }
       }
-      if (one.length > n * (kind === 'legs' ? 0.0003 : 0.012)) for (const q of one) enclosed.push(q)
+      if (one.length > n * { legs: 0.0003, shoes: 0.0003, trainers: 0.012, things: 0.012, clothes: 1 }[kind]) for (const q of one) enclosed.push(q)
     }
   }
   // How light the item itself is. A white shoe has white in it, and a necklace has white within it.
@@ -89,10 +95,10 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
   if (!pale) {
     for (const p of enclosed) out[p] = 1
     // The soft shadow under it goes as well, as far as it is one. Small things lie in larger shadows than clothes.
-    const small = kind === 'things'
+    const small = kind === 'things' || kind === 'shoes'
     const rim: number[] = []
     for (let p = 0; p < n; p++) if (!out[p] && ((p % w > 0 && out[p - 1]) || (p % w < w - 1 && out[p + 1]) || (p >= w && out[p - w]) || (p < n - w && out[p + w]))) rim.push(p)
-    for (const floor of small ? [200, 214, 228] : [224, 234]) {
+    for (const floor of kind === 'shoes' ? [174, 188, 200, 214, 228].filter((f) => f >= dark) : small ? [200, 214, 228] : [224, 234]) {
       const more = flood(rim, (p) => grey[p] < (small ? 12 : 9) && low[p] >= floor, Uint8Array.from(out))
       if (count(more) - count(out) >= item * (small ? 0.16 : 0.08)) continue
       out = more
