@@ -1,6 +1,6 @@
 // Checks what a photo of the day is compared with, and what follows from the answer.  node tests/check_recognise.mjs
 import assert from 'node:assert/strict'
-import { readWorn, similar, toCompare } from '../src/recognise.ts'
+import { readOwned, readWorn, similar, toCompare } from '../src/recognise.ts'
 
 const check = (name, work) => (work(), console.log(`OK    ${name}`))
 const thing = (name, category, type, colour, more = {}) => ({ name, category, type, colour, pattern: 'plain', box: [0, 0, 50, 50], ...more })
@@ -38,4 +38,12 @@ check('nonsense adds nothing', () => {
   for (const bad of [null, 'x', {}, { rows: 'x' }]) assert.equal(readWorn(bad, rows), null)
   assert.deepEqual(readWorn({ rows: [null, { n: 1, is: 'Z', sure: true }, { n: 2, is: 5, also: 'B' }, { n: 9, is: 'A' }, { n: '3', is: 'AB', also: [null, 'E'] }] }, rows), { worn: [], ask: [], news: [0, 2, 3], left: [] })
 })
+{
+  const rows = [{ m: 5, ids: ['a', 'b'] }, { m: 6, ids: ['c'] }, { m: 7, ids: ['a'] }]
+  const say = (...r) => readOwned({ rows: r }, rows)?.map((x) => [x.m, x.id])
+  assert.deepEqual(say({ n: 1, is: 'b', sure: true }, { n: 2, is: 'A', sure: false }, { n: 3, is: null, sure: true }), [[5, 'b']])
+  assert.deepEqual(say({ n: 1, is: 'C', sure: true }, { n: 9, is: 'A', sure: true }, null, { n: 2, is: 'AB', sure: true }), [])
+  assert.equal(readOwned({}, rows), null)
+  console.log('OK    only what is surely owned already is said to be')
+}
 console.log('ALL OK')

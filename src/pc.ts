@@ -111,6 +111,7 @@ export async function sendOverview(pc: Pc, id: string, ordered: boolean, picture
   await call(pc, `/jobs/${id}?kind=${ordered ? 'match' : 'matchany'}`, { method: 'PUT', body: picture })
 }
 
+export const canTell = async (pc: Pc): Promise<boolean> => !!(await (await call(pc, '/hello')).json()).kinds?.includes('worn')
 /** Whether the PC can tell which of the owner's things are worn. Throws if it has to be updated for that. */
 export async function canRecognise(pc: Pc) {
   const { kinds } = await (await call(pc, '/hello')).json()

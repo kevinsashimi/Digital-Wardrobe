@@ -123,7 +123,7 @@ export function WardrobeScreen() {
   const about = {
     hold: paused ? [paused] : [],
     break: ids(all?.filter((g) => g.pictures.some((p) => p.job && p.job.state !== 'failed')) ?? []),
-    made: added?.ids ?? [],
+    made: [...(added?.ids ?? []), ...(added?.had ?? [])],
     several: ids(several),
     review: ids(review),
     category: ids(odd),
@@ -139,7 +139,7 @@ export function WardrobeScreen() {
 
   const incomplete = all.filter(needsDetails).length
   // Added from one photo a moment ago, and still being worked on
-  const fresh = added ? all.filter((g) => added.ids.includes(g.id)) : []
+  const fresh = added ? all.filter((g) => added.ids.includes(g.id) || added.had?.includes(g.id)) : []
   const making = fresh.flatMap((g) => g.pictures.flatMap((p) => (p.job && p.job.state !== 'failed' ? p.job.kind : [])))
   const unworn = history ? all.filter((g) => notWornLately(g, history)).length : 0
   const favourites = all.filter((g) => g.favourite).length
@@ -159,7 +159,7 @@ export function WardrobeScreen() {
         {b.state === 'ready'
           ? `${countOf(b)} new ${countOf(b) === 1 ? 'photo' : 'photos'} to match`
           : b.state === 'adding'
-            ? `Adding ${b.expected} photos`
+            ? `Adding ${b.expected} ${b.expected === 1 ? 'photo' : 'photos'}`
             : b.note
               ? `${countOf(b)} new photos could not be compared`
               : `Looking at ${countOf(b)} new ${countOf(b) === 1 ? 'photo' : 'photos'}`}
@@ -311,8 +311,9 @@ export function WardrobeScreen() {
           {waiting}
           {added && making.length > 0 && !paused && !pcProblem && (
             <Notice name="made" about={about.made}>
-              {added.ids.length === 1 ? '1 new item' : `${added.ids.length} new items`}
-              {added.outfit && ' and 1 outfit'}. {making.every((k) => k === 'details') ? 'Details' : making.includes('details') || making.includes('photo') ? 'Details and flat-lays' : 'Flat-lays'} are being made.
+              {added.ids.length > 0 && (added.ids.length === 1 ? '1 new item' : `${added.ids.length} new items`)}
+              {added.outfit && ' and 1 outfit'}
+              {added.had?.length ? (added.ids.length ? `, and a new photo of ${added.had.length} you have` : `The photo was added to ${added.had.length === 1 ? 'your item' : 'your items'}`) : ''}. {!added.ids.length ? 'Flat-lays' : making.every((k) => k === 'details') ? 'Details' : making.includes('details') || making.includes('photo') ? 'Details and flat-lays' : 'Flat-lays'} are being made.
             </Notice>
           )}
           {several.length > 0 && (

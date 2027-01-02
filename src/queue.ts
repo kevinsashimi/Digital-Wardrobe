@@ -1,7 +1,7 @@
 // Does the AI work that is waiting, while the app is open and online: with the owner's PC, or else with OpenAI.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { askForMissing, db, detailsDone, fillIn, keepFound, mainOf, moveJob, onlyThis, proposeFlatlay, setJob, setView, stillWanted, stopDrawing } from './db'
+import { askForMissing, db, detailsDone, fillIn, keepFound, mainOf, moveJob, onlyThis, proposeFlatlay, setJob, setView, stillBusy, stillWanted, stopDrawing } from './db'
 import { countSpend, hasAi, pause, readDevice } from './device'
 import { toldToo } from './found'
 import { LISTED, inWords, maySeveral, meant, toFillIn, type Detail, type Found, type Garment, type ItemPicture, type Job } from './model'
@@ -99,7 +99,6 @@ const showsOthers = ({ g, p, job }: Task, seen: Pick<Seen, 'several'>) => seen.s
 const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? 'details' : 'photo' })
 async function useFound({ g, p, job }: Task, found: Omit<Found, 'then'>) {
   await keepFound(g.id, p.full, { ...found, then: job.then ?? 'details' })
-  const stillBusy = async (ids: string[]) => (await db.garments.bulkGet(ids)).flatMap((x) => (x?.pictures.some((y) => y.job) ? [x.id] : []))
   if (mainOf(found) && !g.wish) await toldToo(g.id, stillBusy)
 }
 

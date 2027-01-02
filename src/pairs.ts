@@ -26,6 +26,8 @@ export interface Match {
   photos: number[]
   /** The owner has to say whether this is right */
   ask: boolean
+  /** The owner has this already. With `add` its photos go there, and it does not become an item. */
+  own?: { id: string; add: boolean }
   /** The owner does not want it in the wardrobe */
   out?: true
 }

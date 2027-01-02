@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { addGarment } from './db'
 import { newPhotoJob } from './device'
 import { makePicture } from './images'
-import { addToBatch, beginBatch, endBatch } from './matching'
+import { addToBatch, beginBatch, endBatch, mayBeOwned } from './matching'
 import { go } from './router'
 import { inOrderTaken } from './taken'
 import { inTime } from './time'
@@ -21,7 +21,7 @@ const subscribe = (f: () => void) => {
 }
 export const useAdding = () => useSyncExternalStore(subscribe, () => state)
 
-/** One photo is an item at once. Several may show the same one, so they are compared first. */
+/** One photo is an item at once, unless it may show what the owner has already. Several may show the same one, so they are compared first. */
 export async function addPhotos(files: Blob[]) {
   if (state.progress || !files.length) return
   set({ progress: 'Adding photo', problem: null })
@@ -31,6 +31,15 @@ export async function addPhotos(files: Blob[]) {
   const failed: string[] = []
   try {
     if (files.length > 1) await addMany(files, failed)
+    else if (await mayBeOwned()) {
+      const made = await inTime(makePicture(files[0]), 40_000, 'preparing the picture')
+      const id = await beginBatch(1, true)
+      try {
+        await addToBatch(id, made)
+      } finally {
+        await endBatch(id)
+      }
+    }
     else {
       const job = await newPhotoJob()
       await addGarment(files[0], job)

@@ -1,15 +1,15 @@
 // A photo of what is worn on a day: finds the things in it, and then which of the owner's they are.
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { best } from './Board'
 import { changeSeen, db, deleteWorn, dropWornPhoto, retakeWornPhoto } from './db'
 import { countDollars, countSpend, readDevice } from './device'
 import { cutOut } from './images'
-import type { Found, Garment, Seen, Worn } from './model'
+import type { Found, Seen, Worn } from './model'
 import { findItems, findWorn, readFound } from './openai'
 import { PcError, canRecognise, forget, send, sendWorn, status, type Pc } from './pc'
 import { isOnline } from './pretend'
-import { LETTERS, readWorn, toCompare } from './recognise'
+import { readWorn, toCompare } from './recognise'
+import { sideBySide } from './sidebyside'
 import { explain } from './ui'
 
 const open = async () => (await db.worn.filter((w) => !w.deleted && !!w.seen && w.seen.state !== 'ready' && !w.seen.note).toArray()).sort((a, b) => a.created - b.created)
@@ -42,48 +42,10 @@ export async function forgetWorn(w: Worn) {
 
 // --- Asking the AI ---------------------------------------------------------------------------------
 
-const TILE = [244, 280] as const
-const GAP = 12
-const HEAD = 72
-
 /** One row for each thing: the part of the photo, and beside it what it could be */
-async function sideBySide(photo: Blob, seen: Seen): Promise<Blob> {
+async function compared(photo: Blob, seen: Seen): Promise<Blob> {
   const cuts = await cutOut(photo, seen.rows.map((r) => seen.items[r.n].box), 3)
-  const canvas = Object.assign(document.createElement('canvas'), {
-    width: (LETTERS.length + 1) * (TILE[0] + GAP) + GAP * 4,
-    height: seen.rows.length * (TILE[1] + HEAD + GAP),
-  })
-  const c = canvas.getContext('2d')!
-  c.fillStyle = '#fff'
-  c.fillRect(0, 0, canvas.width, canvas.height)
-  c.imageSmoothingQuality = 'high'
-  const draw = async (blob: Blob, x: number, y: number) => {
-    const picture = await createImageBitmap(blob)
-    const scale = Math.min(TILE[0] / picture.width, TILE[1] / picture.height)
-    c.drawImage(picture, x, y, picture.width * scale, picture.height * scale)
-    picture.close()
-  }
-  const garments = new Map((await db.garments.bulkGet([...new Set(seen.rows.flatMap((r) => r.ids))])).flatMap((g) => (g && !g.deleted ? [[g.id, g] as [string, Garment]] : [])))
-  for (const [i, { n, ids }] of seen.rows.entries()) {
-    const y = i * (TILE[1] + HEAD + GAP)
-    c.fillStyle = '#000'
-    c.fillRect(0, y, canvas.width, 2)
-    c.font = 'bold 26px Arial, sans-serif'
-    c.fillText(`${i + 1}: ${seen.items[n].name}`, GAP, y + 30)
-    await draw(cuts[i], GAP, y + HEAD)
-    for (const [m, id] of ids.entries()) {
-      const g = garments.get(id)
-      const row = g && (await db.images.get(best(g).picture.thumb))
-      if (!row) continue
-      const x = GAP * 4 + (m + 1) * (TILE[0] + GAP)
-      c.fillText(`${i + 1}${LETTERS[m]}`, x, y + 62)
-      await draw(row.blob, x, y + HEAD)
-    }
-  }
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9))
-  canvas.width = canvas.height = 0
-  if (!blob) throw new Error('This browser could not process the pictures.')
-  return blob
+  return sideBySide(seen.rows.map(({ n, ids }, i) => ({ name: seen.items[n].name, cut: cuts[i], ids })))
 }
 
 const nothing = 'No clothes were recognised in this photo.'
@@ -137,11 +99,11 @@ async function step(w: Worn, pc: Pc | null, key: string | null) {
       await countSpend('details', dollars)
       return useFound(w.id, found)
     }
-    const { answer, dollars } = await findWorn(await sideBySide(photo, seen), key!)
+    const { answer, dollars } = await findWorn(await compared(photo, seen), key!)
     await countDollars(dollars)
     return useWorn(w.id, answer)
   }
-  const ask = async (remote: string) => (finding ? send(pc, remote, 'items', photo) : sendWorn(pc, remote, await sideBySide(photo, seen)))
+  const ask = async (remote: string) => (finding ? send(pc, remote, 'items', photo) : sendWorn(pc, remote, await compared(photo, seen)))
   if (!seen.remote) {
     await canRecognise(pc)
     // Stored before it is sent. If the answer gets lost, the same id is sent again.

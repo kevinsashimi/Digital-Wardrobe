@@ -26,7 +26,7 @@ export function similar(thing: FoundItem, wardrobe: Garment[], most = Infinity):
 
 export const LETTERS = 'ABCDEF'
 /** So many rows are still large enough to compare */
-const ROWS = 10
+export const ROWS = 10
 
 /** What is found in a photo, each with what it is compared with. What is attached to something goes along with it. */
 export function toCompare(items: FoundItem[], wardrobe: Garment[]): Pick<Seen, 'rows' | 'news' | 'left'> {
@@ -34,6 +34,17 @@ export function toCompare(items: FoundItem[], wardrobe: Garment[]): Pick<Seen, '
   const all = mains.map((n) => ({ n, ids: similar(items[n], wardrobe, LETTERS.length).map((g) => g.id) }))
   const rows = all.filter((r) => r.ids.length)
   return { rows: rows.slice(0, ROWS), news: all.filter((r) => !r.ids.length).map((r) => r.n), left: rows.slice(ROWS).map((r) => r.n) }
+}
+
+/** Which of the owner's items each row is. Only what the AI is sure of. null if it is not an answer at all. */
+export function readOwned<R extends { ids: string[] }>(answer: unknown, rows: R[]): (R & { id: string })[] | null {
+  const said = (answer as { rows?: unknown })?.rows
+  if (!Array.isArray(said)) return null
+  return rows.flatMap((r, i) => {
+    const a = said.find((x) => Number(x?.n) === i + 1)
+    const id = typeof a?.is === 'string' && a.is.length === 1 && a.sure === true ? r.ids[LETTERS.indexOf(a.is.toUpperCase())] : undefined
+    return id ? [{ ...r, id }] : []
+  })
 }
 
 /** Nothing counts as worn unless the AI is sure. null if it is not an answer at all. */

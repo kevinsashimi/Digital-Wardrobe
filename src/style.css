@@ -965,6 +965,25 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 .leave-out { position: absolute; z-index: 1; right: -15px; top: -17px; width: 44px; height: 44px; display: grid; place-items: center; }
 .leave-out svg { width: 27px; height: 27px; padding: 5px; border-radius: 50%; background: var(--ink); color: var(--bg); stroke-width: 2.4; box-shadow: 0 0 0 2px var(--bg); }
 .matching .saved .link { min-height: 32px; }
+/* Something the owner has already, beside its new photo */
+.owned { display: grid; gap: 14px; }
+.owned > div, .shows-too { padding: 13px; border-radius: 18px; background: var(--tile); }
+.owned > div > b { display: block; margin: 10px 2px 9px; font-weight: 600; }
+.next-to { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.next-to > svg { width: 22px; height: 22px; color: var(--mute); }
+.next-to > div > img, .next-to > div > .blank, .owned .sides img, .owned .sides .blank { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.next-to > div > img { border-radius: 11px; background: #fff; }
+.owned .sides > * { border-radius: 11px; background: var(--bg); }
+.next-to small { display: block; margin-top: 5px; text-align: center; color: var(--mute); }
+.either { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.either button { min-height: 46px; padding: 4px 6px; border: 1.5px solid var(--line); border-radius: 11px; background: var(--bg); font-weight: 600; }
+.either [aria-pressed="true"] { border-color: var(--denim); background: var(--denim); color: var(--on-denim); }
+.shows-too > div:first-child { display: flex; align-items: center; gap: 13px; margin-bottom: 12px; }
+.shows-too img, .shows-too .blank { flex: none; width: 62px; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 9px; background: var(--bg); }
+.shows-too p { line-height: 1.35; }
+.shows-too b { display: block; font-weight: 600; }
+.done-too { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.done-too svg { flex: none; width: 22px; height: 22px; color: var(--denim); }
 .unsure { display: grid; gap: 12px; }
 .unsure > div { padding: 13px; border-radius: 18px; background: var(--tile); }
 .unsure .sides { max-width: 280px; margin: auto; }

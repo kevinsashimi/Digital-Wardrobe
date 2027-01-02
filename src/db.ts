@@ -16,6 +16,8 @@ export interface NewPhoto extends Picture {
   from?: number
   /** What the AI is told is meant, as the photo or the part may show more */
   only?: string
+  /** What was seen in it, to find something like it in the wardrobe */
+  like?: Pick<FoundItem, 'type' | 'colour' | 'pattern'>
   /** It was looked at, and shows one item */
   one?: true
   // --- while the things in it are being found
@@ -23,15 +25,18 @@ export interface NewPhoto extends Picture {
   remote?: string
   seen?: true
   things?: NewPhoto[]
+  /** Kept for a photo that was added alone */
+  found?: Omit<Found, 'then'>
 }
 /** The stored pictures of a batch */
-export const picturesOf = (b: Batch) => b.photos.flatMap((p) => [p, ...(p.things ?? [])]).flatMap((p) => [p.full, p.thumb])
+export const picturesOf = (b: Batch) => [...b.photos, ...(b.whole ? [b.whole] : [])].flatMap((p) => [p, ...(p.things ?? [])]).flatMap((p) => [p.full, p.thumb])
 
 /** New photos that are not items yet, because several may show the same one */
 export interface Batch {
   id: string
   created: number
-  state: 'adding' | 'finding' | 'asking' | 'ready'
+  /** `owning`: it is being found out which of the things the owner has already */
+  state: 'adding' | 'finding' | 'asking' | 'owning' | 'ready'
   /** How many are being added */
   expected: number
   /** One item each, once it is known what the photos show: a photo of several things is replaced by a part of it for each. */
@@ -41,6 +46,14 @@ export interface Batch {
   /** What is asked of the AI */
   parts: Part[]
   matches: Match[]
+  /** What each match could be, by its id, and what the AI said */
+  own?: { rows: { m: number; ids: string[] }[]; remote?: string; found?: { m: number; id: string }[] }[]
+  /** One photo, added alone. It is only shown here if the owner has something in it already. */
+  single?: true
+  /** That photo as it was taken, until this is known */
+  whole?: NewPhoto
+  /** A further photo of this item shows other things too. Those the owner has are offered where it is edited. */
+  also?: { id: string; full: string }
   /** Why the AI could not do it. Nothing goes on until the owner says so. */
   note: string | null
 }
@@ -199,9 +212,30 @@ const empty = (id: string, now: number, pictures: ItemPicture[]): Garment => ({
   deleted: null,
 })
 
+/** New photos that are stored already, as pictures of an item */
+const asPictures = (photos: NewPhoto[]) =>
+  photos.map((p): ItemPicture => ({ full: p.full, thumb: p.thumb, flat: false, view: p.view, of: null, mine: false, job: null, ...(p.only && { only: p.only }), ...(p.one && { one: true }) }))
+
+/** The same for an item that the owner has. A side that has no flat-lay yet gets one. Part of a larger piece of work. */
+export async function giveTo(id: string, photos: NewPhoto[], kind: Job['kind'] | null) {
+  const g = await db.garments.get(id)
+  if (!g || g.deleted) throw new Error('That item no longer exists.')
+  if (photosOf(g).length + photos.length > MAX_PHOTOS) throw new Error(`An item can have ${MAX_PHOTOS} photos.`)
+  const fresh = asPictures(photos)
+  const pictures = [...g.pictures, ...fresh]
+  for (const p of kind ? fresh : [])
+    if (!p.view) p.job = recognise(kind!)
+    else if (kind === 'photo' && (p.view === 'front' || p.view === 'back') && !hasSide({ ...g, pictures }, p)) p.job = { kind: 'flatlay', state: 'queued', fill: false }
+  await db.garments.update(id, { pictures: g.arranged ? pictures : inOrder(pictures), updated: Date.now() })
+}
+/** An item from one photo that is stored already, as if it had just been added */
+export function addStored(p: Picture, kind: Job['kind'] | null): Garment {
+  return empty(crypto.randomUUID(), Date.now(), [photo({ full: p.full, thumb: p.thumb }, kind && { kind, state: 'queued', fill: true })])
+}
+
 /** An item from photos that are stored already. It is filled in from its front, and each side gets a flat-lay. */
-export function itemFrom(photos: Batch['photos'], kind: Job['kind'] | null, now: number): Garment {
-  const pictures = inOrder(photos.map((p): ItemPicture => ({ full: p.full, thumb: p.thumb, flat: false, view: p.view, of: null, mine: false, job: null, ...(p.only && { only: p.only }), ...(p.one && { one: true }) })))
+export function itemFrom(photos: NewPhoto[], kind: Job['kind'] | null, now: number): Garment {
+  const pictures = inOrder(asPictures(photos))
   const g = empty(crypto.randomUUID(), now, pictures)
   // Recognised while it was matched. The AI may say it better once it has looked closer.
   g.name = nameCase((photos.find((p) => p.view === 'front') ?? photos[0]).name)
@@ -535,12 +569,23 @@ export const detailsDone = (id: string, full: string, begun: Job) =>
   })
 
 /** A further photo of an item shows other things too. It is looked at once more, for this item alone. */
-export const onlyThis = (id: string, full: string, begun: Job) =>
-  changePhoto(id, full, (p, g) => {
+export async function onlyThis(id: string, full: string, begun: Job) {
+  let mine = false
+  await changePhoto(id, full, (p, g) => {
     if (!isStill(p, begun)) return
     p.only = inWords(g)
     p.job = anew(p.job!)
+    mine = !g.wish
   })
+  const blobs = mine ? (await db.images.bulkGet([full, (await db.garments.get(id))?.pictures.find((p) => p.full === full)?.thumb ?? ''])).map((r) => r?.blob) : []
+  if (!blobs[0] || !blobs[1]) return
+  // The others may be the owner's as well. A copy is looked at, so that both can be changed or deleted on their own.
+  const copy = { full: crypto.randomUUID(), thumb: crypto.randomUUID() }
+  await db.transaction('rw', db.batches, db.images, async () => {
+    await db.images.bulkAdd([{ id: copy.full, blob: blobs[0]! }, { id: copy.thumb, blob: blobs[1]! }])
+    await db.batches.add({ id: crypto.randomUUID(), created: Date.now(), state: 'finding', expected: 1, photos: [{ ...copy, view: null, category: null, name: '' }], parts: [], matches: [], note: null, also: { id, full } })
+  })
+}
 
 /** The owner has seen that it did not work, and does not want another try. */
 export const dismissJob = (id: string, full: string) =>
@@ -797,3 +842,6 @@ export const notMine = (id: string) =>
     g.wish = 'kept'
     for (const p of g.pictures) if (p.job && !p.job.fill) p.job = null
   })
+
+/** Those of these items that the AI is not done with */
+export const stillBusy = async (ids: string[]) => (await db.garments.bulkGet(ids)).flatMap((g) => (g?.pictures.some((p) => p.job) ? [g.id] : []))

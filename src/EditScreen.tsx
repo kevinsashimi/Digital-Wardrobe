@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Also } from './Also'
 import { ask } from './ask'
 import { db, deleteGarment, notMine, proposeFlatlay, saveEdits, whereUsed, type Editable, type Edits } from './db'
 import { Details } from './Details'
@@ -96,6 +97,7 @@ export function EditScreen({ g, picture }: { g: Garment; picture?: string }) {
       <main className="edit">
         <section className="edit-side">
           <PhotoEditor g={g} picture={picture} />
+          <Also g={g} />
           {!g.wish && <FlatlayTools g={g} />}
         </section>
         <section className="details">

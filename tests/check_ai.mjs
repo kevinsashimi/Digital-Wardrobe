@@ -176,6 +176,8 @@ async function standInPc(box) {
         const result = pc.things ? pc.things(n) : { worn: false, occasions: [], items: [{ name: 'Thing', category: 'tops', type: 'tshirt', colour: 'navy', pattern: 'plain', box: [5, 5, 95, 95], on: null }] }
         return send(200, result ? { state: 'done', result, picture: false } : { state: 'working' })
       }
+      // New things are compared with the wardrobe. Unless a check says otherwise, none of them is there.
+      if (kind === 'worn' && !pc.worn) return send(200, { state: 'done', result: { rows: [] }, picture: false })
       if (!pc.finish || pc.hold === kind) return send(200, { state: 'working' })
       const asked = pc.queries[pc.sent.indexOf(id)]
       if (pc.finish === 'no') return send(200, { state: 'failed', result: null, note: 'Hermes did not answer' })
@@ -812,7 +814,7 @@ const checks = [
     await notice.waitFor({ timeout: 15000 })
     await page.locator('.pic em').getByText('5 items found').waitFor()
     await shot(page, 'several-wardrobe')
-    assert.deepEqual(pc.queries, [{ kind: 'photo', several: '1' }, { kind: 'items' }], 'found without anything being made yet')
+    assert.deepEqual(pc.queries, [{ kind: 'items' }], 'found without anything being made yet')
     await notice.click()
     await page.getByRole('heading', { name: 'Items in This Photo' }).waitFor()
     await button(page, 'Add 3 items and outfit').waitFor()
@@ -845,8 +847,8 @@ const checks = [
     pc.finish = true
     await flats(page, 3)
     assert.equal(await page.getByText('are being made').count(), 0)
-    assert.deepEqual(pc.queries.slice(2).map((q) => q.only).sort(), SUIT.items.slice(0, 3).map((i) => i.name.replace(/(^|[ -])(.)/g, (m) => m.toUpperCase())).sort().map((n) => pc.queries.find((q) => q.only?.toLowerCase() === n.toLowerCase()).only))
-    assert(pc.queries.slice(2).every((q) => q.kind === 'photo' && !q.several), JSON.stringify(pc.queries))
+    assert.deepEqual(pc.queries.slice(1).map((q) => q.only).sort(), SUIT.items.slice(0, 3).map((i) => i.name.replace(/(^|[ -])(.)/g, (m) => m.toUpperCase())).sort().map((n) => pc.queries.find((q) => q.only?.toLowerCase() === n.toLowerCase()).only))
+    assert(pc.queries.slice(1).every((q) => q.kind === 'photo' && !q.several), JSON.stringify(pc.queries))
     const [garments, outfits, images] = await stored(page, 'garments', 'outfits', 'images')
     const fresh = garments.filter((g) => g.pictures.some((p) => p.only) && !g.deleted)
     assert.equal(fresh.length, 3)
@@ -1581,18 +1583,20 @@ const checks = [
     await flats(page, 1)
     await page.locator('.grid a').click()
     await button(page, 'Edit').click()
+    // What else the photo shows is looked for as well, and has a check of its own.
+    const mine = () => pc.queries.filter((q) => q.kind !== 'items' && q.kind !== 'worn')
     const quiet = async (sent) => {
-      for (let i = 0; i < 150 && (pc.sent.length < sent || pc.jobs.size || (await stored(page, 'garments'))[0][0].pictures.some((p) => p.job)); i++) await wait(100)
+      for (let i = 0; i < 150 && (mine().length < sent || pc.jobs.size || (await stored(page, 'garments'))[0][0].pictures.some((p) => p.job)); i++) await wait(100)
       await wait(600)
-      assert.equal(pc.sent.length, sent)
+      assert.equal(mine().length, sent)
     }
     await button(page, 'Add photos').click()
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
     await chooser.setFiles([{ name: 'back.png', mimeType: 'image/png', buffer: png }])
     // Looked at, then once more for this one. The stand-in calls that one worn, so it counts as a front, which is there.
     await quiet(3)
-    assert.deepEqual(pc.kinds, ['photo', 'details', 'details'])
-    assert.deepEqual(pc.queries.map((q) => q.only), [undefined, undefined, 'White Graphic T-Shirt'])
+    assert.deepEqual(mine().map((q) => q.kind), ['photo', 'details', 'details'])
+    assert.deepEqual(mine().map((q) => q.only), [undefined, undefined, 'White Graphic T-Shirt'])
     const item = async () => (await stored(page, 'garments'))[0][0]
     assert.equal((await item()).name, 'White Graphic T-Shirt', 'the item stays what it is')
     // A flat-lay that the owner asks for says which one is meant too, also under a name of their own.
@@ -1604,13 +1608,13 @@ const checks = [
     await button(page.locator('.viewer'), 'Make a flat-lay').click()
     await button(page.getByRole('alertdialog'), 'Make new').click()
     await quiet(4)
-    assert.deepEqual([pc.kinds[3], pc.queries[3].only], ['flatlay', 'White Graphic T-Shirt'], 'from what it was known as then')
+    assert.deepEqual([mine()[3].kind, mine()[3].only], ['flatlay', 'White Graphic T-Shirt'], 'from what it was known as then')
     const first = (await item()).pictures.find((p) => !p.flat && p.full !== further).full
     await page.locator(`[data-picture="${first}"] .photo`).click()
     await button(page.locator('.viewer'), 'Make a new flat-lay').click()
     await button(page.getByRole('alertdialog'), 'Make new').click()
     await quiet(5)
-    assert.match(pc.queries[4].only, /^Lucky One \(.*T-shirt\)$/)
+    assert.match(mine()[4].only, /^Lucky One \(.*T-shirt\)$/)
   }],
   ['AI by PC: notices can be dismissed, and come back with something new', async (box) => {
     const pc = await standInPc(box)
@@ -1860,6 +1864,135 @@ const checks = [
     await button(page, 'Add photos').waitFor()
     const [garments, images, batches] = await stored(page, 'garments', 'images', 'batches')
     assert.deepEqual([garments.length, images, batches.length], [0, 0, 0], 'nothing is left behind')
+  }],
+  ['AI by PC: a photo of what is owned already is added to it, and the rest becomes new', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const thing = (name, category, type, colour, box) => ({ name, category, type, colour, pattern: 'plain', box, on: null })
+    const pair = { worn: false, occasions: [], items: [thing('Green Shirt', 'tops', 'shirt', 'green', [10, 4, 90, 50]), thing('Beige Trousers', 'bottoms', 'chinos', 'beige', [20, 55, 80, 96])] }
+    Object.assign(pc, { things: () => pair, worn: [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: 'A', sure: true, also: [] }], finish: true, views: [] })
+    const all = async () => stored(page, 'garments', 'images', 'batches')
+    const before = (await all())[1]
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await page.getByRole('button', { name: /1 new photo to match/ }).click()
+    await page.getByText('1 photo, 2 items').waitFor()
+    const mine = page.getByRole('region', { name: 'You have these already' })
+    assert.equal(await mine.getByRole('group').count(), 2)
+    await page.waitForFunction(() => [...document.querySelectorAll('.owned img')].filter((i) => i.naturalWidth).length === 4)
+    await shot(page, 'owned')
+    assert.equal(pc.sheets.length, 1, 'all in one question')
+    await button(page, 'Add photo to 2 items').waitFor()
+    // One of them is another one after all
+    await mine.getByRole('group', { name: 'Beige Chinos' }).getByRole('button', { name: 'It is a new item' }).click()
+    await button(page, 'Add photo, create 1 item').waitFor()
+    await page.reload()
+    await button(page, 'Add photo, create 1 item').click()
+    await page.locator('.grid').waitFor()
+    for (let i = 0; i < 100 && (await all())[0].some((g) => g.pictures.some((p) => p.job)); i++) await wait(100)
+    const [garments, images, batches] = await all()
+    assert.deepEqual([garments.length, batches.length], [6, 0])
+    const shirt = garments.find((g) => g.id === 'c0')
+    assert.equal(shirt.name, 'Batik Shirt', 'it stays what it is')
+    assert.equal(shirt.pictures.filter((p) => p.only === 'Green Shirt').length, 1)
+    assert.equal(garments.find((g) => g.id === 'c2').pictures.length, 1, 'the chinos got nothing')
+    assert.equal(images, before + 2 * (garments.flatMap((g) => g.pictures).length - 5), 'the whole photo is gone, and no picture is left over')
+  }],
+  ['AI by PC: a photo with nothing that is owned goes the usual way, and never waits long', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    Object.assign(pc, { things: () => BED, finish: true })
+    const all = async () => stored(page, 'garments', 'images', 'batches')
+    await choose(page, 'My items', sample('clothes-on-bed'))
+    await page.getByRole('button', { name: '1 photo shows several items' }).click()
+    await page.getByText('Tap what you want to add.').waitFor()
+    assert.deepEqual([(await all())[1], (await all())[2].length, pc.kinds.filter((k) => k === 'items').length], [12, 0, 1], 'found once, and its parts are gone')
+    await page.goto(`${url}#/`)
+    // What is worn can become an outfit, so it is not even compared.
+    const compared = pc.sheets?.length
+    pc.things = () => SUIT
+    await choose(page, 'My items', sample('mirror-outfit'))
+    await page.getByRole('button', { name: '2 photos show several items' }).waitFor()
+    assert.equal(pc.sheets?.length, compared)
+    // One thing, which is new
+    pc.things = null
+    pc.found = null
+    await choose(page, 'My items', sample('mirror-outfit'))
+    await page.getByText('Navy Striped Tee').waitFor({ timeout: 20000 })
+    // The PC is off: it is there at once, and waits for its details.
+    pc.off = true
+    await choose(page, 'My items', sample('mirror-outfit'))
+    await page.getByText('New Photo', { exact: true }).nth(2).waitFor()
+    assert.equal((await all())[2].length, 0)
+  }],
+  ['AI by PC: several photos at once know what is owned, and the other half of a pair stays with it', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    pc.things = (n) => ({ worn: false, occasions: [], items: [{ name: ['Green Shirt', 'Green Shirt', 'Brown Loafers'][n], category: n === 2 ? 'shoes' : 'tops', type: n === 2 ? 'loafers' : 'shirt', colour: n === 2 ? 'brown' : 'green', pattern: 'plain', box: [5, 5, 95, 95], on: null }] })
+    const it = (ns, name, category) => ({ photos: ns.map(([n, view]) => ({ n, view })), sure: true, category, colour: 'green', name })
+    pc.match = () => ({ items: [it([[1, 'front'], [2, 'back']], 'green shirt', 'tops'), it([[3, 'front']], 'brown loafers', 'shoes')] })
+    Object.assign(pc, { finish: true, hold: 'worn', worn: [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: 'A', sure: false, also: [] }] })
+    await choose(page, 'My items', sample('mirror-outfit'), sample('clothes-rail'), sample('clothes-on-bed'))
+    await page.getByText('Comparing 2 items with your wardrobe').waitFor()
+    pc.hold = null
+    await page.getByText('3 photos, 2 items').waitFor()
+    await page.getByRole('region', { name: 'You have these already' }).getByRole('group', { name: 'Batik Shirt' }).waitFor()
+    await page.getByRole('region', { name: 'One photo each' }).getByRole('group', { name: 'Brown Loafers' }).waitFor() // not sure, so it is new
+    await button(page, 'Add photos, create 1 item').click()
+    await page.getByText('a new photo of 1 you have').waitFor()
+    for (let i = 0; i < 100 && (await stored(page, 'garments'))[0].some((g) => g.pictures.some((p) => p.job)); i++) await wait(100)
+    const shirt = (await stored(page, 'garments'))[0].find((g) => g.id === 'c0')
+    assert.deepEqual(shirt.pictures.filter((p) => !p.flat).map((p) => p.view), ['front', 'front', 'back'])
+    assert(shirt.pictures.some((p) => p.flat && p.view === 'back'), 'its back has a flat-lay now')
+  }],
+  ['AI by PC: a further photo also shows something else that is owned, and it can be added there too', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    await fill(page)
+    await dye(page)
+    await page.reload()
+    await page.getByText('Batik Shirt').waitFor()
+    const thing = (name, category, type, colour, box) => ({ name, category, type, colour, pattern: 'plain', box, on: null })
+    Object.assign(pc, { finish: true, views: Array(20).fill('back'), each: { 0: { items: 2 } }, things: () => ({ worn: false, occasions: [], items: [thing('Green Shirt', 'tops', 'shirt', 'green', [10, 4, 90, 50]), thing('Beige Trousers', 'bottoms', 'chinos', 'beige', [20, 55, 80, 96])] }), worn: [{ n: 1, is: 'A', sure: true, also: [] }, { n: 2, is: 'A', sure: true, also: [] }] })
+    const further = async () => {
+      await button(page, 'Add photos').click()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('dialog.menu').getByRole('button', { name: 'Choose from gallery' }).click()])
+      await chooser.setFiles(sample('clothes-on-bed'))
+    }
+    await page.goto(`${url}#/garment/c0/edit`)
+    await further()
+    const offer = page.getByRole('region', { name: 'This photo also shows your Beige Chinos' })
+    await offer.waitFor({ timeout: 20000 })
+    assert.equal(await page.locator('.shows-too').count(), 1, 'not the shirt itself')
+    await offer.scrollIntoViewIfNeeded()
+    await shot(page, 'also')
+    await offer.getByRole('button', { name: 'Add there too' }).click()
+    await page.getByText('Added to Beige Chinos too.').waitFor()
+    const [garments, batches] = await stored(page, 'garments', 'batches')
+    assert.deepEqual([garments.find((g) => g.id === 'c2').pictures.filter((p) => p.only === 'Beige Trousers').length, batches.length], [1, 0])
+    await page.goto(`${url}#/`)
+    assert.equal(await page.getByText(/to match/).count(), 0)
+    // Not wanted, and nothing is left behind.
+    for (let i = 0; i < 100 && (await stored(page, 'garments'))[0].some((g) => g.pictures.some((p) => p.job)); i++) await wait(100)
+    pc.each = { [pc.sent.length]: { items: 2 } }
+    await page.goto(`${url}#/garment/c0/edit`)
+    await further()
+    await offer.getByRole('button', { name: 'No', exact: true }).click({ timeout: 20000 })
+    await offer.waitFor({ state: 'detached' })
+    for (let i = 0; i < 100 && (await stored(page, 'garments'))[0].some((g) => g.pictures.some((p) => p.job)); i++) await wait(100)
+    const [now, images, none] = await stored(page, 'garments', 'images', 'batches')
+    assert.deepEqual([none.length, images], [0, 2 * now.flatMap((g) => [...g.pictures, ...g.pending]).length])
   }],
   ['AI by PC: finds the photos of the same item, lets the owner check, and makes one item of each', async (box) => {
     const pc = await standInPc(box)

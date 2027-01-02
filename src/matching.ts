@@ -2,21 +2,26 @@
 import { isOnline } from './pretend'
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { db, itemFrom, picturesOf, type NewPhoto } from './db'
+import { addStored, db, giveTo, itemFrom, keepFound, mainOf, picturesOf, stillBusy, type NewPhoto } from './db'
 import { countDollars, countSpend, hasAi, newPhotoJob, readDevice } from './device'
 import { makePicture, type Rendered } from './images'
-import { MAX_PHOTOS, together as inOne, type Found } from './model'
-import { AiError, findItems, matchPhotos, readFound } from './openai'
+import { told, toldToo } from './found'
+import { MAX_PHOTOS, photosOf, together as inOne, type Found, type FoundItem, type Garment } from './model'
+import { AiError, findItems, findWorn, matchPhotos, readFound } from './openai'
 import { alone, firstParts, matchesOf, moreParts, partsOf, readPairs, together, type Match, type Part } from './pairs'
-import { PcError, canFind, forget, send, sendOverview, status, type Pc } from './pc'
+import { PcError, canFind, canTell, forget, send, sendOverview, sendWorn, status, type Pc } from './pc'
 import { piecesOf } from './pieces'
+import { LETTERS, ROWS, readOwned, similar } from './recognise'
+import { sideBySide, toSend } from './sidebyside'
 import { inTime } from './time'
 import { explain } from './ui'
 
 export type { Batch } from './db'
 import type { Batch } from './db'
 
-export const liveBatches = () => db.batches.orderBy('created').toArray()
+const everyBatch = () => db.batches.orderBy('created').toArray()
+/** What the owner has added. Looking for more in a further photo of an item is not shown among it. */
+export const liveBatches = async () => (await everyBatch()).filter((b) => !b.also)
 /** How many photos the owner has added, whatever was found in them */
 export const countOf = (b: Batch) => b.count ?? b.photos.length
 const change = (id: string, work: (b: Batch) => void) => db.batches.where('id').equals(id).modify((b) => void work(b))
@@ -25,9 +30,14 @@ const change = (id: string, work: (b: Batch) => void) => db.batches.where('id').
 
 /** The one that photos are being added to right now */
 let filling: string | null = null
-export async function beginBatch(count: number): Promise<string> {
+/** Whether a photo that is added alone may show something the owner has already, and the AI can tell right now */
+export async function mayBeOwned(): Promise<boolean> {
+  const device = await readDevice()
+  return hasAi(device) && !device.paused.details && isOnline() && !!(await db.garments.filter((g) => !g.deleted && !g.wish && !g.found).first())
+}
+export async function beginBatch(count: number, single = false): Promise<string> {
   const id = (filling = crypto.randomUUID())
-  await db.batches.add({ id, created: Date.now(), state: 'adding', expected: count, photos: [], parts: [], matches: [], note: null })
+  await db.batches.add({ id, created: Date.now(), state: 'adding', expected: count, photos: [], parts: [], matches: [], note: null, ...(single && { single }) })
   return id
 }
 export async function addToBatch(id: string, made: Rendered) {
@@ -60,8 +70,10 @@ export async function endBatch(id: string): Promise<number> {
 /** Without waiting for the AI */
 export async function matchByHand(id: string) {
   const now = await db.batches.get(id)
-  const remote = [...(now?.parts ?? []), ...(now?.photos ?? [])].flatMap((p) => p.remote ?? [])
-  await apart(id, (b) => Object.assign(b, { state: 'ready', parts: [], matches: alone(b.photos.length), note: null }))
+  const remote = [...(now?.parts ?? []), ...(now?.photos ?? []), ...(now?.own ?? [])].flatMap((p) => p.remote ?? [])
+  // What belongs together is known by then.
+  if (now?.state === 'owning') await change(id, (b) => Object.assign(b, { state: 'ready', own: undefined, note: null }))
+  else await apart(id, (b) => Object.assign(b, { state: 'ready', parts: [], matches: alone(b.photos.length), note: null }))
   const { pc } = await readDevice()
   if (pc) for (const r of remote) forget(pc, r)
 }
@@ -83,6 +95,12 @@ export const splitMatch = (id: string, match: number) =>
 /** It does not become an item, and its photo is not kept. */
 export const leaveOut = (id: string, match: number) => change(id, (b) => void (b.matches.find((m) => m.id === match)!.out = true))
 export const takeBack = (id: string) => change(id, (b) => b.matches.forEach((m) => delete m.out))
+/** The owner has it already, and its photos go there, or it is another one. */
+export const setOwn = (id: string, match: number, add: boolean) =>
+  change(id, (b) => {
+    const own = b.matches.find((m) => m.id === match)?.own
+    if (own) own.add = add
+  })
 export const canJoin = (a: Match, b: Match) => a.photos.length + b.photos.length <= MAX_PHOTOS
 /** The first goes into the second. */
 export const joinMatches = (id: string, from: number, into: number) =>
@@ -91,6 +109,7 @@ export const joinMatches = (id: string, from: number, into: number) =>
     if (!a || !c || a === c || !canJoin(a, c)) return
     c.photos = [...c.photos, ...a.photos].sort((x, y) => x - y)
     c.ask = false
+    delete c.own
     b.matches = b.matches.filter((m) => m !== a)
   })
 export const deleteBatch = (id: string) =>
@@ -100,23 +119,55 @@ export const deleteBatch = (id: string) =>
     await db.batches.delete(id)
   })
 
-/** Makes the items, all or none. Answers with whether the AI fills them in. */
+/** It was deleted or moved to the wishlist meanwhile: then there is nothing to add to. */
+export const isOwned = (g: Garment | undefined) => !!g && !g.deleted && !g.wish
+
+/** Makes the items, all or none, and adds photos to what the owner has. Answers with whether the AI fills them in. */
 export async function createItems(id: string): Promise<boolean> {
   const job = await newPhotoJob()
+  const ids: string[] = []
+  const had: string[] = []
   await inTime(
     db.transaction('rw', db.batches, db.garments, db.images, async () => {
       const b = await db.batches.get(id)
       if (!b) return
       const now = Date.now()
-      await db.images.bulkDelete(b.matches.filter((m) => m.out).flatMap((m) => m.photos.flatMap((p) => [b.photos[p].full, b.photos[p].thumb])))
-      await db.garments.bulkAdd(b.matches.filter((m) => !m.out).map((m, i) => itemFrom(m.photos.map((p) => b.photos[p]), job, now + i)))
+      const photos = (m: Match) => m.photos.map((p) => b.photos[p])
+      await db.images.bulkDelete(b.matches.filter((m) => m.out).flatMap((m) => photos(m).flatMap((p) => [p.full, p.thumb])))
+      const kept = b.matches.filter((m) => !m.out)
+      const owned = new Set((await db.garments.bulkGet(kept.flatMap((m) => (m.own?.add ? m.own.id : [])))).flatMap((g) => (isOwned(g) ? g!.id : [])))
+      const there = (m: Match) => !!m.own?.add && owned.has(m.own.id)
+      for (const m of kept.filter(there)) {
+        await giveTo(m.own!.id, photos(m), job)
+        had.push(m.own!.id)
+      }
+      const fresh = kept.filter((m) => !there(m)).map((m, i) => itemFrom(photos(m), job, now + i))
+      ids.push(...fresh.map((g) => g.id))
+      await db.garments.bulkAdd(fresh)
       await db.batches.delete(id)
     }),
     20_000,
     'saving',
   )
+  if (job && ids.length + had.length) told({ ids, had: [...new Set(had)], outfit: false })
   return !!job
 }
+
+/** For a further photo of an item: another thing in it is the owner's too, and gets its part of the photo, or not. */
+export async function answerAlso(id: string, match: number, add: boolean) {
+  const job = await newPhotoJob()
+  await db.transaction('rw', db.batches, db.garments, db.images, async () => {
+    const b = await db.batches.get(id)
+    const m = b?.matches.find((x) => x.id === match)
+    if (!b || !m?.own) return
+    const photos = m.photos.map((p) => b.photos[p])
+    if (add) await giveTo(m.own.id, photos, job)
+    else await db.images.bulkDelete(photos.flatMap((p) => [p.full, p.thumb]))
+    if (b.matches.length > 1) await change(id, (x) => void (x.matches = x.matches.filter((y) => y.id !== match)))
+    else await db.batches.delete(id)
+  })
+}
+export const alsoIn = async (garment: string) => (await db.batches.toArray()).filter((b) => b.also?.id === garment && b.state === 'ready')
 
 // --- Asking the AI ---------------------------------------------------------------------------------
 
@@ -128,17 +179,21 @@ const apart = (id: string, work: (b: Batch) => void) =>
   db.transaction('rw', db.batches, db.images, async () => {
     const b = await db.batches.get(id)
     if (!b) return
-    await db.images.bulkDelete(b.photos.filter((p) => p.things).flatMap((p) => [p.full, p.thumb]))
+    if (!b.single) await db.images.bulkDelete(b.photos.filter((p) => p.things).flatMap((p) => [p.full, p.thumb]))
     await change(id, (x) => {
+      if (x.single) x.whole = { ...x.photos[0], things: undefined }
       const count = x.count ?? x.photos.length
-      const photos = x.photos.flatMap((p, from) => (p.things ?? [p]).map(({ remote: _, seen: __, things: ___, ...rest }): NewPhoto => ({ ...rest, from: rest.from ?? from })))
+      const photos = x.photos.flatMap((p, from) => (p.things ?? [p]).map(({ remote: _, seen: __, things: ___, found: ____, ...rest }): NewPhoto => ({ ...rest, from: rest.from ?? from })))
       Object.assign(x, { photos, count })
       work(x)
     })
   })
 
+const seenIn = ({ type, colour, pattern }: FoundItem): NewPhoto['like'] => ({ type, colour, pattern })
+
 /** What one photo shows. With several things, each is cut out with what is attached to it. */
-async function useFound(id: string, at: number, photo: Blob, { items }: Omit<Found, 'then'>) {
+async function useFound(id: string, at: number, photo: Blob, found: Omit<Found, 'then'>) {
+  const { items } = found
   const mains = items.flatMap((i, n) => (i.on === undefined ? [n] : []))
   const withIt = (n: number) => items.flatMap((i, k) => (i.on === n ? [k] : []))
   const things: NewPhoto[] = []
@@ -148,7 +203,7 @@ async function useFound(id: string, at: number, photo: Blob, { items }: Omit<Fou
       const made = await inTime(makePicture(c.cut), 40_000, 'preparing the picture')
       const ids = { full: crypto.randomUUID(), thumb: crypto.randomUUID() }
       images.push({ id: ids.full, blob: made.full }, { id: ids.thumb, blob: made.thumb })
-      things.push({ ...ids, view: null, category: c.item.category, name: c.item.name, only: c.only })
+      things.push({ ...ids, view: null, category: c.item.category, name: c.item.name, only: c.only, like: seenIn(c.item) })
     }
   await db.transaction('rw', db.batches, db.images, async () => {
     const b = await db.batches.get(id)
@@ -158,9 +213,11 @@ async function useFound(id: string, at: number, photo: Blob, { items }: Omit<Fou
       const p = x.photos[at]
       p.seen = true
       delete p.remote
+      if (x.single) p.found = found
       if (things.length) p.things = things
       else if (mains.length) {
-        p.one = true
+        const main = items[mains[0]]
+        Object.assign(p, { one: true, category: main.category, name: main.name, like: seenIn(main) })
         if (items.length > 1) p.only = inOne([items[mains[0]].name, ...withIt(mains[0]).map((n) => items[n].name)])
       }
     })
@@ -218,10 +275,151 @@ async function find(b: Batch, pc: Pc | null, key: string | null) {
     const now = await db.batches.get(b.id)
     if (now?.state !== 'finding' || now.photos.some((p) => !p.seen)) return
   }
+  if (b.single) {
+    // What is worn can become an outfit, and that is asked elsewhere.
+    const { found } = (await db.batches.get(b.id))!.photos[0]
+    if (!found?.items.length || (found.worn && found.items.length > 1)) return handOver(b.id)
+  }
   await apart(b.id, (x) => {
     const mixed = x.photos.length !== x.count
-    if (x.photos.length < 2) Object.assign(x, { state: 'ready', matches: alone(x.photos.length) })
+    // Things in the same photo are not the same one, so there is nothing to match.
+    if (x.count === 1) Object.assign(x, { state: 'owning', matches: alone(x.photos.length) })
     else Object.assign(x, { state: 'asking', parts: mixed ? partsOf(x.photos) : firstParts(x.photos.length) })
+  })
+}
+
+/** Nothing in a photo that was added alone is the owner's yet, or that cannot be told: it goes the usual way. */
+export async function handOver(id: string) {
+  const job = await newPhotoJob()
+  const b = await db.batches.get(id)
+  if (!b) return
+  const photo = b.whole ?? b.photos[0]
+  const g = addStored(photo, job)
+  await db.transaction('rw', db.batches, db.garments, db.images, async () => {
+    await db.images.bulkDelete(picturesOf(b).filter((i) => i !== photo.full && i !== photo.thumb))
+    await db.garments.add(g)
+    await db.batches.delete(id)
+  })
+  // It is not looked for again what it shows.
+  if (job && photo.found) {
+    await keepFound(g.id, photo.full, { ...photo.found, then: job === 'details' ? 'details' : 'photo' })
+    if (mainOf(photo.found)) await toldToo(g.id, stillBusy)
+  }
+  const { pc } = await readDevice()
+  if (pc) for (const p of [...b.photos, ...(b.own ?? [])]) if (p.remote) forget(pc, p.remote)
+}
+
+/** The picture of a match that says the most */
+const faceOf = (b: Batch, m: Match) => b.photos[m.photos.find((p) => b.photos[p].view === 'front') ?? m.photos[0]]
+
+/** Which of them does the owner have already? If that cannot be told, all are new, as they may well be. */
+async function own(b: Batch, pc: Pc | null, key: string | null): Promise<void> {
+  if (!b.own) {
+    const wardrobe = pc && !(await canTell(pc)) ? [] : (await db.garments.toArray()).filter(toSend)
+    const rows = b.matches.flatMap((m) => {
+      const { name, category, like } = faceOf(b, m)
+      if (!category) return []
+      const thing = { name, category, type: null, colour: null, pattern: null, box: [0, 0, 100, 100], ...like } as FoundItem
+      const ids = similar(thing, wardrobe.filter((g) => photosOf(g).length + m.photos.length <= MAX_PHOTOS), LETTERS.length).map((g) => g.id)
+      return ids.length ? [{ m: m.id, ids }] : []
+    })
+    if (!rows.length) return settle(b.id)
+    await change(b.id, (x) => {
+      if (x.state === 'owning') x.own = Array.from({ length: Math.ceil(rows.length / ROWS) }, (_, i) => ({ rows: rows.slice(i * ROWS, (i + 1) * ROWS) }))
+    })
+    const next = await db.batches.get(b.id)
+    return next?.own && own(next, pc, key)
+  }
+  const use = (at: number, answer: unknown) =>
+    change(b.id, (x) => {
+      const part = x.own?.[at]
+      if (!part) return
+      part.found = (readOwned(answer, part.rows) ?? []).map(({ m, id }) => ({ m, id }))
+      delete part.remote
+    })
+  for (const [at, part] of b.own.entries()) {
+    if (part.found) continue
+    const ask = async () =>
+      sideBySide(
+        await Promise.all(
+          part.rows.map(async ({ m, ids }) => {
+            const face = faceOf(b, b.matches.find((x) => x.id === m)!)
+            const row = await db.images.get(face.full)
+            if (!row) throw new Error('The photo is missing.')
+            return { name: face.name, cut: row.blob, ids }
+          }),
+        ),
+      )
+    if (!pc) {
+      try {
+        const { answer, dollars } = await findWorn(await ask(), key!)
+        await countDollars(dollars)
+        await use(at, answer)
+      } catch (e) {
+        if (!(e instanceof AiError)) throw e
+        await use(at, null)
+      }
+      continue
+    }
+    if (!part.remote) {
+      // Stored before it is sent. If the answer gets lost, the same id is sent again.
+      const remote = crypto.randomUUID()
+      const picture = await ask()
+      await change(b.id, (x) => void (x.state === 'owning' && x.own?.[at] && (x.own[at].remote = remote)))
+      await sendWorn(pc, remote, picture)
+      continue
+    }
+    let now
+    try {
+      now = await status(pc, part.remote)
+    } catch (e) {
+      if (!(e instanceof PcError && e.kind === 'gone')) throw e
+      await sendWorn(pc, part.remote, await ask())
+      continue
+    }
+    if (now.state === 'done' || now.state === 'failed') {
+      await use(at, now.state === 'done' ? now.result : null)
+      forget(pc, part.remote)
+    } else if (now.problem) throw new PcError('away', now.problem)
+  }
+  const now = await db.batches.get(b.id)
+  if (now?.own?.every((p) => p.found)) await settle(b.id)
+}
+
+/** All is known. The owner is asked, unless there is nothing to ask. */
+async function settle(id: string) {
+  const b = await db.batches.get(id)
+  if (b?.state !== 'owning') return
+  const known = new Map<number, string>()
+  for (const { m, id: garment } of (b.own ?? []).flatMap((p) => p.found ?? [])) {
+    const from = (n: number) => b.matches.find((x) => x.id === n)!.photos.map((p) => b.photos[p].from)
+    // Two things in the same photo are not the same item.
+    if (![...known].some(([n, g]) => g === garment && from(n).some((f) => from(m).includes(f)))) known.set(m, garment)
+  }
+  if (b.single && !known.size) return handOver(id)
+  const matches = b.matches.map((m): Match => (known.has(m.id) ? { ...m, own: { id: known.get(m.id)!, add: true } } : m))
+  if (!b.also) {
+    await db.transaction('rw', db.batches, db.images, async () => {
+      const unused = b.whole && !b.photos.some((p) => p.full === b.whole!.full) ? [b.whole.full, b.whole.thumb] : []
+      await db.images.bulkDelete(unused)
+      await change(id, (x) => {
+        Object.assign(x, { state: 'ready', matches })
+        delete x.own
+        delete x.whole
+      })
+    })
+    return
+  }
+  // The item that the photo was added to is in it, of course.
+  const others = matches.filter((m) => m.own && m.own.id !== b.also!.id)
+  if (!others.length) return deleteBatch(id)
+  const used = new Set(others.flatMap((m) => m.photos.flatMap((p) => [b.photos[p].full, b.photos[p].thumb])))
+  await db.transaction('rw', db.batches, db.images, async () => {
+    await db.images.bulkDelete(picturesOf(b).filter((i) => !used.has(i)))
+    await change(id, (x) => {
+      Object.assign(x, { state: 'ready', matches: others })
+      delete x.own
+    })
   })
 }
 
@@ -276,7 +474,7 @@ async function useAnswer(id: string, at: number, answer: unknown) {
     if (more.length) return void b.parts.push(...more.map((p) => (part.mixed ? { ...p, mixed: true as const } : p)))
     const all = together(b.parts)
     for (const f of all) f.photos.forEach((p, i) => Object.assign(b.photos[p], { view: f.views[i], category: f.category ?? b.photos[p].category, name: f.name || b.photos[p].name }))
-    Object.assign(b, { state: 'ready', matches: matchesOf(all), parts: [] })
+    Object.assign(b, { state: 'owning', matches: matchesOf(all), parts: [] })
   })
 }
 
@@ -294,13 +492,16 @@ export const useHoldup = () =>
     () => holdup,
   )
 
-const isOpen = (b: Batch) => (b.state === 'finding' || b.state === 'asking') && !b.note
+const isOpen = (b: Batch) => (b.state === 'finding' || b.state === 'asking' || b.state === 'owning') && !b.note
+/** A photo that was added alone does not wait longer than this to become an item. */
+const PATIENCE = 120_000
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let running = false
 let again = false
 
 async function step(b: Batch, pc: Pc | null, key: string | null) {
   if (b.state === 'finding') return find(b, pc, key)
+  if (b.state === 'owning') return own(b, pc, key)
   for (const [at, part] of b.parts.entries()) {
     if (part.found) continue
     if (!pc) {
@@ -341,17 +542,27 @@ async function run() {
   running = true
   const work = async () => {
     for (;;) {
-      const open = (await liveBatches()).filter((b) => isOpen(b))
+      const open = (await everyBatch()).filter((b) => isOpen(b))
       if (!open.length) return setHoldup(null)
       const { pc, key } = await readDevice()
-      if (!pc && !key) return setHoldup('AI is not set up on this device.')
-      if (!isOnline()) return setHoldup('This device has no connection.')
+      const why = !pc && !key ? 'AI is not set up on this device.' : !isOnline() ? 'This device has no connection.' : null
+      // One photo alone never waits for this.
+      for (const b of open) if (b.single && (why || Date.now() - b.created > PATIENCE)) await handOver(b.id)
+      if (why) return setHoldup(why)
       for (const b of open) {
         try {
           await step(b, pc, key)
           setHoldup(null)
         } catch (e) {
+          if (b.single) {
+            await handOver(b.id)
+            continue
+          }
           if (e instanceof PcError && e.kind === 'away') return setHoldup(e.message)
+          if (b.also) {
+            await deleteBatch(b.id)
+            continue
+          }
           await change(b.id, (x) => void (x.note = explain(e)))
         }
       }
@@ -375,9 +586,16 @@ async function run() {
 /** Starts watching for photos to match. Returns a function that stops watching. */
 export function watchMatching(): () => void {
   // The app was closed while it was adding photos. What is there is not lost.
-  liveBatches().then((all) => all.filter((b) => b.state === 'adding' && b.id !== filling).forEach((b) => endBatch(b.id))).catch(() => {})
+  const tidyUp = async () => {
+    for (const b of await everyBatch()) {
+      if (b.state === 'adding' && b.id !== filling) await endBatch(b.id)
+      // The photo it is about was deleted.
+      if (b.also && !(await db.garments.get(b.also.id))?.pictures.some((p) => p.full === b.also!.full)) await deleteBatch(b.id)
+    }
+  }
+  tidyUp().catch(() => {})
   const timer = setInterval(() => document.visibilityState === 'visible' && run(), 15_000)
-  const sub = liveQuery(async () => [(await liveBatches()).filter((b) => isOpen(b)).map((b) => b.id), (await db.device.toArray()).map((d) => d.value)]).subscribe({ next: () => run(), error: () => {} })
+  const sub = liveQuery(async () => [(await everyBatch()).filter((b) => isOpen(b)).map((b) => b.id), (await db.device.toArray()).map((d) => d.value)]).subscribe({ next: () => run(), error: () => {} })
   addEventListener('online', run)
   document.addEventListener('visibilitychange', run)
   return () => {

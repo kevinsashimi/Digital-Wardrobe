@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react'
 interface Added {
   ids: string[]
   outfit: boolean
+  /** Items the owner had already, which got the photos */
+  had?: string[]
 }
 let added: Added | null = null
 const listeners = new Set<() => void>()
