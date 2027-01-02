@@ -163,6 +163,7 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
       const done =
         fade(s, darkest, most, near) ||
         (kind === 'things' && fade(s, 200, item * 0.9, near, 185)) ||
+        (kind === 'bags' && fade(s, 205, item * 0.3, near)) ||
         (kind === 'shoes' && (fade(s, 190, item * 0.3, near) || fade(s, 215, item * 0.3, near))) ||
         fade(s * 0.7, darkest, most, near) ||
         fade(s * 0.44, darkest, most, near) ||
