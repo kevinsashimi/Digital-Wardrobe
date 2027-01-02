@@ -2319,6 +2319,8 @@ try {
     await page.getByText(/^Goes with \d+ of your bottoms and shoes$/).waitFor()
     await page.getByText('You could make more than 50 new outfits, but Navy Tee already gives you most of them').waitFor()
     await page.locator('.with .board').first().waitFor()
+    const grounds = await page.locator('.with .board').evaluateAll((l) => l.map((b) => getComputedStyle(b).backgroundColor))
+    assert(grounds.length > 1 && grounds.every((c, n) => c !== grounds[n + 1]), `neighbours differ: ${grounds}`)
     await snap('buy-1')
     assert.equal(await page.getByText(/price|cost|yours already/i).count(), 0)
     // The one that is like it, and back

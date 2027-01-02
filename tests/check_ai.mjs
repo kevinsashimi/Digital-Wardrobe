@@ -1696,6 +1696,35 @@ const checks = [
     const mine = (await stored(page, 'garments'))[0].find((g) => g.name.startsWith('Harbour'))
     assert.deepEqual([mine.brand, mine.edited.includes('name')], ['Uniform Studio', true])
   }],
+  ['AI by PC: what is bought from a photo in which it is worn gets a flat-lay, also while it is being looked at', async (box) => {
+    const pc = await standInPc(box)
+    const page = await paired(box)
+    pc.seen = { view: 'worn', items: 1 }
+    const wish = async () => {
+      await page.goto(`${url}#/wishlist`)
+      await (await gallery(page, 'Wishlist')).setFiles([{ name: 'worn.png', mimeType: 'image/png', buffer: png }])
+      await page.locator('.wishes button').first().click()
+    }
+    await wish()
+    pc.finish = true
+    await page.locator('.candidate h2').getByText('Navy Striped Tee').waitFor({ timeout: 15000 })
+    assert.deepEqual(pc.kinds, ['details'])
+    await button(page, 'I bought it').click()
+    await flatFirst(page)
+    assert.deepEqual(pc.kinds, ['details', 'flatlay'])
+    const [[g]] = await stored(page, 'garments')
+    assert.deepEqual(g.pictures.map((p) => [p.flat, p.view]), [[true, 'front'], [false, 'worn']], 'it is drawn from the front')
+    assert.equal(g.pictures[1].only, 'Navy Striped Tee', 'and the AI is told which item is meant')
+    // Bought before the AI has looked at it
+    pc.finish = false
+    await wish()
+    await page.getByText('Looking at the photo. Then you see').waitFor()
+    await button(page, 'I bought it').click()
+    await page.waitForURL(/garment/)
+    pc.finish = true
+    await flatFirst(page)
+    assert.deepEqual(pc.kinds.slice(2), ['details', 'flatlay'])
+  }],
   ['AI by PC: the wishlist is sorted by what is newest or best, with what is being looked at on top', async (box) => {
     const pc = await standInPc(box)
     const page = await paired(box)

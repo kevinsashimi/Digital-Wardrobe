@@ -135,6 +135,20 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
     const rim = function* () {
       for (let p = 0; p < n; p++) if (out[p]) yield p
     }
+    const lightPart = () => {
+      const m = new Uint8Array(n)
+      for (let p = 0; p < n; p++) m[p] = !out[p] && low[p] >= 212 && grey[p] < 14 ? 1 : 0
+      return m
+    }
+    /** White that goes on inwards for more than `r`, so it is a part of the item and no shadow */
+    const goesOn = (light: Uint8Array, r: number) => {
+      const rimmed = grow(out, w, h, r)
+      const deep = new Uint8Array(n)
+      for (let p = 0; p < n; p++) deep[p] = light[p] && !rimmed[p] ? 1 : 0
+      for (const one of parts((p) => deep[p] === 1, new Uint8Array(n))) if (one.length < 50 * size * size) for (const p of one) deep[p] = 0
+      return grow(deep, w, h, r + 1)
+    }
+    const cloth = kind === 'clothes' || kind === 'legs' ? goesOn(lightPart(), Math.round(6 * size)) : null
     const far = { clothes: 5, legs: 5, shoes: 30, trainers: 12, bags: 22, things: 30 }[kind] * size
     const near = grow(out, w, h, Math.round(far))
     const wider = grow(out, w, h, Math.round(40 * size))
@@ -142,7 +156,7 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
     /** Takes away what gets darker by no more than `step`, down to `dark`, unless that is too much */
     const fade = (step: number, dark: number, limit: number, within: Uint8Array, colour = kind === 'things' || kind === 'trainers' ? 200 : 255) => {
       const more = new Uint8Array(n)
-      flood(rim(), (p, before) => p === before || (within[p] === 1 && grey[p] < 10 && low[p] >= dark && (out[p] === 1 || low[before] - low[p] <= step)), more)
+      flood(rim(), (p, before) => p === before || (within[p] === 1 && !cloth?.[p] && grey[p] < 10 && low[p] >= dark && (out[p] === 1 || low[before] - low[p] <= step)), more)
       let gone = 0
       let left = 0
       let rest = 0
@@ -173,16 +187,11 @@ export function cutOutItem(data: Uint8ClampedArray, w: number, h: number, kind: 
     }
     // What is left of it is a thin light line along darker cloth. A white collar or sole is wider than that, and a stripe goes on inwards.
     if (!pale) {
-      const light = new Uint8Array(n)
-      for (let p = 0; p < n; p++) light[p] = !out[p] && low[p] >= 212 && grey[p] < 14 ? 1 : 0
+      const light = lightPart()
       const r = Math.max(2, Math.round((size > 1.6 ? 1.4 : 2.6) * size))
       const wide = grow(shrink(light, w, h, r), w, h, r + 1)
       const reach = grow(out, w, h, 2 * r + 2)
-      const rimmed = grow(out, w, h, Math.round(4 * size))
-      const deep = new Uint8Array(n)
-      for (let p = 0; p < n; p++) deep[p] = light[p] && !rimmed[p] ? 1 : 0
-      for (const one of parts((p) => deep[p] === 1, new Uint8Array(n))) if (one.length < 50 * size * size) for (const p of one) deep[p] = 0
-      const inwards = grow(deep, w, h, Math.round(4 * size) + 1)
+      const inwards = goesOn(light, Math.round(4 * size))
       out.set(flood(rim(), (p, before) => p === before || (light[p] === 1 && !wide[p] && !inwards[p] && reach[p] === 1), new Uint8Array(n)))
     }
   }

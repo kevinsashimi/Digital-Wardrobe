@@ -587,11 +587,16 @@ export async function stopDrawing(id: string): Promise<string[]> {
   })
   return known
 }
+/** Whether a flat-lay can be made of this photo of something that was bought. If someone wears it there, the AI is told which item is meant. */
+function canDraw(g: Garment, p: ItemPicture): boolean {
+  if (p.view === 'worn' && !p.only && !p.found) p.only = inWords(g)
+  return !!p.only || !!p.found || p.view === 'front' || p.view === 'back'
+}
 /** The details are there. Goes on with a flat-lay if it was bought while they were being filled in. */
 export const detailsDone = (id: string, full: string, begun: Job) =>
   changePhoto(id, full, (p, g) => {
     if (!isStill(p, begun)) return
-    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && (p.only || p.found || p.view === 'front' || p.view === 'back') && !hasSide(g, p)
+    const draw = p.job?.kind === 'details' && p.job.then === 'photo' && canDraw(g, p) && !hasSide(g, p)
     p.job = draw ? { kind: 'flatlay', state: 'queued', fill: false } : null
   })
 
@@ -935,8 +940,8 @@ export const nowMine = (id: string, draw: boolean) =>
     const p = mainPhoto(g)
     if (draw && p && !g.pictures.some((x) => x.flat))
       if (p.job) {
-        if (p.job.kind === 'details' && p.job.fill) p.job.then = 'photo'
-      } else if (p.only || p.view === 'front' || p.view === 'back') p.job = { kind: 'flatlay', state: 'queued', fill: false }
+        if ((p.job.kind === 'details' || p.job.kind === 'items') && p.job.fill) p.job.then = 'photo'
+      } else if (canDraw(g, p)) p.job = { kind: 'flatlay', state: 'queued', fill: false }
       else if (!p.view) p.job = { kind: 'photo', state: 'queued', fill: false }
   })
 /** Added as an item, but not bought yet. A flat-lay that was only ordered is called off. */

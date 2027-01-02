@@ -96,7 +96,7 @@ async function useSeen({ g, p, job }: Task, seen: Omit<Seen, 'dollars'>) {
 const showsOthers = ({ g, p, job }: Task, seen: Pick<Seen, 'several'>) => seen.several && !job.fill && !p.only && !p.one && !p.found && !!inWords(g)
 
 /** The photo shows several things, so they are found first. What was asked for waits until the owner has chosen. */
-const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? 'details' : 'photo' })
+const findFirst = (job: Job): Job => ({ kind: 'items', state: 'queued', fill: true, then: job.kind === 'details' ? (job.then ?? 'details') : 'photo' })
 async function useFound({ g, p, job }: Task, found: Omit<Found, 'then'>) {
   await keepFound(g.id, p.full, { ...found, then: job.then ?? 'details' })
   if (mainOf(found) && !g.wish) await toldToo(g.id, stillBusy)
