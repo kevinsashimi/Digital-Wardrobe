@@ -4,7 +4,7 @@ import { ask } from './ask'
 import { Board, Laid, ground, tint } from './Board'
 import { askDelete } from './bin'
 import { addOutfit, db, editOutfit, liveGarments, liveOutfits, liveWishes } from './db'
-import { FindWindow } from './Finding'
+import { FindAnyWindow } from './Finding'
 import { ids } from './Idea'
 import { LABELS, LABEL_LENGTH, labelName, said, toLabel, usedLabels } from './labels'
 import { MOST, inOrder, isOver, judge, key, newName, others, sharedOccasions, slotOf, suggest, type Slot } from './match'
@@ -285,6 +285,18 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
   const ready = !!all && !!outfits && !!history && !!profile
   const taste = useMemo(() => tasteOf(profile), [profile])
   const tray = useRef<HTMLDivElement>(null)
+  const pills = useRef<HTMLDivElement>(null)
+  /** What was found lies in the outfit, and is shown in its place among the others. */
+  const [shown, setShown] = useState<{ id: string } | null>(null)
+  useLayoutEffect(() => {
+    if (!shown) return
+    for (const row of [tray.current, pills.current]) {
+      const on = [...(row?.children ?? [])].find((b) => (row === pills.current ? b.getAttribute('aria-pressed') === 'true' : (b as HTMLElement).dataset.id === shown.id))
+      if (!row || !on) continue
+      const [r, b] = [row.getBoundingClientRect(), on.getBoundingClientRect()]
+      row.scrollTo({ left: row.scrollLeft + b.left - r.left - (r.width - b.width) / 2, top: row.scrollTop + b.top - r.top - (r.height - b.height) / 2, behavior: 'smooth' })
+    }
+  }, [shown])
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [!!picks])
@@ -472,22 +484,24 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
               Your unsaved changes from last time are back.
             </p>
           )}
-          <div className="pills" role="group" aria-label="Category">
-            <button className="seek" aria-label={`Search ${CATEGORIES[on].toLowerCase()}`} onClick={() => setFinding(true)}>
+          <div className="kind-row">
+            <button className="seek" aria-label="Search all items" onClick={() => setFinding(true)}>
               <svg viewBox="0 0 24 24" className="line" aria-hidden="true">
                 <circle cx="11" cy="11" r="6.500" />
                 <path d="m16 16 4.500 4.500" />
               </svg>
             </button>
-            {kinds.map((c) => (
-              <button key={c} aria-pressed={c === on} onClick={() => (setKind(c), tray.current?.scrollTo(0, 0))}>
-                {CATEGORIES[c]}
-              </button>
-            ))}
+            <div ref={pills} className="pills" role="group" aria-label="Category">
+              {kinds.map((c) => (
+                <button key={c} aria-pressed={c === on} onClick={() => (setKind(c), tray.current?.scrollTo(0, 0))}>
+                  {CATEGORIES[c]}
+                </button>
+              ))}
+            </div>
           </div>
           <div ref={tray} className="closet-row" role="group" aria-label={CATEGORIES[on]}>
             {shelf.map((g) => (
-              <button key={g.id} aria-pressed={picks.includes(g.id)} aria-label={title(g)} onClick={() => put(g)}>
+              <button key={g.id} data-id={g.id} aria-pressed={picks.includes(g.id)} aria-label={title(g)} onClick={() => put(g)}>
                 <Laid g={g} />
               </button>
             ))}
@@ -527,14 +541,16 @@ export function CreateScreen({ id: from1, view }: { id?: string; view?: string }
         </Sheet>
       )}
       {finding && (
-        <FindWindow
-          slot={slotOf(shelf[0])!}
-          items={shelf}
+        <FindAnyWindow
+          items={all.filter(slotOf)}
+          outfit={items}
+          kind={on}
           taste={taste}
-          rest={items.filter((g) => g.category !== on)}
           onClose={() => setFinding(false)}
           onPick={(g) => {
             if (!picks.includes(g.id)) put(g)
+            setKind(g.category)
+            setShown({ id: g.id })
             setFinding(false)
           }}
         />

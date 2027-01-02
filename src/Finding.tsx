@@ -238,16 +238,49 @@ const ONE: Record<Slot, string> = { outer: 'outerwear', piece: 'a one-piece', to
 
 /** One item for a place in an outfit, or for what was worn. Closes with the first tap. */
 export function FindWindow({ slot, heading = `Choose ${ONE[slot!]}`, sorting = 'Newest first', items, rest = [], taste, picked, onPick, onClose }: { slot?: Slot; heading?: string; /** How the items are sorted already */ sorting?: string; items: Garment[]; rest?: Garment[]; taste?: Taste; picked?: string; onPick: (g: Garment) => void; onClose: () => void }) {
-  const box = useRef<HTMLDialogElement>(null)
   const [typed, setTyped] = useState('')
   const [sorted] = useState(() =>
     rest.length && taste ? items.map((g) => ({ g, score: judge([...rest, g]).score + taste.rate([...rest, g]) - (taste.allow(g) ? 0 : 1000) })).sort((a, b) => b.score - a.score || b.g.created - a.g.created).map(({ g }) => g) : items,
   )
+  const find = typed.trim()
+  const found = find ? sorted.filter((g) => finds(find, wordsOf(g))) : sorted
+  return (
+    <OneWindow
+      heading={heading}
+      search={`Search ${slot && items[0]?.category ? CATEGORIES[items[0].category].toLowerCase() : 'items'}`}
+      typed={typed} onType={setTyped} say={rest.length ? 'What goes best with the rest comes first' : sorting}
+      found={found} picked={picked} onPick={onPick} onClose={onClose}
+    />
+  )
+}
+
+/** For an outfit that is being made. Shows one category at first, and finds items in all of them. */
+export function FindAnyWindow({ items, outfit, kind, taste, onPick, onClose }: { items: Garment[]; outfit: Garment[]; kind: Category; taste: Taste; onPick: (g: Garment) => void; onClose: () => void }) {
+  const [typed, setTyped] = useState('')
+  const rest = outfit.filter((g) => g.category !== kind)
+  const [sorted] = useState(() => {
+    const score = (g: Garment) => {
+      const set = [...outfit.filter((x) => slotOf(x) !== slotOf(g)), g]
+      return set.length < 2 ? 0 : judge(set).score + taste.rate(set) - (taste.allow(g) ? 0 : 1000)
+    }
+    return items.map((g) => ({ g, score: score(g) })).sort((a, b) => b.score - a.score || b.g.created - a.g.created).map(({ g }) => g)
+  })
+  const find = typed.trim()
+  const found = sorted.filter((g) => (find ? finds(find, wordsOf(g)) : g.category === kind))
+  return <OneWindow heading="Find an item" search="Search all items" typed={typed} onType={setTyped} say={`${CATEGORIES[kind]}, ${rest.length ? 'with what goes best first' : 'newest first'}`} found={found} onPick={onPick} onClose={onClose} />
+}
+
+function OneWindow({ heading, search, typed, onType, say, found, picked, onPick, onClose }: { heading: string; search: string; typed: string; onType: (typed: string) => void; /** As long as nothing is typed */ say: string; found: Garment[]; picked?: string; onPick: (g: Garment) => void; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!box.current?.open) box.current?.showModal()
   }, [])
   const find = typed.trim()
-  const found = find ? sorted.filter((g) => finds(find, wordsOf(g))) : sorted
+  // In braces: a new browser answers scrollTo with a promise, which must not be taken for a clean-up.
+  useEffect(() => {
+    list.current?.scrollTo(0, 0)
+  }, [find])
   return (
     <dialog ref={box} className="ask finder" aria-label={heading} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div>
@@ -257,12 +290,12 @@ export function FindWindow({ slot, heading = `Choose ${ONE[slot!]}`, sorting = '
             <Cross />
           </button>
         </div>
-        <Find label={`Search ${slot && items[0]?.category ? CATEGORIES[items[0].category].toLowerCase() : 'items'}`} value={typed} onChange={setTyped} />
-        <div className="finder-list">
+        <Find label={search} value={typed} onChange={onType} />
+        <div ref={list} className="finder-list">
           {found.length ? (
             <>
-              <p>{find ? `${found.length} found` : rest.length ? 'What goes best with the rest comes first' : sorting}</p>
-              <Grid items={found} on={picked ? [picked] : []} onTake={(id) => onPick(items.find((g) => g.id === id)!)} />
+              <p>{find ? `${found.length} found` : say}</p>
+              <Grid items={found} on={picked ? [picked] : []} onTake={(id) => onPick(found.find((g) => g.id === id)!)} />
             </>
           ) : (
             <p>Nothing matches “{find}”.</p>

@@ -1276,10 +1276,12 @@ main:has(> .page-add) { padding-bottom: calc(110px + var(--nav-low) + env(safe-a
 .make-top .btn { min-height: 46px; }
 .closet { display: grid; gap: 12px; padding: 14px 0 calc(16px + env(safe-area-inset-bottom)); }
 .closet .notice { margin: 0 20px; }
-.closet > .pills { gap: 2px; padding-inline: 20px; }
-.closet > .pills button { padding-inline: 16px; background: none; color: var(--mute); font-weight: 650; }
-.closet > .pills button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
-.closet > .pills .seek { display: grid; place-items: center; width: 42px; padding: 0; color: var(--ink); background: var(--tile); }
+/* The search stays where it is, and only the categories scroll. */
+.kind-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-left: 20px; }
+.kind-row .pills { gap: 2px; padding: 0 20px 0 8px; mask-image: linear-gradient(90deg, transparent, #000 8px); }
+.kind-row .pills button { padding-inline: 16px; background: none; color: var(--mute); font-weight: 650; }
+.kind-row .pills button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.seek { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; color: var(--ink); background: var(--tile); }
 .seek svg { width: 21px; }
 .closet-row { display: flex; gap: 12px; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; }
 .closet-row button { flex: none; width: 96px; }
@@ -1307,7 +1309,9 @@ main.edit { grid-template-columns: minmax(0, 1fr); max-width: 700px; }
   .about .side-row { margin-inline: -30px; padding-inline: 30px; }
   .with-it > .pills { margin-inline: -30px; padding-inline: 30px; }
   .make-look { border-radius: 0 0 40px 40px; }
-  .closet > .pills, .closet-row, .closet-acts { padding-inline: 30px; }
+  .closet-row, .closet-acts { padding-inline: 30px; }
+  .kind-row { padding-left: 30px; }
+  .kind-row .pills { padding-right: 30px; }
   .closet-row button { width: 116px; }
   .closet-row .laid { height: 138px; }
   .wishlist { display: block; }
