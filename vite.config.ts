@@ -45,8 +45,10 @@ export default defineConfig({
         start_url: base,
         scope: base,
         display: 'standalone',
-        background_color: '#ffffff',
-        theme_color: '#ffffff',
+        // Android paints the strip below the app with one of these, by day and by night. The page cannot change it, so
+        // it is the dark of the night. The bar at the top follows the page (see appearance.ts).
+        background_color: '#170d1c',
+        theme_color: '#170d1c',
         icons: [
           { src: `icons/${icon}-192.png`, sizes: '192x192', type: 'image/png' },
           { src: `icons/${icon}-512.png`, sizes: '512x512', type: 'image/png' },
