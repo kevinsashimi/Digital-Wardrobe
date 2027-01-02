@@ -52,7 +52,7 @@ await check('AI joined: from photo to flat-lay through the real helper', async (
   await page.getByText('That is not a connection code').waitFor()
   await page.getByLabel('Connection code').fill(text)
   await page.getByRole('button', { name: 'Connect Host PC' }).click()
-  await page.getByText('Connected', { exact: true }).waitFor()
+  await page.locator('dd').getByText('Connected', { exact: true }).waitFor()
   await page.goto(`${url}#/`)
   await add(page)
   await page.getByText('Navy Sports Shirt', { exact: true }).waitFor()

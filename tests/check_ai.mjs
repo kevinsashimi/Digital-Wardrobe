@@ -335,7 +335,7 @@ const checks = [
     // An older PC still does everything it did before
     await page.goto(`${url}#/settings/ai`)
     await button(page, 'Check connection').click()
-    await page.getByText('Connected', { exact: true }).waitFor()
+    await page.locator('dd').getByText('Connected', { exact: true }).waitFor()
   }],
   ['AI: is told what suits the owner, never the name, and is not offered what they leave out', async (box) => {
     const pc = await standInPc(box)
@@ -686,7 +686,7 @@ const checks = [
     assert.equal(pc.jobs.size, 0, 'the PC is told to delete its copies')
     await page.goto(`${url}#/settings/ai`)
     await button(page, 'Check connection').click()
-    await page.getByText('Connected', { exact: true }).waitFor()
+    await page.locator('dd').getByText('Connected', { exact: true }).waitFor()
     await shot(page, 'pc-settings')
   }],
   ['AI by PC: recognises front and back, makes a flat-lay of each, and leaves other photos alone', async (box) => {

@@ -47,6 +47,17 @@ page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED/.t
 page.on('dialog', (d) => (errors.push(`The browser asked: ${d.message()}`), d.accept()))
 
 /** Making an outfit: a category, clothes that are laid down or taken off, and what lies there */
+/** The pictures in the rows of a day fill their tiles, however wide the screen is */
+async function picturesFill(page) {
+  const was = page.viewportSize()
+  for (const size of [was, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size)
+    await page.locator('.day-items .piece img').first().waitFor()
+    const seen = await page.locator('.day-items .shot').evaluateAll((l) => l.map((t) => [t.offsetWidth, t.querySelector('.piece').offsetWidth, t.querySelector('.piece').offsetHeight]))
+    assert(seen.length && seen.every(([tile, w, h]) => tile <= 60 && w > tile * 0.7 && h > tile * 0.7), `${size.width}: ${JSON.stringify(seen)}`)
+  }
+  await page.setViewportSize(was)
+}
 const shelf = (page, name) => page.locator('.closet .pills').getByRole('button', { name, exact: true }).click()
 const lay = async (page, category, ...names) => {
   await shelf(page, category)
@@ -1495,6 +1506,7 @@ try {
     // Edit, as in the diary
     await mine.getByRole('button', { name: 'Change' }).click()
     await page.getByRole('heading', { name: 'What You’ll Wear' }).waitFor()
+    await picturesFill(page)
     await button('Change Beige Chinos').click()
     const choice = page.getByRole('dialog', { name: 'Change Beige Chinos' })
     await choice.getByRole('searchbox').fill('khaki shorts')
@@ -1740,6 +1752,7 @@ try {
     const rows = async () => (await page.locator('.day-items li').first().waitFor(), page.locator('.day-items b').allInnerTexts())
     await page.locator('.worn').getByRole('button', { name: 'Change' }).click()
     assert.deepEqual((await rows()).sort(), ['Beige Chinos', 'Navy Polo', 'White Leather Trainers'])
+    await picturesFill(page)
     await button('Change White Leather Trainers').click()
     const choice = page.getByRole('dialog', { name: 'Change White Leather Trainers' })
     await choice.getByRole('button', { name: 'Brown Brogues', exact: true }).click()

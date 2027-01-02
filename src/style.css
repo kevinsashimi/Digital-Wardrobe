@@ -643,8 +643,8 @@ main { padding-bottom: calc(40px + var(--nav-low) + env(safe-area-inset-bottom))
 
 /* Choosing from a grid */
 .shot { position: relative; display: block; aspect-ratio: 1 / 1.1; border-radius: 14px; background: var(--tile); overflow: hidden; }
-.shot.on-ground { padding: 8%; }
-.shot .piece img { width: 100%; height: 100%; object-fit: contain; }
+/* Not as padding: that would be a share of the row it stands in, and nothing would be left for the picture. */
+.shot .piece { position: absolute; inset: 8%; width: auto; height: auto; }
 .shot > img { width: 100%; height: 100%; object-fit: cover; }
 .take { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
 .take button { position: relative; align-self: start; min-width: 0; text-align: left; } /* no content-visibility here: Safari then does not show the tick */
